@@ -54,3 +54,19 @@ test('backfill repairs a populated latest report without changing star evidence 
   assert.equal(await readFile(join(directory,'daily','2026-11-04.json'),'utf8'),newer);
  } finally {await rm(directory,{recursive:true,force:true});}
 });
+
+test('repair keeps successful siblings and recovers a failed project from an earlier report when its cache is empty', async () => {
+ const dir = await mkdtemp(join(tmpdir(),'radar-partial-repair-'));
+ try {
+  await mkdir(join(dir,'daily'));
+  const feed = {generated_at:'2026-11-29T01:00:00Z',daily:['a/ok','a/fail','a/empty'].map(name=>({name,description:'description'})),rising:[],failures:[]};
+  await writeFile(join(dir,'rankings.json'),JSON.stringify(feed));
+  await writeFile(join(dir,'summary-cache.json'),'{}');
+  await writeFile(join(dir,'daily','2026-11-28.json'),JSON.stringify({...feed,generated_at:'2026-11-28T01:00:00Z',daily:[{name:'a/fail',summary_zh:'历史描述。'}]}));
+  await enrichRecentReport(dir,undefined,{repairLatest:true,readme:async()=>null,generate:async()=>[{name:'a/ok',purpose:'生成成功。',use_case:''}]});
+  const result = JSON.parse(await readFile(join(dir,'rankings.json'),'utf8'));
+  assert.deepEqual(result.daily.map(r=>r.summary_zh),['生成成功。','历史描述。',undefined]);
+  assert.deepEqual(result.failures.map(f=>f.name).sort(),['a/empty','a/fail']);
+  assert.equal(JSON.parse(await readFile(join(dir,'summary-cache.json'),'utf8')).entries['a/ok'].summary_zh,'生成成功。');
+ } finally {await rm(dir,{recursive:true,force:true});}
+});

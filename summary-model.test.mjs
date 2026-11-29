@@ -21,6 +21,7 @@ test('natural multi-sentence descriptions need no forced use case; legacy prompt
 test('optional use case does not weaken Chinese content or project identity validation',async()=>{
  for(const item of [
   {name:'a/tool',purpose:'',use_case:''},
+  {name:'a/tool',purpose:'第一行\n第二行',use_case:''},
   {name:'a/tool',purpose:'分析代码。',use_case:'For developers.'},
   {name:'another/tool',purpose:'分析代码。',use_case:''},
  ]) {
@@ -34,7 +35,8 @@ test('optional use case does not weaken Chinese content or project identity vali
 test('does not present an old machine translation as a grounded summary', async () => {
  const feed={daily:[{name:'a/tool',description:'Something',summary_zh:'旧机译'}],rising:[],failures:[]};
  await summarizeRanked({feed,cache:{entries:{}},readme:async()=>{throw new Error('HTTP 503');},generate:async()=>[]});
- assert.equal(feed.daily[0].summary_zh,undefined);
+ assert.equal(feed.daily[0].summary_zh,'旧机译');
+ assert.equal(feed.daily[0].summary_source,'previous_summary');
  assert(feed.failures.some(f=>f.stage==='chinese_summary'));
 });
 
@@ -193,4 +195,26 @@ test('Chat rejects truncated or filtered output even when JSON parses, without e
   const generate=chatSummaryGenerator({baseUrl:'https://example.test',token:'test-only-secret',model:'test',request:async()=>({ok:true,json:async()=>({choices:[{finish_reason:reason,message:{content:'{"summaries":[]}',reasoning_content:'private reasoning'}}],usage:{completion_tokens:5000,completion_tokens_details:{reasoning_tokens:5000}}})})});
   await assert.rejects(generate([]),error=>{assert.match(error.message,/did not complete/);assert.match(error.message,/completion_tokens=5000; reasoning_tokens=5000/);assert(!error.message.includes('private reasoning'));assert(!error.message.includes('test-only-secret'));return true;});
  }
+});
+
+test('batch saves valid identities, retries only missing/invalid/duplicate rows and retains older evidence on failure', async () => {
+ const names = ['org/good','org/bad','org/duplicate','org/missing'];
+ const rows = names.map(name => ({name, description:'New source description'}));
+ const feed = {daily:rows, rising:[{...rows[1]}], failures:[]};
+ const evidence = {generated_at:'2026-10-01T00:00:00Z'};
+ const cache = {entries:{'org/bad':{summary_zh:'已有介绍。', evidence, input_hash:'old', version:'old-version'}}};
+ const calls = [];
+ const item = (name,purpose='介绍 rendering 项目。') => ({name,purpose,use_case:''});
+ const generate = async (items, settings) => {
+  const ids = items.map(x => x.name);
+  calls.push([ids,settings?.retry]);
+  if (!settings?.retry) return [item(names[2]),item(names[0]),null,item(names[1],'english'),item(names[2]),item('other/repo')];
+  return [item(ids[0],ids[0]===names[1]?'english':'重试成功。')];
+ };
+ await summarizeRanked({feed,cache,generate,readme:async()=>null});
+ assert.deepEqual(calls,[[names,undefined],...names.slice(1).map(n=>[[n],true])]);
+ assert.deepEqual(rows.map(r=>r.summary_zh),['介绍 rendering 项目。','已有介绍。','重试成功。','重试成功。']);
+ assert.deepEqual(feed.rising[0].summary_evidence,evidence);
+ assert.equal(cache.entries[names[1]].input_hash,'old');
+ assert.deepEqual(feed.failures.map(f=>[f.name,f.error]),[[names[1],'Summary purpose must contain Chinese']]);
 });

@@ -18,16 +18,19 @@ export function sourceText(markdown='') {
   .join(' ').replace(/\s+/g,' ').trim().slice(0,2200);
 }
 const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex');
-function validate(items,names) {
- if(!Array.isArray(items)||items.length!==names.length)throw new Error('Summary response does not cover every requested project');
- const seen=new Set();
- for(const item of items) {
-  if(!names.includes(item.name)||seen.has(item.name))throw new Error('Summary project identity mismatch');
-  seen.add(item.name);
-  if(typeof item.purpose!=='string'||!/[\u4e00-\u9fff]/.test(item.purpose)||item.purpose.length>200||/[\r\n<>]/.test(item.purpose))throw new Error('Invalid Chinese summary');
-  if(typeof item.use_case!=='string'||item.use_case.length>100||/[\r\n<>]/.test(item.use_case)||(item.use_case.trim()&&!/[\u4e00-\u9fff]/.test(item.use_case)))throw new Error('Invalid Chinese summary');
+const hasChinese = text => typeof text === 'string' && /\p{Script=Han}/u.test(text);
+
+function validatedSummary(items, name) {
+ const matches = Array.isArray(items) ? items.filter(item => item?.name === name) : [];
+ if (matches.length !== 1) throw new Error(matches.length ? 'Duplicate project in summary response' : 'Project missing from summary response');
+ const {purpose, use_case} = matches[0];
+ if (!hasChinese(purpose)) throw new Error('Summary purpose must contain Chinese');
+ if (purpose.length > 200) throw new Error('Summary purpose exceeds 200 characters');
+ if (typeof use_case !== 'string' || use_case.length > 100 || (use_case.trim() && !hasChinese(use_case))) {
+  throw new Error('Invalid summary use_case');
  }
- return items;
+ if (/[\r\n<>]/.test(purpose + use_case)) throw new Error('Unexpected newline or markup in summary');
+ return [purpose.trim(), use_case.trim()].filter(Boolean).join(' ');
 }
 
 export async function summarizeRanked({feed,cache,readme,generate,model='openai/gpt-4.1-mini',now=new Date().toISOString()}) {
@@ -35,7 +38,11 @@ export async function summarizeRanked({feed,cache,readme,generate,model='openai/
  if(rows.size>30)throw new Error('Too many summary candidates');
  cache.entries??={};const pending=[];
  for(const row of rows.values()) {
-  delete row.summary_zh;delete row.summary_source;delete row.summary_evidence;
+  if (!hasChinese(row.summary_zh)) {
+   delete row.summary_zh; delete row.summary_source; delete row.summary_evidence;
+  } else {
+   row.summary_source ??= 'previous_summary';
+  }
   let doc=null;try{doc=await readme(row.name);}catch{}
   const description=(row.description??'').trim().slice(0,160);
   const excerpt=sourceText(doc?.text??'').slice(0,800);
@@ -43,9 +50,15 @@ export async function summarizeRanked({feed,cache,readme,generate,model='openai/
   if(doc)sources.push({kind:'readme',url:doc.url,sha:doc.sha});
   const source={name:row.name,description,readme:excerpt,sources,version:summaryVersion,prompt_version:summaryPromptVersion};
   const input_hash=hash(source),old=cache.entries[row.name.toLowerCase()];
+  if (!row.summary_zh && hasChinese(old?.summary_zh)) {
+   row.summary_zh = old.summary_zh;
+   row.summary_source = old.version || 'previous_summary';
+   row.summary_evidence = old.evidence;
+   old.used_at = now;
+  }
   // Rebuild the previous hash with today's model-visible text and the saved
   // source references. This also proves equivalence for pre-existing caches.
-  if(old?.version===summaryVersion&&old.prompt_version===summaryPromptVersion&&old.model===model
+  if(hasChinese(old?.summary_zh)&&old?.version===summaryVersion&&old.prompt_version===summaryPromptVersion&&old.model===model
       &&Array.isArray(old.evidence?.sources)&&old.evidence.input_hash===old.input_hash
       &&(old.input_hash===input_hash||old.input_hash===hash({...source,sources:old.evidence.sources}))) {
    old.input_hash=input_hash;
@@ -56,17 +69,34 @@ export async function summarizeRanked({feed,cache,readme,generate,model='openai/
   if(!description&&!excerpt){feed.failures.push({name:row.name,stage:'chinese_summary',error:'No usable repository description or README'});continue;}
   pending.push({row,input_hash,sources,name:row.name,description,readme:excerpt});
  }
- if(pending.length) {
-  try {
-   const items=validate(await generate(pending.map(({name,description,readme})=>({name,description,readme}))),pending.map(i=>i.name));
-   for(const item of items) {
-    const input=pending.find(p=>p.name===item.name);
-    const summary_zh=[item.purpose,item.use_case].map(text=>text.trim()).filter(Boolean).join(' ');
-    const evidence={version:summaryVersion,prompt_version:summaryPromptVersion,model,input_hash:input.input_hash,generated_at:now,sources:input.sources};
-    Object.assign(input.row,{summary_zh,summary_source:summaryVersion,summary_evidence:evidence});
-    cache.entries[item.name.toLowerCase()]={version:summaryVersion,prompt_version:summaryPromptVersion,input_hash:input.input_hash,model,summary_zh,evidence,used_at:now};
+ if (pending.length) {
+  const payload = ({name, description, readme}) => ({name, description, readme});
+  function save(input, items) {
+   const summary_zh = validatedSummary(items, input.name);
+   const evidence = {version:summaryVersion, prompt_version:summaryPromptVersion, model,
+    input_hash:input.input_hash, generated_at:now, sources:input.sources};
+   Object.assign(input.row, {summary_zh, summary_source:summaryVersion, summary_evidence:evidence});
+   cache.entries[input.name.toLowerCase()] = {version:summaryVersion, prompt_version:summaryPromptVersion,
+    input_hash:input.input_hash, model, summary_zh, evidence, used_at:now};
+  }
+  let batch;
+  try { batch = await generate(pending.map(payload)); } catch { /* Retry each unidentified result once. */ }
+  const retry = [];
+  for (const input of pending) {
+   try { save(input, batch); } catch { retry.push(input); }
+  }
+  // Keep provider concurrency bounded even when the entire response could not be parsed.
+  async function retryItems() {
+   for (let input; (input = retry.shift());) {
+    try {
+     const items = await generate([payload(input)], {retry:true, timeoutMs:20000});
+     save(input, items);
+    } catch (error) {
+     feed.failures.push({name:input.name, stage:'chinese_summary', error:error.message});
+    }
    }
-  }catch(e){for(const item of pending)feed.failures.push({name:item.name,stage:'chinese_summary',error:e.message});}
+  }
+  await Promise.all(Array.from({length:Math.min(4, retry.length)}, retryItems));
  }
  // Daily and rising may contain separate copies of the same repository.
  for(const row of [...feed.daily,...feed.rising]) {
@@ -204,7 +234,12 @@ function requestSignal(timeoutMs, signal) {
 }
 
 function summarizeWith(generate) {
- return async items=>(await generate(summaryInstructions,{repositories:items})).summaries;
+ return async (items, settings) => {
+  const instructions = settings?.retry
+   ? summaryInstructions + '\n本次只重试一个项目。purpose 最多 200 字符，写成单段，use_case 填空字符串。请核对仓库名。'
+   : summaryInstructions;
+  return (await generate(instructions, {repositories:items}, settings)).summaries;
+ };
 }
 
 export function responsesSummaryGenerator(options) {

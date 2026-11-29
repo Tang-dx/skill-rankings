@@ -1,3 +1,4 @@
+import { restoreArchivedSummaries } from './summary-backfill.mjs';
 import { readFile, writeFile, rename, mkdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -187,6 +188,7 @@ export async function collectDynamic({output,token=process.env.GITHUB_TOKEN,tran
  await summarizeRanked({feed:{...ranked,failures},cache:summaries,now,
   readme:async name=>{const doc=readmes.get(name);if(!doc)throw new Error('README unavailable');return doc;},
   model:process.env.SUMMARY_MODEL??'gpt-6.1-sol',generate:summaryGenerator??configuredSummaryGenerator(token)});
+ await restoreArchivedSummaries(output, ranked, now);
  summaries.entries=Object.fromEntries(Object.entries(summaries.entries).sort((a,b)=>Date.parse(b[1].used_at??b[1].evidence.generated_at)-Date.parse(a[1].used_at??a[1].evidence.generated_at)).slice(0,500));
  if(rows.some(r=>r.window_start!==rows[0].window_start||r.window_end!==rows[0].window_end))throw new Error('Inconsistent source day windows; previous feed preserved');
  const feed={schema:1,collector_revision:3,metric,generated_at:now,window_start:rows[0].window_start,window_end:rows[0].window_end,
