@@ -1,0 +1,425 @@
+{
+  "schema": 1,
+  "repo": "nexu-io/opengame",
+  "tree_sha": "a95d469a69aa69ed128676df784df1e645b0b4f9",
+  "truncated_paths": 418,
+  "skills": [
+    {
+      "skill_path": ".agents/skills/add-byok-provider/SKILL.md",
+      "blob_sha": "a642b8b421ff406f8241897aee179ca2c7462265",
+      "source_url": "https://github.com/nexu-io/opengame/blob/1e7508f5cab56c7b770ad554edd1d5eb909bb023/.agents/skills/add-byok-provider/SKILL.md",
+      "fetched_at": "2026-11-29T00:18:23.418Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "add-byok-provider",
+        "description": "Add or maintain a built-in BYOK media provider in the OpenMotion repository, including official API research, credentials, model discovery, generation adapters, editor configuration, provider references and verification. Use for contributor requests to integrate a supplier; ordinary media generation uses the openmotion-media Skill."
+      },
+      "excerpt": "---\nname: add-byok-provider\ndescription: Add or maintain a built-in BYOK media provider in the OpenMotion repository, including official API research, credentials, model discovery, generation adapters, editor configuration, provider references and verification. Use for contributor requests to integrate a supplier; ordinary media generation uses the openmotion-media Skill.\n---\n\n# Add a BYOK provider\n\nUse this repository-local contributor Skill to implement a provider through the existing `openmotion_media_use` Tool and Model Gateway. Read the checkout's `AGENTS.md` and follow its current development/PR rules. Paths below are relative to the repository root. This Skill stays in `.agents/skills/`; product guidance ships from root `skills/`.\n\nStart with [gateway behavior](../../../docs/model-gateway.md), then inspect the current callers and the closest existing adapter. Use Atlas for a shared image/video/audio prediction API, fal for returned queue URLs, WaveSpeed for authenticated discovery, and OpenDesign for a custom HTTPS gateway. Check current code instead of copying an entire provider or its assumptions.\n\n## Establish the provider contract\n\nFind and read the provider's official API/model documentation. Record source links and the date checked in its reference. Establish:\n\n- Stable provider ID, display name, key-creation URL, API origin and authentication scheme.\n- Whether model discovery is public or authenticated, response fields, pagination and model-specific schema links.\n- Supported image/video/audio operations, exact model IDs, required fields and sample outputs. Separate speech from music/SFX and media files from transcription, text, training or 3D results.\n- Submit and poll endpoints, remote task identity, intermediate/terminal statuses, output retrieval, cancellation and idempotency semantics.\n- HTTP errors versus envelope/task codes, rate limits and uncertain outcomes. A 401 alone does not prove an incorrect key; consult the provider's actual semantics.\n\nImplement only confirmed API behavior. Do not invent a model catalogue endpoint, account entitlement, unsupported modality, remote cancellation or refund. If documentation leaves a blocking ambiguity, explain the missing contract while continuing independent work.\n\n## Extend the existing integration\n\nInspect these boundaries and update the ones the provider needs:\n\n| Boundary | Current source | Required result |\n| --- | --- | --- |\n| Provider registration | `shared/provider-registry.ts` | Register a dedicated provider's identity, setup links, API origin, endpoint editability, environment-key names and reference section here. Compatible presets are imported from `shared/provider-presets.json`. IDs and labels derive from this registry; do not add parallel lists in settings, HTTP or MCP. |\n| Credentials and availability | `gateway/connections.ts`, `gateway/service.ts` | Reuse the shared configuration entry and existing file layouts, retaining saved-key priority, environment fallback, verification reset and save/remove semantics. A configured key enables the provider; it does not prove successful generation. |\n| Model discovery | `gateway/catalog.ts`, `gateway/service.ts`, optionally `gateway/providers.ts` | Query the documented catalogue with the correct authentication. Normalize only supported media outputs; preserve pagination, caching and unavailable-catalogue warnings. Built-in fallback entries are optional examples, not a replacement for live discovery. |\n| Generation | `gateway/providers.ts`, or a focused provider module | Implement `ProviderAdapter.generate` and register it in `providerAdapters`. Reuse persisted jobs, progress/remoteId, validation, downloads and project import. |\n| Editor configuration | `gateway/settings.ts`, `studio/src/motion/ModelSettings.tsx` | Settings consumes registry metadata, including setup/reference links and endpoint editability. Reuse catalogue sync, capability filtering and the common default-model storage entry. Keep account authorization separate from provider API keys. Distinguish listed presets from implemented execution protocols. |\n| Reference delivery | `shared/workflow.ts`, `server.ts`, `gateway/media-use.ts` | Register the provider document under media resources, plus the matching production alias kept for older clients, and include its HTTP reference route. Confirm inspect/reference/models accept and return the new ID. |\n| User guidance | `skills/openmotion-media/references/providers/`, `references/jobs.md` in that media Skill, relevant `docs/` | Maintain one provider reference, listed in the media job procedure and available through the Tool. |\n\nThe public Tool already covers inspect/reference/models/generate/status/cancel. Reuse those actions; a supplier does not need its own MCP Tool or distributable Skill. Preserve the existing production routes and intentional UI visibility decisions. Tool and Skill lists come from their actual registries; do not introduce fixed quantity gates.\n\n### Request and credential boundaries\n\n- Inject keys only inside the service. Never read a contributor's real secret file, return a key to an Agent, add credentials to model parameters, or commit them. Use synthetic credentials in fixtures.\n- Use the exact model schema. Some speech models expect `text`, others `prompt`; the existing mode controls that mapping. Cloud speech additionally nests options. Check the wire body, not just the Tool arguments.\n- Keep fixed provider origins where possible. Any user-configurable origin must retain existing public HTTPS/DNS validation. Validate returned task IDs/queue URLs, and never forward authorization to an unrelated output or redirect host.\n- Save the remote ID before polling and distinguish accepted, processing, failed and completed outputs. Do not automatically retry a paid POST, switch paid suppliers, or create a new task after a timeout. Check the original job/history first. Local cancellation/timeouts do not prove a remote stop.\n- Reuse `apiJson`, media validation and project-owned imports. Recognize their limits: current non-2xx handling omits raw provider bodies/headers, and local errors can omit task detail. Do not promise full provider diagnostics or infer a definitive cause from generic local wording.\n\n## Write the provider reference\n\nCreate `skills/openmotion-media/references/providers/<provider-id>.md` and register it as described above. Read one existing document, such as [Atlas](../../../skills/openmotion-media/references/providers/atlascloud.md), for the maintained shape; do not duplicate its supplier-specific facts.\n\nInclude key setup, authentication and model-list queries; `openmotion_assets_use` JSON templates for each supported modality; their exact HTTP endpoint/body mapping; polling/result retrieval; representative error codes with meaning, next action and retry boundaries; official source/model links and known integration limits. Distinguish Tool arguments from wire JSON, local job IDs from remote task IDs, and HTTP status from application/task codes. Mark unspecified behavior as unknown.\n\nKeep real keys and internal/private source material out of the document. Put shell wire examples in this Skill's [wire examples](references/wire-examples.md), not in the product reference, using environment placeholders only. Direct Agents through the Tools so the service owns credentials. Templates do not execute paid requests by themselves. Do not add this contributor Skill to `packagedSkills`, workflow resources or host installation lists.\n\n## Verify and hand over\n\nUse deterministic fixtures to cover the new provider's real boundaries:\n\n- Model discovery/authentication and normalization, including exclusion of unsupported output types.\n- Public media Tool -> exact provider URL/auth/body -> original task polling -> validated project-owned file, for each implemented modality. Assert that an idempotent replay submits once.\n- Rejected authentication/input and unsafe task/output destinations; errors or cancellation m",
+      "card": null
+    },
+    {
+      "skill_path": ".agents/skills/odui-apply/SKILL.md",
+      "blob_sha": "f42a719c28d399d51c77bf4eadaa2af2ae7164f0",
+      "source_url": "https://github.com/nexu-io/opengame/blob/1e7508f5cab56c7b770ad554edd1d5eb909bb023/.agents/skills/odui-apply/SKILL.md",
+      "fetched_at": "2026-11-29T00:18:23.418Z",
+      "generated_at": "2026-11-29T00:18:23.418Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "odui-apply",
+        "description": "Apply an existing Open Design UI component in OpenMotion Studio. Use when wiring a shared control into a Studio feature, replacing a native button or range input, or reviewing whether a call site reuses the component library."
+      },
+      "excerpt": "---\nname: odui-apply\ndescription: Apply an existing Open Design UI component in OpenMotion Studio. Use when wiring a shared control into a Studio feature, replacing a native button or range input, or reviewing whether a call site reuses the component library.\n---\n\n# Apply an Open Design UI component\n\nRead the repository [instructions](../../../AGENTS.md), the [component registry](../../../packages/open-design-ui/registry.json), and the [component guide](../../../packages/open-design-ui/README.md) before editing. The registry is the source for each component alias, implementation, example and consumer.\n\n1. Inspect the target call site and record its behavior, accessible name, layout and visual states.\n2. Use the registry import alias, such as `open-design-ui/button` or `open-design-ui/slider`. Keep product state and handlers in the feature and preserve layout classes that remain necessary.\n3. Preserve native button `type`, handler, disabled behavior and label. For Slider, preserve its accessible label, range, step and controlled value. Use `onPreview` for temporary feedback and `onCommit` for persisted values when that matches the feature.\n4. If the change removes a native JSX button or range input tracked by `scripts/studio-native-controls.json`, lower only the matching count for that file and remove a zero-count entry.\n5. Run `npm run design:check` and the affected Studio checks. Exercise the real consumer with keyboard input and both themes when the change affects interaction or appearance.\n\nReport the component and call site changed, the behavior exercised and any verification still pending.\n",
+      "card": {
+        "title_zh": "应用开放设计UI组件",
+        "purpose_zh": "在 OpenMotion Studio 中把已有的 Open Design UI 组件接入某个功能调用点，替换原生按钮或 range 输入，并核对调用点是否复用组件库。",
+        "does": [
+          "编辑前先阅读仓库说明、组件注册表和组件指南",
+          "检查目标调用点的行为、无障碍名称、布局与视觉状态",
+          "使用注册表中的导入别名接入组件，并保留必要的布局类",
+          "保留原生按钮的 type、处理器、禁用行为和标签，以及滑块的无障碍标签、范围、步长和受控值",
+          "按需使用 onPreview 提供临时反馈、用 onCommit 提交持久值",
+          "更新原生控件计数并运行 design:check 与相关 Studio 检查"
+        ],
+        "inputs": [
+          "目标调用点及其现有行为、无障碍名称、布局和视觉状态",
+          "组件注册表 registry.json 中的别名、实现、示例与使用方",
+          "仓库 AGENTS.md 与组件指南 README.md",
+          "scripts/studio-native-controls.json 中的原生控件计数"
+        ],
+        "outputs": [
+          "接入 Open Design UI 组件后的调用点代码",
+          "更新后的原生控件计数记录",
+          "关于变更组件、调用点、已验证行为和待验证事项的报告"
+        ],
+        "scenarios": [
+          "把共享控件接入某个 Studio 功能",
+          "用组件库控件替换原生 button 或 range 输入",
+          "审查调用点是否复用了组件库"
+        ],
+        "prerequisites": [
+          "已阅读仓库 AGENTS.md、组件注册表 registry.json 和组件指南 README.md",
+          "可运行 npm run design:check 及相关 Studio 检查"
+        ],
+        "limits": [
+          "仅适用于 OpenMotion Studio 中已有的 Open Design UI 组件",
+          "组件别名、实现与示例以注册表为准",
+          "涉及交互或外观变更时需用键盘输入和两种主题实际验证"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "设计/UI",
+          "前端",
+          "代码审查"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Apply an existing Open Design UI component in OpenMotion Studio."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Use when wiring a shared control into a Studio feature, replacing a native button or range input, or reviewing whether a call site reuses the component library."
+          },
+          {
+            "field": "does",
+            "quote": "Inspect the target call site and record its behavior, accessible name, layout and visual states."
+          },
+          {
+            "field": "does",
+            "quote": "Use the registry import alias, such as `open-design-ui/button` or `open-design-ui/slider`. Keep product state and handlers in the feature and preserve layout classes that remain necessary."
+          },
+          {
+            "field": "does",
+            "quote": "Preserve native button `type`, handler, disabled behavior and label. For Slider, preserve its accessible label, range, step and controlled value."
+          },
+          {
+            "field": "does",
+            "quote": "Use `onPreview` for temporary feedback and `onCommit` for persisted values when that matches the feature."
+          },
+          {
+            "field": "does",
+            "quote": "If the change removes a native JSX button or range input tracked by `scripts/studio-native-controls.json`, lower only the matching count for that file and remove a zero-count entry."
+          },
+          {
+            "field": "does",
+            "quote": "Run `npm run design:check` and the affected Studio checks."
+          },
+          {
+            "field": "inputs",
+            "quote": "The registry is the source for each component alias, implementation, example and consumer."
+          },
+          {
+            "field": "outputs",
+            "quote": "Report the component and call site changed, the behavior exercised and any verification still pending."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use when wiring a shared control into a Studio feature, replacing a native button or range input, or reviewing whether a call site reuses the component library."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Run `npm run design:check` and the affected Studio checks."
+          },
+          {
+            "field": "limits",
+            "quote": "Exercise the real consumer with keyboard input and both themes when the change affects interaction or appearance."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Run `npm run design:check` and the affected Studio checks."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/odui-build/SKILL.md",
+      "blob_sha": "773b4cd9907589d7a2f3b7f236e1fa7bd334e5c2",
+      "source_url": "https://github.com/nexu-io/opengame/blob/1e7508f5cab56c7b770ad554edd1d5eb909bb023/.agents/skills/odui-build/SKILL.md",
+      "fetched_at": "2026-11-29T00:18:23.418Z",
+      "generated_at": "2026-11-29T00:18:23.418Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "odui-build",
+        "description": "Create or evolve an Open Design UI component and its catalogue entry. Use when a designer or developer adds a control, changes its API, states, tokens, examples or adoption status."
+      },
+      "excerpt": "---\nname: odui-build\ndescription: Create or evolve an Open Design UI component and its catalogue entry. Use when a designer or developer adds a control, changes its API, states, tokens, examples or adoption status.\n---\n\n# Build an Open Design UI component\n\nRead [AGENTS.md](../../../AGENTS.md), the [component guide](../../../packages/open-design-ui/README.md), the [shared design system](../../../packages/design-system/README.md) and the registry before editing.\n\n1. Start with the real use case. Define the states, keyboard behavior, accessible contract, responsive behavior and token roles before writing the recipe.\n2. Change the control source in `packages/open-design-ui`. Add the component source, registry item, interactive example, API notes and a real Studio consumer in the same change. Use the `open-design-ui/*` alias from the registry.\n3. Register a new control as `adoption.mode: \"opt-in\"` with a review condition. Keep it optional until one representative Studio use case is verified. Change to `enforced` only when the native rule and baseline are updated in the same change.\n4. Keep feature data, domain validation and persistence in the consumer. The component owns shared visual states and interaction mechanics.\n5. Run `npm run design:check`, `npm run components:build`, `npm run typecheck:studio` and focused consumer tests. Use `odui-dev` to inspect both themes, keyboard states and the narrow layout.\n\nA component is ready for review only when its preview, registry entry, real consumer and verification evidence are present.\n",
+      "card": {
+        "title_zh": "Open Design UI 组件构建",
+        "purpose_zh": "创建或演进 Open Design UI 组件及其目录条目，适用于新增控件或修改其 API、状态、令牌、示例与采用状态。",
+        "does": [
+          "先定义真实用例的状态、键盘行为、无障碍契约、响应式行为与令牌角色",
+          "在 packages/open-design-ui 中修改控件源码，并同步添加组件源码、注册表条目、交互示例、API 说明与真实 Studio 消费方",
+          "将新控件注册为 adoption.mode: \"opt-in\" 并附审查条件，验证代表性用例后才改为 enforced",
+          "把功能数据、领域校验与持久化保留在消费方，组件只负责共享视觉状态与交互机制",
+          "运行 design:check、components:build、typecheck:studio 与聚焦的消费方测试",
+          "用 odui-dev 检查两套主题、键盘状态与窄布局"
+        ],
+        "inputs": [
+          "真实使用场景",
+          "组件源码与注册表",
+          "交互示例与 API 说明",
+          "真实 Studio 消费方",
+          "审查条件与采用状态"
+        ],
+        "outputs": [
+          "Open Design UI 组件源码",
+          "注册表条目",
+          "交互示例与 API 说明",
+          "真实 Studio 消费方",
+          "验证证据"
+        ],
+        "scenarios": [
+          "设计师或开发者新增一个 UI 控件",
+          "修改已有控件的 API 或状态",
+          "补充组件的令牌、示例或采用状态",
+          "将控件从 opt-in 提升为 enforced"
+        ],
+        "prerequisites": [
+          "先阅读 AGENTS.md、组件指南、共享设计系统与注册表",
+          "使用注册表中的 open-design-ui/* 别名"
+        ],
+        "limits": [
+          "组件就绪需预览、注册表条目、真实消费方与验证证据齐备",
+          "改为 enforced 需在同一次变更中更新原生规则与基线"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "设计/UI",
+          "前端",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Create or evolve an Open Design UI component and its catalogue entry."
+          },
+          {
+            "field": "does",
+            "quote": "Define the states, keyboard behavior, accessible contract, responsive behavior and token roles before writing the recipe."
+          },
+          {
+            "field": "does",
+            "quote": "Add the component source, registry item, interactive example, API notes and a real Studio consumer in the same change."
+          },
+          {
+            "field": "does",
+            "quote": "Register a new control as `adoption.mode: \"opt-in\"` with a review condition."
+          },
+          {
+            "field": "does",
+            "quote": "Keep feature data, domain validation and persistence in the consumer."
+          },
+          {
+            "field": "does",
+            "quote": "Run `npm run design:check`, `npm run components:build`, `npm run typecheck:studio` and focused consumer tests."
+          },
+          {
+            "field": "does",
+            "quote": "Use `odui-dev` to inspect both themes, keyboard states and the narrow layout."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use the `open-design-ui/*` alias from the registry."
+          },
+          {
+            "field": "limits",
+            "quote": "A component is ready for review only when its preview, registry entry, real consumer and verification evidence are present."
+          },
+          {
+            "field": "limits",
+            "quote": "Change to `enforced` only when the native rule and baseline are updated in the same change."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Run `npm run design:check`, `npm run components:build`, `npm run typecheck:studio` and focused consumer tests."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/odui-check/SKILL.md",
+      "blob_sha": "7883bb056502a185bab0e3255e36deab9bb5eb85",
+      "source_url": "https://github.com/nexu-io/opengame/blob/1e7508f5cab56c7b770ad554edd1d5eb909bb023/.agents/skills/odui-check/SKILL.md",
+      "fetched_at": "2026-11-29T00:18:23.418Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "odui-check",
+        "description": "Audit Open Design UI usage and component contributions before review. Use when checking design tokens, component boundaries, native controls, registry adoption, theme parity or a component PR."
+      },
+      "excerpt": "---\nname: odui-check\ndescription: Audit Open Design UI usage and component contributions before review. Use when checking design tokens, component boundaries, native controls, registry adoption, theme parity or a component PR.\n---\n\n# Check Open Design UI compliance\n\nThis Skill is read-only unless a failing check is being fixed. Read [AGENTS.md](../../../AGENTS.md), the [component guide](../../../packages/open-design-ui/README.md), `registry.json` and the affected source files.\n\n1. Run `npm run design:check`. It checks token freshness, theme parity, contrast, import boundaries, native-control baselines and registry adoption.\n2. For component changes also run `npm run components:build`, `npm run typecheck:studio` and the focused tests. Use `npm run check` for the repository gate when the change touches shared rules or configuration.\n3. Inspect the real catalogue and affected Studio routes in both themes against the [UI craft and anti-patterns checklist](../../../docs/design-system.md#ui-craft-and-anti-patterns-checklist). Check for box-in-box borders, resting fill clutter, double hover layers, clipped radii, hover/layout jitter, mismatched control heights between paired inputs/selects/buttons (all must match `--motion-control` / `32px`), shrink-wrapped `.om-card-stack` rows or forms, multi-line squished action buttons, verbose prose walls on settings pages, missing `@container` responsiveness in nested panes, unregistered RemixIcons glyphs, wrapping tabs that should be `Select`, lingering popovers on navigation, focus, disabled/loading, keyboard behavior, accessible names, reduced-motion transitions, narrow widths and console errors. A green static check does not replace browser inspection.\n4. Confirm every registry item has a source, alias, example, API notes, real Studio consumer and an adoption decision. An opt-in item needs a review condition. An enforced item needs a matching native rule.\n5. Report each finding with the file, the violated rule, the smallest repair and the exact check that remains.\n\nDo not lower a baseline to hide an un-migrated control. Do not mark a component enforced before a real consumer has been verified.\n",
+      "card": null
+    },
+    {
+      "skill_path": ".agents/skills/odui-dev/SKILL.md",
+      "blob_sha": "c63cb97ebe568f8580775cb0832f39e12411abad",
+      "source_url": "https://github.com/nexu-io/opengame/blob/1e7508f5cab56c7b770ad554edd1d5eb909bb023/.agents/skills/odui-dev/SKILL.md",
+      "fetched_at": "2026-11-29T00:18:23.418Z",
+      "generated_at": "2026-11-29T00:18:23.418Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "odui-dev",
+        "description": "Run and use the local Open Design UI catalogue while designing or reviewing components. Use when a designer or developer needs live previews, tokens, states, examples, code, HMR or screenshots."
+      },
+      "excerpt": "---\nname: odui-dev\ndescription: Run and use the local Open Design UI catalogue while designing or reviewing components. Use when a designer or developer needs live previews, tokens, states, examples, code, HMR or screenshots.\n---\n\n# Develop with Open Design UI\n\nRead [AGENTS.md](../../../AGENTS.md) and the [component guide](../../../packages/open-design-ui/README.md). The catalogue uses the same component source as Studio and does not require the Studio backend.\n\n1. From the repository root run `npm ci` once when dependencies are missing, then run `npm run components:dev`.\n2. Open the local URL printed by Vite. Use Components for the live state matrix, Design tokens for semantic values and Contribution guide for the workflow.\n3. Use Preview and Code on a component page. Check keyboard, focus, disabled/loading, both themes and relevant narrow widths. Use Copy to Agent or Copy migration prompt when handing work to another Agent.\n4. Keep the dev server running while editing. Saving a component or example should update the page. If a change needs Studio behavior, use `odui-apply` after the catalogue check.\n5. For a shareable artifact run `npm run components:build` and inspect the built route before reporting it.\n\nDo not treat a catalogue preview as proof that a Studio consumer is correct. The real consumer and its focused test remain part of the handoff.\n",
+      "card": {
+        "title_zh": "Open Design UI 本地开发",
+        "purpose_zh": "在设计或审查组件时运行并使用本地 Open Design UI 组件目录，获取实时预览、设计令牌、状态矩阵、示例、代码、热更新与截图。",
+        "does": [
+          "从仓库根目录安装依赖并启动组件目录开发服务器",
+          "在本地 Vite 页面查看组件实时状态矩阵、设计令牌与贡献指南",
+          "在组件页使用预览与代码视图，检查键盘、焦点、禁用/加载、双主题与窄宽度",
+          "用 Copy to Agent 或复制迁移提示把工作交接给其他 Agent",
+          "编辑组件或示例时保持开发服务器运行以获得页面更新",
+          "构建可分享产物并检查构建后的路由"
+        ],
+        "inputs": [
+          "仓库根目录与依赖环境",
+          "本地 Vite 打印的访问 URL",
+          "组件或示例的源码改动"
+        ],
+        "outputs": [
+          "本地运行的组件目录页面与实时预览",
+          "组件状态矩阵、设计令牌与代码示例",
+          "构建后的可分享产物及其路由"
+        ],
+        "scenarios": [
+          "设计或审查 UI 组件时查看实时预览",
+          "核对组件的键盘、焦点、禁用/加载与主题状态",
+          "向其他 Agent 交接组件工作",
+          "构建可分享的组件目录产物"
+        ],
+        "prerequisites": [
+          "已阅读 AGENTS.md 与组件指南 README",
+          "依赖缺失时需在仓库根目录执行一次 `npm ci`"
+        ],
+        "limits": [
+          "组件目录预览不能证明 Studio 消费方正确，真实消费方及其聚焦测试仍属交接内容",
+          "若改动需要 Studio 行为，需在目录检查后使用 `odui-apply`",
+          "目录不依赖 Studio 后端"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "设计/UI",
+          "前端",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Run and use the local Open Design UI catalogue while designing or reviewing components."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Use when a designer or developer needs live previews, tokens, states, examples, code, HMR or screenshots."
+          },
+          {
+            "field": "does",
+            "quote": "From the repository root run `npm ci` once when dependencies are missing, then run `npm run components:dev`."
+          },
+          {
+            "field": "does",
+            "quote": "Open the local URL printed by Vite. Use Components for the live state matrix, Design tokens for semantic values and Contribution guide for the workflow."
+          },
+          {
+            "field": "does",
+            "quote": "Use Preview and Code on a component page. Check keyboard, focus, disabled/loading, both themes and relevant narrow widths."
+          },
+          {
+            "field": "does",
+            "quote": "Use Copy to Agent or Copy migration prompt when handing work to another Agent."
+          },
+          {
+            "field": "does",
+            "quote": "Keep the dev server running while editing. Saving a component or example should update the page."
+          },
+          {
+            "field": "does",
+            "quote": "For a shareable artifact run `npm run components:build` and inspect the built route before reporting it."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read [AGENTS.md](../../../AGENTS.md) and the [component guide](../../../packages/open-design-ui/README.md)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "From the repository root run `npm ci` once when dependencies are missing"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not treat a catalogue preview as proof that a Studio consumer is correct."
+          },
+          {
+            "field": "limits",
+            "quote": "If a change needs Studio behavior, use `odui-apply` after the catalogue check."
+          },
+          {
+            "field": "limits",
+            "quote": "The catalogue uses the same component source as Studio and does not require the Studio backend."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "run `npm ci` once when dependencies are missing"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "run `npm run components:build`"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/opengame/SKILL.md",
+      "blob_sha": "37bb4c7ad1fb7119030401d11c7a66e62eca3263",
+      "source_url": "https://github.com/nexu-io/opengame/blob/1e7508f5cab56c7b770ad554edd1d5eb909bb023/skills/opengame/SKILL.md",
+      "fetched_at": "2026-11-29T00:18:23.418Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "opengame",
+        "description": "Build, remix, validate, playtest, and publish playable 2D, 3D, and 9:16 browser games with OpenGame. Search for reusable 2D sprites and 3D models, or retrieve models from a local game. Preview existing game assets in Studio conversations, including models, animations, sprite atlases, maps and sounds. Set up the local OpenGame Studio and stdio MCP connection when missing. Repository development does not trigger game production."
+      },
+      "excerpt": "---\nname: opengame\ndescription: Build, remix, validate, playtest, and publish playable 2D, 3D, and 9:16 browser games with OpenGame. Search for reusable 2D sprites and 3D models, or retrieve models from a local game. Preview existing game assets in Studio conversations, including models, animations, sprite atlases, maps and sounds. Set up the local OpenGame Studio and stdio MCP connection when missing. Repository development does not trigger game production.\n---\n\n# OpenGame\n\nTurn a brief or built-in template into a verified, playable single-player browser game in the local OpenGame Studio, with headless playtesting, cover capture, trailers, and local or web publishing through the same workspace.\n\n## Connect once\n\nDiscover the current host's OpenGame MCP tools first (`openmotion_game_*`, such as `openmotion_game_get` or `openmotion_game_create`). Preserve existing games, credentials, `MOTION_DATA_DIR`, and unrelated host settings. Do not reinstall a working connection.\n\nIf OpenGame is missing or disconnected, read the maintained [OpenGame setup guide](https://github.com/nexu-io/opengame/blob/main/docs/opengame-setup.md) and follow its local source-checkout and stdio MCP instructions. Skip the guide's Skills CLI step when this `opengame` Skill is already installed from `nexu-io/opengame`.\n\nInstalling this Skill with Skills CLI installs instructions only. Complete the local source checkout, Studio build, stdio MCP registration, and browser/media prerequisites in the setup guide before claiming production readiness. Use actual startup URLs and transport settings; the Studio URL is not an HTTP MCP endpoint. This version provides local stdio MCP, not a hosted cloud MCP endpoint. Native tools must be discovered and verified against the intended workspace before claiming the host is connected. Report concrete blockers when host recovery is needed.\n\nCurrent public tool names keep the `openmotion_game_*` prefix, the specialist game workflow Skill remains `openmotion-game`, and its MCP resource URI remains `openmotion://workflow/game/start`.\n\nInstallation alone does not request creating a game, editing a project, publishing, or paid media generation. If the user only asked to install or connect, finish setup, report the live Game Studio URL (`/game`), and wait. If they already supplied a game brief or template remix request, continue with it after setup.\n\n## Continue with the matching workflow\n\nRead the selected installed Skill, or its full MCP resource through `resources/read`. Resources remain available when only this entry Skill was installed; do not depend on sibling files in a standalone Skills CLI copy.\n\n| User intent | Skill | MCP resource |\n| --- | --- | --- |\n| Find or extract a model from an installed game or find 2D sprites, tiles, UI art and 3D models in the public catalog | openmotion-game | `openmotion://workflow/game/sourcing` |\n| Show an existing game asset or link several files for the user to inspect in a Studio conversation | openmotion-game | `openmotion://workflow/game/start` |\n| Build, remix, re-style, validate, simulate, playtest, capture cover, export a playable ad or WeChat Mini Game, or publish a playable browser game | openmotion-game | `openmotion://workflow/game/start` |\n| Generate standalone game art, textures, sprites, 3D assets, BGM, SFX, or voice via configured BYOK providers or an OpenDesign account | openmotion-media | `openmotion://workflow/media/start` |\n\nContinue directly in that workflow, preserving the user's brief and existing decisions. These are instructions for the same Agent, not recursive tasks or a new intake. The selected workflow owns planning, 3C controls, asset generation, validation, playtesting, and delivery. Read its conditional references only as needed. Technical validation, automated playtesting, and human gameplay acceptance remain separate.\n",
+      "card": null
+    }
+  ]
+}
