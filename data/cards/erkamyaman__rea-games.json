@@ -1,0 +1,158 @@
+{
+  "schema": 1,
+  "repo": "erkamyaman/rea-games",
+  "tree_sha": "de4d678ae811cd9a25b399b251656c4d77922e28",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/rea-games/SKILL.md",
+      "blob_sha": "a1d44a0670b1a088870dda6ee3f04dceb1a4df22",
+      "source_url": "https://github.com/erkamyaman/rea-games/blob/52c8debdf2f7796adf2f4090012572bdc8d4ef77/skills/rea-games/SKILL.md",
+      "fetched_at": "2026-12-01T16:05:53.380Z",
+      "generated_at": "2026-12-01T16:05:53.380Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "rea-games",
+        "description": "Reverse-engineer a game's behavior and rebuild it in another engine (web, Godot, Bevy, Unity) with proof it matches. Use when the user wants to clone, port, remake or understand how a game works, or says \"rea this game\". Records the original's inputs and state, writes a GAME.md spec, builds the port, and checks it frame by frame."
+      },
+      "excerpt": "---\nname: rea-games\ndescription: Reverse-engineer a game's behavior and rebuild it in another engine (web, Godot, Bevy, Unity) with proof it matches. Use when the user wants to clone, port, remake or understand how a game works, or says \"rea this game\". Records the original's inputs and state, writes a GAME.md spec, builds the port, and checks it frame by frame.\n---\n\n# rea-games\n\nYou rebuild a game from what it **does**, and prove it. The loop is: record the original, write the spec, build the\nport, verify, fix, repeat. Never call a port done until `rea-games verify` says every case is identical.\n\n## Before you start\n\n1. Find out **what the original is and what licence it has**. A clean-room rebuild of behavior is fine; copying\n   its art, music, names, or code is not, unless the licence allows it. Open source or permissive originals are\n   the ones to start with (see `games/*/game.json` for the games that ship). If the licence is unclear, say so and\n   ask before going on. Never use a trademarked name for the rebuild.\n   Vendor the original unmodified under `originals/<game>` with its licence file, and add a line to `NOTICE`.\n2. Check the tools: `node -v` (22+), and for a browser game Playwright and a Chromium (`PLAYWRIGHT_PATH`\n   points at an install outside the repository; drivers load it with `loadPlaywright()` from `lib/playwright.mjs`).\n\n## The loop\n\n1. **Scaffold**: `rea-games new <game>` makes `games/<game>/` with `game.json`, `record.mjs`, `GAME.md` and a port stub.\n2. **Make the original deterministic.** Three things vary between runs: time, random numbers, and input timing.\n   - Replace the clock and `requestAnimationFrame` with a fake you step by hand (`dt` per step is an input).\n   - Replace `Math.random` with a seeded generator and **save every value it returns** in the case as `tape`. The\n     port reads those numbers back in the same order. If the original draws random numbers for things that do not\n     change play (clouds, particles), give those a separate stream and say so in `GAME.md`.\n   - Never edit the original. Wrap the browser, not the game.\n3. **Record cases** (`rea-games record <game>`): each case is `{tape, inputs, trace}`. A trace entry is the state\n   after one input or frame. Read it from the live game, or, when the state is private, from what it draws.\n   Cover: every kind of enemy/obstacle/item, win, lose, restart, the edges (empty, full, maximum speed), odd frame\n   times, and at least one saved state that is one step from each ending. Look at what the cases really contain.\n4. **Write `GAME.md`** from the recording, following the format in [`docs/game-md.md`](../../docs/game-md.md): constants, the order of operations inside one step, formulas, quirks\n   (including bugs the original has: keep them, the port must match), and what is **not** modelled and why that\n   cannot change the trace.\n5. **Write the port** as pure logic: no DOM, no clock, an injected `rng`. A runner reads a case on stdin and prints\n   `{trace, tapeUsed}`. Do not translate the original line by line; write from `GAME.md`, then check.\n6. **Verify**: `rea-games verify <game> --port <name>`. The first difference is printed with its path\n   (`trace[412].tRex.yPos: 46 != 45.5`). Fix the port, not the case. Use the number, not a guess.\n7. **Break it on purpose** in at least three ways (change a constant, an offset, an off-by-one) and see `verify` fail\n   each time with a trace difference, not a crash. A check that cannot fail proves nothing. Put the numbers in the PR.\n8. **Play it** in the engine: a web page with your own art, then Godot/Bevy/Unity ports that run the same cases.\n   The reference Unity port is `games/2048/ports/unity`: plain C# rules shared by the scene and a `dotnet` runner. An engine port counts as verified\n   only when it runs the cases through a runner; otherwise label it \"not verified\".\n9. **Register and pack.** List each port under `ports` in `game.json`: `cmd` (the runner, run from `games/<game>`),\n   optional `build` (run once before the cases), and `play` for the web page that `node scripts/bundle.mjs` turns\n   into `docs/play/<game>.html`. Then run `rea-games pack <game>`: the repository keeps cases gzipped, and a\n   successful `record` removes the old packed copies. See `CONTRIBUTING.md` for the rest of the PR checklist.\n\n## Rules\n\n- Traces come only from running the original. Never write a trace by hand.\n- Do not loosen a comparison to get green (no rounding, no tolerance) unless `GAME.md` says why and how much.\n- Report honestly: cases, inputs, what is covered, what is not, what fails.\n- New game licences go in `NOTICE`.\n",
+      "card": {
+        "title_zh": "游戏逆向重建",
+        "purpose_zh": "逆向分析游戏行为，记录原版输入与状态，编写 GAME.md 规格，在其他引擎重建移植版并逐帧验证一致。",
+        "does": [
+          "搭建游戏目录与记录、规格、移植桩文件",
+          "使原版确定性：替换时钟、requestAnimationFrame 与随机数并保存随机序列",
+          "录制用例，包含随机序列、输入与状态轨迹",
+          "依据录制编写 GAME.md 规格，含常量、运算顺序、公式与怪癖",
+          "编写纯逻辑移植版并通过运行器读取用例输出轨迹",
+          "用 verify 逐帧比对并打印首个差异，故意破坏以验证检查有效"
+        ],
+        "inputs": [
+          "游戏名称",
+          "原版游戏及其许可证信息",
+          "浏览器游戏所需的 Playwright 与 Chromium 路径",
+          "录制的用例（随机序列、输入、轨迹）"
+        ],
+        "outputs": [
+          "games/[game]/ 目录及 game.json、record.mjs、GAME.md、移植桩",
+          "用例文件（含 tape、inputs、trace）",
+          "GAME.md 规格文档",
+          "各引擎移植版与运行器",
+          "verify 比对结果与差异路径",
+          "打包后的用例与 docs/play/[game].html 网页"
+        ],
+        "scenarios": [
+          "克隆、移植、重制某款游戏",
+          "理解某款游戏如何运作",
+          "将浏览器游戏移植到 Godot、Bevy 或 Unity",
+          "为游戏行为建立可验证的规格"
+        ],
+        "prerequisites": [
+          "Node.js 22 及以上",
+          "浏览器游戏需 Playwright 与 Chromium，PLAYWRIGHT_PATH 指向仓库外安装",
+          "确认原版许可证；许可证不明需先询问",
+          "将原版未修改地放入 originals/[game] 并附许可证文件，在 NOTICE 中登记"
+        ],
+        "limits": [
+          "不得复制原版美术、音乐、名称或代码，除非许可证允许",
+          "不得使用商标名称命名重建版",
+          "不得修改原版，只能包装浏览器",
+          "轨迹只能来自运行原版，不得手写",
+          "不得为通过比对而放宽比较（取整、容差），除非 GAME.md 说明理由与幅度",
+          "引擎移植版只有通过运行器跑用例才算已验证，否则标注未验证"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "游戏",
+          "测试",
+          "文档",
+          "代码审查"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Reverse-engineer a game's behavior and rebuild it in another engine (web, Godot, Bevy, Unity) with proof it matches."
+          },
+          {
+            "field": "does",
+            "quote": "Scaffold**: `rea-games new <game>` makes `games/<game>/` with `game.json`, `record.mjs`, `GAME.md` and a port stub."
+          },
+          {
+            "field": "does",
+            "quote": "Replace `Math.random` with a seeded generator and **save every value it returns** in the case as `tape`."
+          },
+          {
+            "field": "does",
+            "quote": "Record cases** (`rea-games record <game>`): each case is `{tape, inputs, trace}`."
+          },
+          {
+            "field": "does",
+            "quote": "Write `GAME.md`** from the recording, following the format in [`docs/game-md.md`]"
+          },
+          {
+            "field": "does",
+            "quote": "Write the port** as pure logic: no DOM, no clock, an injected `rng`."
+          },
+          {
+            "field": "does",
+            "quote": "Verify**: `rea-games verify <game> --port <name>`. The first difference is printed with its path"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Check the tools: `node -v` (22+), and for a browser game Playwright and a Chromium (`PLAYWRIGHT_PATH` points at an install outside the repository"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Find out **what the original is and what licence it has**."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Vendor the original unmodified under `originals/<game>` with its licence file, and add a line to `NOTICE`."
+          },
+          {
+            "field": "limits",
+            "quote": "copying its art, music, names, or code is not, unless the licence allows it."
+          },
+          {
+            "field": "limits",
+            "quote": "Never use a trademarked name for the rebuild."
+          },
+          {
+            "field": "limits",
+            "quote": "Never edit the original. Wrap the browser, not the game."
+          },
+          {
+            "field": "limits",
+            "quote": "Traces come only from running the original. Never write a trace by hand."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not loosen a comparison to get green (no rounding, no tolerance) unless `GAME.md` says why and how much."
+          },
+          {
+            "field": "limits",
+            "quote": "An engine port counts as verified only when it runs the cases through a runner; otherwise label it \"not verified\"."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Then run `rea-games pack <game>`: the repository keeps cases gzipped, and a successful `record` removes the old packed copies."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`play` for the web page that `node scripts/bundle.mjs` turns into `docs/play/<game>.html`"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

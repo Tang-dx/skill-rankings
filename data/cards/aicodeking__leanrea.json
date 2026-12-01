@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "repo": "aicodeking/leanrea",
+  "tree_sha": "b1b17fea60b99bd832701137fc6339ae5b4f7fd1",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "leanrea/SKILL.md",
+      "blob_sha": "2723c75d49361bf14dea70d37fc24479a0f55f3b",
+      "source_url": "https://github.com/aicodeking/leanrea/blob/09ba4aa0217f82cd880f855a60b877f59f39b22b/leanrea/SKILL.md",
+      "fetched_at": "2026-12-01T16:05:53.380Z",
+      "generated_at": "2026-12-01T16:05:53.380Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "leanrea",
+        "description": "Reverse engineer shipped software with plain local CLI tools, no MCP needed. Covers Electron/JS bundles, native Mach-O/ELF/PE, Go/Rust/.NET/Flutter/WASM binaries, APKs, SQLite, pcaps, firmware and websites. Use to explain how a feature works, extract versions/deps, compare builds, or rebuild a feature."
+      },
+      "excerpt": "---\nname: leanrea\ndescription: Reverse engineer shipped software with plain local CLI tools, no MCP needed. Covers Electron/JS bundles, native Mach-O/ELF/PE, Go/Rust/.NET/Flutter/WASM binaries, APKs, SQLite, pcaps, firmware and websites. Use to explain how a feature works, extract versions/deps, compare builds, or rebuild a feature.\n---\n\n# leanrea: fast path\n\nYou already know these tools. This file only lists the fastest command for each target, and the traps.\n\n## Rules\n- Work on a copy (`cp -c` on APFS is instant). Put each extraction in a new dir under `$TMPDIR/re/<name>`. Reuse an extraction if one exists.\n- Route by `file -b T` and the magic bytes first. Run the cheapest inventory next. Only then decompile or read code.\n- `rg` skips hidden and ignored files, and bundlers hide code (Electron: `.webpack/`, `.vite/`). Always search extracted trees with `rg -uu`.\n- Never `cat` a big or minified file. Slice it: `rg -o '.{0,200}NEEDLE.{0,200}' F | head`. Dump a disassembly once to a file, then grep that file.\n- Batch independent probes into ONE shell call with `;` and `echo '--- name'` markers (quoted: zsh expands a bare `==x`). Cap every output with `head` or `-m`.\n- Answer from evidence. In the answer, mark each claim as **seen** (cite file:offset, or a symbol/string) or **inferred**. A fact you did not find is **unknown**, not \"absent\". Static reading is not observed execution.\n- A missing tool is not a blocker. Use the fallback in the same row, or `brew install <x>` if the user allows it.\n- Turns cost more than bytes. Aim for 2–4 tool calls: one batched recon call, one or two targeted slices, then answer. Stop when every item you were asked has evidence. Do not re-verify what you already saw.\n\n## First move: one call each, paste and run\nNative (Mach-O):\n```sh\nT=./bin; D=$TMPDIR/re/$(basename $T); mkdir -p $D; file $T; lipo -info $T; otool -L $T; echo '--- EXPORTS'; nm -gU $T | head -150; echo '--- IMPORTS'; nm -u $T | rg -v '^__Z|napi_' | tr '\\n' ' '; echo; echo '--- STRINGS'; strings -a -n 6 $T | rg -v '^[_$.]' | head -400; otool -tV $T > $D/dis.txt; echo '--- FUNCS'; rg '^[_a-zA-Z].*:$' $D/dis.txt | rg -v '^_?_?Z?N?St3' | head -150\n```\nThen read one function: `awk '/^FUNC_LABEL:$/{p=1;next} p&&/^[_a-zA-Z].*:$/{exit} p' $D/dis.txt | rg 'bl|b\\.|cmp|literal|mov\\s+w2'`.\n\nElectron:\n```sh\nA=./app.asar; X=$TMPDIR/re/asar; rm -rf $X; npx -y @electron/asar extract $A $X && jq '{name,version,main}' $X/package.json; find $X -path '*/node_modules' -prune -o -type f \\( -name '*.js' -o -name '*.node' \\) -print | head -60; ls ${A}.unpacked/node_modules 2>/dev/null; rg -uu -l --glob '!node_modules' 'exposeInMainWorld' $X\n```\nThen slice the needle across the bundle: `rg -uu -o --glob '!node_modules' '.{0,250}NEEDLE.{0,250}' $X | head -20`.\n\nGo: `go version -m T` alone usually answers the question.\n\n## Router\n| Target (detect) | Fastest path |\n|---|---|\n| Electron app (`*.app/Contents/Resources/app.asar`) | `npx -y @electron/asar extract app.asar X` (also see `app.asar.unpacked/` for `.node` addons). Entry point: `jq .main X/package.json`. Surface: `rg -n -o '.{0,120}(ipcMain\\.(handle|handleOnce|on|once)|ipcRenderer\\.(invoke|send|sendSync|on)|contextBridge\\.exposeIn(Main|Isolated)World|webPreferences|preload:|nodeIntegration|contextIsolation|sandbox|\\.node\\b).{0,160}' -uu X --glob '!node_modules'`. App-specific IPC wrappers often hide the channels, so also run `rg -uu -o '\"[a-z]+:[a-z0-9:-]+\"' X/<main> \\| sort -u`. Fuses: `npx -y @electron/fuses read --app A.app`. |\n| Web bundle / minified JS | Find `sourceMappingURL`. If the map has `sourcesContent`, dump the sources: `jq -r '.sources[]'`. For webpack, grep the module ids, then slice around the hit. For pretty-print: `npx -y prettier --parser babel F > F.pretty.js`, then read with line ranges. |\n| Hermes / bytenode / V8 snapshot | Hermes magic is `c6 1f bc 03` (`index.android.bundle`): use `hermes-dec` / `hbc-decompiler`. `.jsc` (bytenode) cannot be decompiled: use strings and runtime hooks. |\n| Mach-O (`file`: Mach-O) | `lipo -info` (thin first: `lipo -thin arm64 -o T1 T`). Then: `otool -L` (libs); `xcrun dyld_info -exports -imports`; `nm -gU` (exports) / `nm -u` (imports = the capability map); `strings -a -n 6`; `otool -l \\| rg -A3 'LC_(RPATH\\|BUILD_VERSION)'`; `codesign -d --entitlements :- T`; `otool -ov` (ObjC classes/methods); `xcrun swift-demangle --compact`. |\n| Native code logic | `otool -tV T > $D/dis.txt` (or `llvm-objdump -d --no-show-raw-insn -C`). Find the function: `rg -n '^_?.*Name.*:$'`. Read the call/string trail: `awk '/^FUNC:/{p=1} p&&/^[_a-zA-Z].*:$/&&!/FUNC/{exit} p' dis.txt \\| rg 'bl\\|call\\|literal\\|cmp'`. otool labels string literals and stubs inline, which is often enough. Only for real pseudocode: Ghidra `analyzeHeadless $D p -import T -postScript DecompileAll.java -deleteProject` or `r2 -qc 'aaa; pdc @ sym.X' T`. |\n| ELF / PE | `readelf -hlSW`, `readelf -dW` (NEEDED), `nm -D --defined-only`, `objdump -d -M intel`. PE: `objdump -x`, `pefile`/`wrestool` for resources. checksec: `pwn checksec`. |\n| Go (`__go_buildinfo`, `.go.buildinfo`) | `go version -m T` gives the toolchain, path, mod, deps and build flags in one call. Without Go: `strings -a T \\| rg -m1 -A200 'Go buildinf' `. Symbols survive stripping: `go tool nm T \\| rg main\\.`. |\n| Rust | Deps (cargo-auditable): `cargo audit bin T`, or extract `.dep-v0` / `__DATA,.dep-v0` and zlib-inflate it. Compiler: `strings -a T \\| rg -o '/rustc/[0-9a-f]{40}' \\| sort -u`. Crates from paths: `strings -a T \\| rg -o '[a-z0-9_-]+-[0-9]+\\.[0-9]+\\.[0-9]+/src' \\| sort -u`. |\n| .NET (`file`: Mono/.Net) | `ilspycmd -p -o X T.dll` (install: `dotnet tool install -g ilspycmd`), then `rg`. P/Invoke: `rg DllImport X`. NativeAOT/IL2CPP are native: use the native rows. |\n| Android APK | `jadx -d X --show-bad-code a.apk` then `rg`. Resources/manifest only: `apktool d --no-src -o X a.apk`. Quick look: `unzip -l a.apk`. `lib/*/libflutter.so` means Flutter (Dart AOT: `blutter`); `libhermes.so` means React Native (Hermes row). |\n| Flutter snapshot hash | In `libapp.so`, find magic `f5 f5 dc dc`; the 32 hex chars at +20 are the snapshot hash. Map it to a Dart version. |\n| WASM | `wasm-objdump -x`, `wasm2wat`, `wasm-decompile` (WABT). |\n| SQLite | Copy the db, plus the `-wal` file if present. `sqlite3 'file:C?mode=ro' '.schema'`, then `SELECT * FROM t LIMIT 20`. |\n| plist / nib / car | `plutil -p F`. Info.plist holds the bundle id, URL schemes and privacy strings. Asset catalogs: `assetutil --info Assets.car`. |\n| pcap / HAR | `tshark -r C -q -z conv,tcp`; `tshark -r C -T fields -e dns.qry.name -e tls.handshake.extensions_server_name -e http.request.full_uri \\| sort -u`. HAR: `jq -r '.log.entries[].request \\| .method+\" \"+.url'`. |\n| Firmware | `binwalk -e F` or `unblob -e X F`. Then route each extracted binary through this table. |\n| Website | `curl -sL URL` for the HTML and script srcs, then fetch the JS and slice it. For runtime behavior, use a headless browser with a network log (Playwright `page.on('request')`) or Chrome `--remote-debugging-port`. |\n| Running app / runtime | macOS: `lldb -p PID`, `dtrace`/`fs_usage`/`log stream --predicate 'process==\"X\"'`. Electron main: `--inspect` (only if the RunAsNode/inspect fuses allow it). Android: `adb logcat`, `frida -U -f pkg -l hook.js`. |\n\n## Speed patterns\n- Strings and imports first. On a small binary, `nm -u` + `strings` + the export list usually answer \"what does it do\" with no disassembly.\n- To find who uses a string: get its address from `otool -tV` \"literal pool for\" comments, or `rg -n 'literal pool for: \"X'`. Then find the enclosing function label above that line.\n- A C++ name in a `bl` target already tells you the protocol (for example `getpeereid`, `write`, `std::hash`). Read the call sequence, not every instruction.\n- For JS, go from the native/JS boundary inward: find the native call, then its caller class, then the IPC registration, then the renderer/preload.\n- Comparing versions: diff the inventories (`",
+      "card": {
+        "title_zh": "本地逆向工程速查",
+        "purpose_zh": "用本地命令行工具逆向分析已发布软件，覆盖 Electron/JS、原生二进制、Go/Rust/.NET/Flutter/WASM、APK、SQLite、pcap、固件与网站，用于解释功能、提取版本依赖、比较构建或重建功能。",
+        "does": [
+          "按文件类型与魔数路由到最快命令，先做低成本清单再反编译",
+          "提取 Electron app.asar、检查 IPC 通道与 fuses",
+          "分析 Mach-O/ELF/PE 的库、导入导出、字符串与反汇编",
+          "提取 Go/Rust/.NET/Flutter/WASM 的版本、依赖与符号",
+          "反编译 APK、查看 SQLite、pcap/HAR、固件与网站 JS",
+          "要求答案标注 seen/inferred/unknown，控制工具调用次数"
+        ],
+        "inputs": [
+          "目标软件文件或目录路径（二进制、app.asar、APK、db、pcap、固件等）",
+          "可选的用户许可（用于 brew install 缺失工具）",
+          "网站 URL（网站分析场景）",
+          "运行中进程 PID 或 Android 包名（运行时场景）"
+        ],
+        "outputs": [
+          "带证据标注（seen 引用 file:offset 或符号/字符串，inferred，unknown）的分析结论",
+          "提取目录（位于 $TMPDIR/re/[name]）与反汇编转储文件",
+          "版本、依赖、导出导入、字符串等清单信息"
+        ],
+        "scenarios": [
+          "解释某个已发布功能如何实现",
+          "提取软件版本与依赖",
+          "比较不同构建版本",
+          "重建某个功能",
+          "分析 APK、固件或网站前端行为"
+        ],
+        "prerequisites": [
+          "本地具备 file、rg、strings、nm、otool/lipo 等命令行工具",
+          "缺失工具时可用同行回退方案，或经用户允许 brew install",
+          "在副本上操作，提取物放入 $TMPDIR/re/[name]"
+        ],
+        "limits": [
+          "静态阅读不等于实际执行观察",
+          "未找到的事实记为 unknown 而非 absent",
+          "bytenode 的 .jsc 无法反编译，只能用字符串与运行时钩子",
+          "需要真正伪代码时才用 Ghidra 或 r2",
+          "建议 2–4 次工具调用内完成，避免重复验证"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "安全",
+          "调研",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Reverse engineer shipped software with plain local CLI tools, no MCP needed."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Use to explain how a feature works, extract versions/deps, compare builds, or rebuild a feature."
+          },
+          {
+            "field": "does",
+            "quote": "Route by `file -b T` and the magic bytes first. Run the cheapest inventory next. Only then decompile or read code."
+          },
+          {
+            "field": "does",
+            "quote": "`npx -y @electron/asar extract app.asar X` (also see `app.asar.unpacked/` for `.node` addons)."
+          },
+          {
+            "field": "does",
+            "quote": "Answer from evidence. In the answer, mark each claim as **seen** (cite file:offset, or a symbol/string) or **inferred**."
+          },
+          {
+            "field": "does",
+            "quote": "A fact you did not find is **unknown**, not \"absent\". Static reading is not observed execution."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Work on a copy (`cp -c` on APFS is instant). Put each extraction in a new dir under `$TMPDIR/re/<name>`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "A missing tool is not a blocker. Use the fallback in the same row, or `brew install <x>` if the user allows it."
+          },
+          {
+            "field": "limits",
+            "quote": "Static reading is not observed execution."
+          },
+          {
+            "field": "limits",
+            "quote": "`.jsc` (bytenode) cannot be decompiled: use strings and runtime hooks."
+          },
+          {
+            "field": "limits",
+            "quote": "Turns cost more than bytes. Aim for 2–4 tool calls"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`curl -sL URL` for the HTML and script srcs, then fetch the JS and slice it."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`brew install <x>` if the user allows it"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Dump a disassembly once to a file, then grep that file."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
