@@ -1,25 +1,146 @@
 {
   "schema": 1,
   "repo": "danielwh2/sprite-stacking",
-  "tree_sha": "990ad6dfa002167f71bd2348907769995423be72",
+  "tree_sha": "2e9cb6a2f879249fa84a0cbdde7a8abeb9114b48",
   "truncated_paths": 0,
   "skills": [
     {
       "skill_path": "skills/sprite-stacking/SKILL.md",
-      "blob_sha": "e40448b1655c6890a6beba390a8184940dad4f4c",
-      "source_url": "https://github.com/danielwh2/sprite-stacking/blob/6fecdfd0d6e5a0595f979550e05f4b1fcde550fe/skills/sprite-stacking/SKILL.md",
-      "fetched_at": "2026-11-22T00:18:10.525Z",
-      "generated_at": null,
-      "model": null,
-      "status": "failed",
-      "last_error": "Skill card failed schema or evidence validation",
+      "blob_sha": "b02db6d5f8b521283dca5af2defeeeb07e1d98f6",
+      "source_url": "https://github.com/danielwh2/sprite-stacking/blob/9cdad390731c235c1fab6f743f5e1c0d6647e23d/skills/sprite-stacking/SKILL.md",
+      "fetched_at": "2026-12-01T19:22:43.350Z",
+      "generated_at": "2026-12-01T19:22:43.350Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
       "card_prompt_version": "skill_card_v1",
       "frontmatter": {
         "name": "sprite-stacking",
         "description": "Makes fake-3D rotatable pixel art with sprite stacking. Turns four orthographic views (top, side, front, back) into a visual-hull carved slice strip, checks it, and renders a crisp turntable for web Canvas, Godot, Unity or Phaser. Use when someone asks to \"make a rotatable pixel art car\", \"sprite stacking\", \"fake 3D pixel art\", \"pixel art turntable\", \"stacked slices\", \"voxel-style 2D sprite\", or wants a top-down vehicle, prop, tree or building that turns without drawing every angle."
       },
-      "excerpt": "---\nname: sprite-stacking\ndescription: Makes fake-3D rotatable pixel art with sprite stacking. Turns four orthographic views (top, side, front, back) into a visual-hull carved slice strip, checks it, and renders a crisp turntable for web Canvas, Godot, Unity or Phaser. Use when someone asks to \"make a rotatable pixel art car\", \"sprite stacking\", \"fake 3D pixel art\", \"pixel art turntable\", \"stacked slices\", \"voxel-style 2D sprite\", or wants a top-down vehicle, prop, tree or building that turns without drawing every angle.\n---\n\n# Sprite stacking\n\nAn object is a horizontal strip of flat top-down slices, ground slice on the left, roof on the right. Draw them bottom to top, each rotated by the same angle, squashed vertically for camera pitch, and lifted 1 px per slice. One small sheet gives every angle in crisp pixels.\n\nNever ship a stack you have not rendered and looked at. Paths below are relative to this skill's folder.\n\n## 0. Pick the path\n\n```\nWhat do you have?\n├── Slice strip PNG or MagicaVoxel layer export ──▶ Step 3 (Render)\n├── 4-view sheet (top, side, front, back) ────────▶ Step 1 gate ─▶ Step 2 (Carve)\n└── A prompt or an idea ──────────────────────────▶ Step 1 ─▶ Step 2 ─▶ Step 3\n```\n\nIn an existing project, read the renderer first: engine, pixel scale, how sprites are drawn and sorted, which objects turn. Fit the stack into that renderer. Never add a second canvas or render pipeline.\n\n## 1. Get a 4-view sheet\n\nThe sheet: one 1x4 row in the order TOP, SIDE, FRONT, BACK, on flat white, with clear gaps between views. TOP looks straight down, front pointing down. SIDE has the front pointing left. Same scale in all four.\n\nPick a tier:\n\n- **Chunky retro:** 15-20 slices, about 25×48 px. Bold silhouettes, 3-4 px stripes, shown at 8-10x.\n- **Detailed hi-bit:** 26-44 slices, 36×72 to 46×107 px. Holds vents, logos, spoked rims, glass reflections, raised spoilers.\n- **Showcase / 1080p video:** 36-56 slices, 30×30 to 148×148 px, shown at 4-6x integer scale. Avoids chunky silhouette stepping and rotational wobble when tiny sprites are blown up to 7-9x on HD video. Architectural micro-details that read cleanly across 360° (shutters, flower boxes, balcony railings, roof moss, lily pads, lantern posts, cliff tendrils, waterfalls) elevate dioramas without breaking palette discipline.\n\nThen take the first source that applies.\n\n**a. You have an image generation tool.** Use this prompt. Swap the subject, keep the rest verbatim:\n\n```\nChunky pixel art orthographic model sheet of [SUBJECT] with rich 3-tone hue-shifted pixel shading (deep cool-shifted shadows, saturated midtones, bright warm top highlights along ridges and edges), bold 3-4px stripes/accents, and crisp specular pixels on glass. Four views in a clean 1x4 horizontal row (or 2x2 grid) on a completely flat solid white or pale gray background:\n1. TOP view looking straight down, front pointing DOWN.\n2. SIDE view, front pointing LEFT.\n3. FRONT view.\n4. BACK view.\nStrictly orthographic: zero perspective, zero tilt, zero 3/4 angle. Identical scale across all four views so length, width, and height match pixel for pixel. Bold 1px dark outline around each view, solid flat color clusters, crisp internal panel shading, zero anti-aliasing, zero soft edges, zero cast ground shadows, zero grid lines, zero text, generous empty space between views.\n```\n\n**b. The user has a sheet.** Use it.\n\n**c. Neither.** Draw the four views yourself as pixel art in a short Python/PIL script at native resolution, one pixel per art pixel (numpy arrays or `ImageDraw`). Give each view a 1px dark outline, keep length, width and height identical across views, upscale 8x with `Image.NEAREST`, and paste them in one row on flat white with at least 40 px between views. Carve it with `--slices` set to the SIDE view's native height including its outline, so the slices land back on your pixels.\n\nThe slicer keeps a voxel only where every view covers it, so for (c):\n\n- Round objects (pots, canopies, domes, wheels seen from above) need a pixel circle in the TOP view. A square TOP carves a box. If a round part is narrower than the widest part (a tower on a wide base, a balloon over its basket), carve with `--round` too, or it comes out square.\n- Fins, leaves, wings and any irregular plan need their real outline in the TOP view, or they carve as blocks.\n- The SIDE and FRONT silhouettes set the profile: a rectangle makes a cylinder, so round them for a ball.\n- Wall detail (windows, doors, panel lines) goes in SIDE, FRONT and BACK. Roof detail goes in TOP.\n- Anything that sticks out of a wall (flower box, porch, sign) carves a ledge along that whole wall. Paint small protrusions flat, and give a chimney a flat strip of ridge to stand on.\n- Shade with a 3-4 tone hue-shifted ramp: cool deep shadow, saturated mid, warm highlight. No gradients, no anti-aliasing.\n\n- Centre the object: the stack spins about the middle of its bounding box, so a base that reaches further on one side makes it orbit off-axis.\n\n### Gate: look at the sheet before slicing\n\n1. **Orientation:** TOP front points down. SIDE front points left (if right, pass `--side-nose right`).\n2. **Proportions:** TOP length = SIDE length, TOP width = FRONT/BACK width, SIDE height = FRONT/BACK height.\n3. **Hard edges:** flat fills, crisp outlines. Soft airbrushed edges or thin 1px internal lines smear once slices rotate. Regenerate or redraw rather than salvage.\n4. **Holes:** overhangs that show daylight in the SIDE view (a raised rear wing) survive. Cavities hidden from all four silhouettes (truck beds, hollow arches) fill in. Fix those slices by hand after carving.\n5. **Lessons:** run down the Lessons table at the end of this file.\n\n## 2. Carve and inspect\n\n`scripts/views_to_slices.py` needs Python 3 with Pillow and NumPy. It removes the background (transparent or flat), strips the 1px view outlines, quantizes to one shared palette, carves the slices, and writes a check sheet and a standalone viewer.\n\n```bash\npython3 scripts/views_to_slices.py views.png slices.png \\\n  --slices 36 --shade 0.2 --preview check.png --html viewer.html\n```\n\n| Flag | Default | When to change it |\n| --- | --- | --- |\n| `--slices N` | auto (36 if the SIDE view is taller than 64 px, else native) | 15-20 chunky, 32-48 hi-bit, native height for drawn sheets, `0` keeps the sheet's raw pixels |\n| `--order` | `auto` | `auto` picks TOP and SIDE by matching proportions (TOP length = SIDE length, TOP width = FRONT width, SIDE height = FRONT height); reading order wins ties. `reading` forces TOP, SIDE, FRONT, BACK |\n| `--round` | off | Towers, balloons, pots, bottles: clips each slice to the ellipse its SIDE and FRONT spans describe. Leave off for fins, wings and boxes |\n| `--side-nose` | `left` | `right` if the SIDE view faces right |\n| `--top-nose` | `auto` | Auto reads car cabins. Pass `down` for anything that is not a vehicle, and `up` or `down` if it flips a car |\n| `--shade` | `0.2` | 0.12-0.15 for richly shaded views, 0.25 for flat ones, 0 for none |\n| `--colours` | `24` | 32-48 for detailed liveries, `0` to keep every colour |\n| `--bg-tol` | `28` | Raise a little if JPEG noise leaves a fringe |\n| `--dark-thresh` | `70` | `0` to keep outlines on very dark silhouettes |\n| `--normals` | *(none)* | Save a matching 3D normal-map slice strip PNG |\n| `--emissive` | *(none)* | Save an auto-detected emissive mask strip PNG |\n\nOpen `check.png` and look at it right after carving: all four extracted views, four turntable angles and the exploded view. Do this before writing any integration code. `viewer.html` opens in a browser with Turntable, **Scene** (Living Diorama: Neon Street / Meadow Island with procedural stacked props + multi-PNG prop drops), Slice scan, Exploded, and **Play** modes (Drive through infinite Street/Meadow/Grid worlds, Wind, Shatter), live Time of Day (Day → Sunset → Night with auto-emissive glow and projected 3D shadows), **Weather** (Rain with wavy wet reflections & ripples, Snow with `normZ` snow-cap accumulation)",
-      "card": null
+      "excerpt": "---\nname: sprite-stacking\ndescription: Makes fake-3D rotatable pixel art with sprite stacking. Turns four orthographic views (top, side, front, back) into a visual-hull carved slice strip, checks it, and renders a crisp turntable for web Canvas, Godot, Unity or Phaser. Use when someone asks to \"make a rotatable pixel art car\", \"sprite stacking\", \"fake 3D pixel art\", \"pixel art turntable\", \"stacked slices\", \"voxel-style 2D sprite\", or wants a top-down vehicle, prop, tree or building that turns without drawing every angle.\n---\n\n# Sprite stacking\n\nAn object is a horizontal strip of flat top-down slices, ground slice on the left, roof on the right. Draw them bottom to top, each rotated by the same angle, squashed vertically for camera pitch, and lifted 1 px per slice. One small sheet gives every angle in crisp pixels.\n\nNever ship a stack you have not rendered and looked at. Paths below are relative to this skill's folder.\n\n## 0. Pick the path\n\n```\nWhat do you have?\n├── Slice strip PNG or MagicaVoxel layer export ──▶ Step 3 (Render)\n├── 4-view sheet (top, side, front, back) ────────▶ Step 1 gate ─▶ Step 2 (Carve)\n└── A prompt or an idea ──────────────────────────▶ Step 1 ─▶ Step 2 ─▶ Step 3\n```\n\nIn an existing project, read the renderer first: engine, pixel scale, how sprites are drawn and sorted, which objects turn. Fit the stack into that renderer. Never add a second canvas or render pipeline.\n\n## 1. Get a 4-view sheet\n\nThe sheet: one 1x4 row in the order TOP, SIDE, FRONT, BACK, on flat white, with clear gaps between views. TOP looks straight down, front pointing down. SIDE has the front pointing left. Same scale in all four.\n\nPick a tier:\n\n- **Chunky retro:** 15-20 slices, about 25×48 px. Bold silhouettes, 3-4 px stripes, shown at 8-10x.\n- **Detailed hi-bit:** 26-44 slices, 36×72 to 46×107 px. Holds vents, logos, spoked rims, glass reflections, raised spoilers.\n- **Showcase / 1080p video:** 36-56 slices, 30×30 to 148×148 px, shown at 4-6x integer scale. Avoids chunky silhouette stepping and rotational wobble when tiny sprites are blown up to 7-9x on HD video. Architectural micro-details that read cleanly across 360° (shutters, flower boxes, balcony railings, roof moss, lily pads, lantern posts, cliff tendrils, waterfalls) elevate dioramas without breaking palette discipline.\n- **Hero articulated:** 40-64 slices, 56×96 to 144×262 px, split into moving sub-stacks (`chassis`, `engine`, `interior`, `body`, `door_l/r`, `hood`, `wheels`, hardware buttons, wrapping foliage) with `scripts/articulate.py` + `rig.json` hinges so doors open, hoods lift, buttons depress, interiors show, and wheels spin cleanly.\n\nChoose density from the **closest shot**, not the output file's dimensions. A 50 px hull enlarged to 450 px still has 50 px of design. If a feature cannot be drawn as a connected shape (e.g. a canopy with a frame), redraw the source with room for it or choose a closer composition; don't sharpen or blur an enlargement. Show scale through features of known size: windows → hatch → module → array.\n\nDraw the part that *does* the action. A nozzle needs a lip and opening, a moving panel needs a fixed hinge, a wheel needs a contact patch. Mark the local attachment point and axis when authoring the strip; use that same pivot to place the effect or child part when the stack turns. Apply this to the receiving object too: if two pieces latch, design both mating surfaces. Spend detail there before adding bolts elsewhere.\n\nThen take the first source that applies.\n\n**a. You have an image generation tool.** Use this prompt. Swap the subject, keep the rest verbatim:\n\n```\nChunky pixel art orthographic model sheet of [SUBJECT] with rich 3-tone hue-shifted pixel shading (deep cool-shifted shadows, saturated midtones, bright warm top highlights along ridges and edges), bold 3-4px stripes/accents, and crisp specular pixels on glass. Four views in a clean 1x4 horizontal row (or 2x2 grid) on a completely flat solid white or pale gray background:\n1. TOP view looking straight down, front pointing DOWN.\n2. SIDE view, front pointing LEFT.\n3. FRONT view.\n4. BACK view.\nStrictly orthographic: zero perspective, zero tilt, zero 3/4 angle. Identical scale across all four views so length, width, and height match pixel for pixel. Bold 1px dark outline around each view, solid flat color clusters, crisp internal panel shading, zero anti-aliasing, zero soft edges, zero cast ground shadows, zero grid lines, zero text, generous empty space between views.\n```\n\n**b. The user has a sheet.** Use it.\n\n**c. Neither.** Draw the four views yourself as pixel art in a short Python/PIL script at native resolution, one pixel per art pixel (numpy arrays or `ImageDraw`). Give each view a 1px dark outline, keep length, width and height identical across views, upscale 8x with `Image.NEAREST`, and paste them in one row on flat white with at least 40 px between views. Carve it with `--slices` set to the SIDE view's native height including its outline, so the slices land back on your pixels.\n\nThe slicer keeps a voxel only where every view covers it, so for (c):\n\n- Round objects (pots, canopies, domes, wheels seen from above) need a pixel circle in the TOP view. A square TOP carves a box. If a round part is narrower than the widest part (a tower on a wide base, a balloon over its basket), carve with `--round` too, or it comes out square.\n- Fins, leaves, wings and any irregular plan need their real outline in the TOP view, or they carve as blocks.\n- The SIDE and FRONT silhouettes set the profile: a rectangle makes a cylinder, so round them for a ball.\n- Wall detail (windows, doors, panel lines) goes in SIDE, FRONT and BACK. Roof detail goes in TOP.\n- Anything that sticks out of a wall (flower box, porch, sign) carves a ledge along that whole wall. Paint small protrusions flat, and give a chimney a flat strip of ridge to stand on.\n- Shade with a 3-4 tone hue-shifted ramp: cool deep shadow, saturated mid, warm highlight. No gradients, no anti-aliasing.\n\n- Centre the object: the stack spins about the middle of its bounding box, so a base that reaches further on one side makes it orbit off-axis.\n\n### Gate: look at the sheet before slicing\n\n1. **Orientation:** TOP front points down. SIDE front points left (if right, pass `--side-nose right`).\n2. **Proportions:** TOP length = SIDE length, TOP width = FRONT/BACK width, SIDE height = FRONT/BACK height.\n3. **Hard edges:** flat fills, crisp outlines. Soft airbrushed edges or thin 1px internal lines smear once slices rotate. Regenerate or redraw rather than salvage.\n4. **Holes:** overhangs that show daylight in the SIDE view (a raised rear wing) survive. Cavities hidden from all four silhouettes (truck beds, hollow arches) fill in. Fix those slices by hand after carving.\n5. **Lessons:** run down the Lessons table at the end of this file.\n\n## 2. Carve and inspect\n\n`scripts/views_to_slices.py` needs Python 3 with Pillow and NumPy. It removes the background (transparent or flat), strips the 1px view outlines, quantizes to one shared palette, carves the slices, and writes a check sheet and a standalone viewer.\n\n```bash\npython3 scripts/views_to_slices.py views.png slices.png \\\n  --slices 36 --shade 0.2 --preview check.png --html viewer.html\n```\n\n| Flag | Default | When to change it |\n| --- | --- | --- |\n| `--slices N` | auto (36 if the SIDE view is taller than 64 px, else native) | 15-20 chunky, 32-48 hi-bit, native height for drawn sheets, `0` keeps the sheet's raw pixels |\n| `--order` | `auto` | `auto` picks TOP and SIDE by matching proportions (TOP length = SIDE length, TOP width = FRONT width, SIDE height = FRONT height); reading order wins ties. `reading` forces TOP, SIDE, FRONT, BACK |\n| `--round` | off | Towers, balloons, pots, bottles: clips each slice to the ellipse its SIDE and FRONT spans describe. Leave off for fins, wings and boxes |\n| `--bevel N` | `0` | `1`-`2` chamfers harsh 3-axis outer box corners after visual-hull carving without eroding flat walls or thin 1-2 px",
+      "card": {
+        "title_zh": "精灵堆叠伪3D像素画",
+        "purpose_zh": "把四视图（顶、侧、前、后）雕刻成水平切片条，检查后渲染成可旋转的清晰像素转盘，用于网页 Canvas、Godot、Unity 或 Phaser。",
+        "does": [
+          "按四视图视觉外壳雕刻出水平切片条",
+          "提供检查表与独立查看器核对切片",
+          "渲染可旋转的像素转盘",
+          "支持粗复古、高细节、展示级、可动英雄等密度档",
+          "提供图像生成提示词与 PIL 手绘两种取图路径",
+          "用 articulate.py 与 rig.json 拆分可动子堆叠"
+        ],
+        "inputs": [
+          "四视图模型表（顶、侧、前、后）",
+          "或切片条 PNG / MagicaVoxel 图层导出",
+          "或主题提示词或想法",
+          "Python 3 环境与 Pillow、NumPy"
+        ],
+        "outputs": [
+          "切片条 PNG",
+          "检查表图片",
+          "独立 HTML 查看器",
+          "可旋转转盘渲染结果"
+        ],
+        "scenarios": [
+          "制作可旋转的像素风汽车",
+          "制作俯视车辆、道具、树或建筑",
+          "生成像素风转盘展示",
+          "为网页 Canvas、Godot、Unity、Phaser 集成伪3D精灵"
+        ],
+        "prerequisites": [
+          "Python 3 与 Pillow、NumPy",
+          "四视图需方向、比例、硬边一致并通过检查表",
+          "已有项目需先读渲染器，不新增第二套画布或渲染管线"
+        ],
+        "limits": [
+          "未渲染并亲自查看的堆叠不得交付",
+          "四视图均未覆盖的空腔会被填实，需手工修切片",
+          "圆形部件需顶视图画圆或加 --round，否则雕成方块",
+          "细节密度按最近镜头而非输出尺寸决定",
+          "放大不能靠锐化或模糊"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "图像",
+          "游戏",
+          "设计/UI",
+          "前端"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Turns four orthographic views (top, side, front, back) into a visual-hull carved slice strip, checks it, and renders a crisp turntable for web Canvas, Godot, Unity or Phaser."
+          },
+          {
+            "field": "does",
+            "quote": "An object is a horizontal strip of flat top-down slices, ground slice on the left, roof on the right."
+          },
+          {
+            "field": "does",
+            "quote": "It removes the background (transparent or flat), strips the 1px view outlines, quantizes to one shared palette, carves the slices, and writes a check sheet and a standalone viewer."
+          },
+          {
+            "field": "does",
+            "quote": "Never ship a stack you have not rendered and looked at."
+          },
+          {
+            "field": "does",
+            "quote": "split into moving sub-stacks (`chassis`, `engine`, `interior`, `body`, `door_l/r`, `hood`, `wheels`, hardware buttons, wrapping foliage) with `scripts/articulate.py` + `rig.json` hinges"
+          },
+          {
+            "field": "inputs",
+            "quote": "The sheet: one 1x4 row in the order TOP, SIDE, FRONT, BACK, on flat white, with clear gaps between views."
+          },
+          {
+            "field": "inputs",
+            "quote": "`scripts/views_to_slices.py` needs Python 3 with Pillow and NumPy."
+          },
+          {
+            "field": "outputs",
+            "quote": "writes a check sheet and a standalone viewer"
+          },
+          {
+            "field": "outputs",
+            "quote": "python3 scripts/views_to_slices.py views.png slices.png \\\n  --slices 36 --shade 0.2 --preview check.png --html viewer.html"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`scripts/views_to_slices.py` needs Python 3 with Pillow and NumPy."
+          },
+          {
+            "field": "limits",
+            "quote": "Never ship a stack you have not rendered and looked at."
+          },
+          {
+            "field": "limits",
+            "quote": "Cavities hidden from all four silhouettes (truck beds, hollow arches) fill in. Fix those slices by hand after carving."
+          },
+          {
+            "field": "limits",
+            "quote": "Round objects (pots, canopies, domes, wheels seen from above) need a pixel circle in the TOP view. A square TOP carves a box."
+          },
+          {
+            "field": "limits",
+            "quote": "Choose density from the **closest shot**, not the output file's dimensions."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "python3 scripts/views_to_slices.py views.png slices.png \\\n  --slices 36 --shade 0.2 --preview check.png --html viewer.html"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "writes a check sheet and a standalone viewer"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
     }
   ]
 }
