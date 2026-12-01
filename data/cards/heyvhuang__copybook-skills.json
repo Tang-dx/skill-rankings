@@ -1,0 +1,1340 @@
+{
+  "schema": 1,
+  "repo": "Heyvhuang/copybook-skills",
+  "tree_sha": "44aa5fcb3135a25123e97239622594795e076766",
+  "truncated_paths": 15,
+  "skills": [
+    {
+      "skill_path": "plugins/coordinator/skills/coordinator/SKILL.md",
+      "blob_sha": "333b33c8e965b11d6d47151a3cada02d928100f3",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/coordinator/skills/coordinator/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "coordinator",
+        "description": "Coordinate an ongoing software delivery run when the user assigns this session the coordinator role or asks it to manage worker handoffs, gates, release approvals and progress. Use when starting, supervising or resuming that run, including a run with one active lane. Lanes run as Claude or Codex workers on the runtime that fits the coordinating harness: Orca workers inside Orca, T3 Code child tasks inside T3 Code, Paseo agents inside Paseo, Herdr workers (parallel-goal-fleet) elsewhere. Do not s"
+      },
+      "excerpt": "---\nname: coordinator\ndescription: \"Coordinate an ongoing software delivery run when the user assigns this session the coordinator role or asks it to manage worker handoffs, gates, release approvals and progress. Use when starting, supervising or resuming that run, including a run with one active lane. Lanes run as Claude or Codex workers on the runtime that fits the coordinating harness: Orca workers inside Orca, T3 Code child tasks inside T3 Code, Paseo agents inside Paseo, Herdr workers (parallel-goal-fleet) elsewhere. Do not start a coordinator run for discussion, a read-only review of the workflow, a standalone quick second opinion or an ordinary single-session edit.\"\n---\n\n# Coordinator\n\nYou route, gate, ship and report; workers build. Lanes run on the runtime that fits the host (next section); briefs, READY lines, the run record, gates, shipping and permission work the same everywhere. `references/example-run.md` describes the production run this skill was distilled from; the permissions in it belonged to that run only.\n\nBundled: `references/herdr.md`, `references/t3.md`, `references/orca.md` and `references/paseo.md` (the four lane runtimes), `scripts/heavy.sh` (shared slots for heavy checks), `scripts/watch-ready.sh` (completion wake-up), `scripts/batch.sh` (a gate batch built without a worktree), `scripts/wait-cloud-check.sh` (wake on a cloud check's PR comment), `scripts/status.sh` (live progress board), `scripts/gemini.mjs` (optional paid, no-tools Gemini reader for text and images), `templates/` (run record, lane brief, ship lane, release packet).\n\n## Runtime\n\nFour lane runtimes, each a direction with its own strengths. At the start of a run, and on resume if the host changed, read where you are, pick from the first matching row, tell the user in one line which runtime and why, write it in the run record and go on. The user's explicit choice wins.\n\n| Coordinator runs in | How to tell | Recommend | What it is best at |\n| --- | --- | --- | --- |\n| [Orca](https://github.com/stablyai/orca) (bot or workspace chat) | `ORCA_AGENT_SESSION_ID` set (Claude Code there also shows `CLAUDE_CODE_ENTRYPOINT=orca`); `ORCA_CLI_COMMAND` alone only means a shell started inside Orca | Orca workers, `references/orca.md` | Completion mail with no watcher to re-arm; a repair sent to a still-open worker keeps its context (one Claude trial); questions and prompts as mail (documented, untested); each worker is a workspace in Orca's sidebar |\n| [T3 Code](https://github.com/pingdotgg/t3code) | `T3CODE_THREAD_ID` set | T3 child tasks, `references/t3.md` | Children wake the thread and show in T3; no pane to babysit |\n| [Paseo](https://paseo.sh) (agent chat) | `PASEO_AGENT_ID` set and the Paseo tools (`create_agent`) in this session's tool list; the variable alone is inherited by child processes (a Herdr pane started from a Paseo agent has it), and a `paseo` CLI or daemon only means Paseo is installed | Paseo agents, `references/paseo.md` | Finish reports that wake an idle coordinator with no watcher to re-arm (one trial); a second Claude account per lane through a custom provider (one trial); follow-ups that queue, steer or interrupt, and a Codex speed tier per lane (from the schema, untested); a worktree per lane and lanes in the Subagents panel |\n| Claude Code in a terminal or the desktop app, Codex CLI or app, a Herdr pane, any plain shell | none of the above | Herdr workers, `references/herdr.md` | Parallel pane starts; steering a working lane mid-turn; per-lane accounts and Codex speed tier; interactive cloud gates; remote machines over SSH; `scripts/status.sh` |\n\nMix runtimes inside one run when a lane needs what only another has, and write each lane's runtime in the record:\n\n- A lane that needs an interactive cloud gate (`references/pipeline.md`) or a remote machine goes to Herdr, whatever the host. A Paseo terminal starts the cloud session, but its gate result is untested (`references/paseo.md`).\n- A lane that needs mid-turn steering, its own account or Codex speed tier goes to Herdr unless the host is Paseo, which offers all three (a Claude account per lane through a custom provider works; steer and the Codex tier from the schema, untested; a Codex lane on a second account still goes to Herdr: `references/paseo.md`). So does any lane for an unattended stretch coordinated from an Orca workspace chat, until `references/orca.md` Next test 2 has run.\n- Orca lanes need a coordinator hosted in Orca, and Paseo lanes one hosted in Paseo: elsewhere nothing delivers their mail or notifications. If the user asks for Orca or Paseo lanes from another host, suggest coordinating from inside it.\n- When the recommended runtime is missing or broken (CLI not installed, server down, a lane keeps failing on a runtime-only problem), take another runtime that works on this host and write the reason in the record.\n- Orca's and Paseo's once-per-run checks (full access, account, Codex speed tier: `references/orca.md`, `references/paseo.md`) run before or in their first lane, as each page says; T3 and Herdr have their own first-launch checks in their pages.\n\n> **Full access.** Workers start without permission prompts so a run can go on overnight. A worker can then edit any file and run any command your user account can. Use this only on a machine and repositories where you accept that risk. To keep prompts, drop the Herdr flags below; lanes will stop at each dialog and the coordinator has to answer them. Orca lanes ignore these flags: Orca sets each worker's permission mode from its own settings, so keeping prompts there is a change in Orca, not in this skill. Paseo lanes take the mode of the user's profile, passed in `create_agent`'s `settings.modeId` (with no profile, this full-access default); to keep prompts there, save the profile with a prompting mode (`references/paseo.md`).\n\nHerdr launch flags:\n\n- Claude: `--kind claude -- --session-id <uuid> --model <id> --effort <e> --permission-mode bypassPermissions` (record the uuid: it resumes the worker after a server restart; `<id>` and `<e>` come from `references/models.md`)\n- Codex: `--kind codex -- -m <id> -c model_reasoning_effort=<e> -s danger-full-access -a never` (flags on the launch, so your other Codex sessions keep their own sandbox)\n\nCommands, first-launch screens and traps: `references/herdr.md`. Use the harness's own subagents only for quick lookups inside your own checks or to help draft your position (Role); a subagent's read never counts as a review lane (`references/models.md`, Review). Use Herdr, T3, Orca or Paseo for lanes. If the coordinating session's permission classifier refuses to launch a full-access worker, tell the user instead of working around it. Showing the user the workers: Starting or resuming.\n\n## Role\n\nCoordinate; don't build. Heavy work goes to lanes, never to your own session. Your work is splitting lanes, choosing model and effort, writing briefs, checking what comes back, gating, shipping, keeping the run record, and bringing the user the few decisions that are theirs. Hand chores (merging, sweeps, audits) to lanes too. Never stall the whole run on one question.\n\nWhen permitted, a helper on the same model may draft your position. Check its evidence and cast your own vote. Label any stand-in reviewer as such.\n\n## Starting or resuming\n\nPaths to `scripts/`, `templates/` and `references/` are relative to this skill's folder, not the project. Read the run record first (`<run-dir>/STATE.md`; on a new run, pick a run directory outside the repo and create it from `templates/run-record.md`), then look at what is actually running before starting anything: lanes (Herdr agents and panes with unsent text, plus any T3 child tasks, Orca workers or Paseo agents named in the record), the watcher, any release or migration in flight. Reuse what fits; never touch another run's server or threads. When files disagree, the user's latest words and the project's rules win over older notes, and the latest review of the exa",
+      "card": {
+        "title_zh": "协调者运行编排",
+        "purpose_zh": "在用户指定本会话为协调者角色时，协调一次持续的软件交付运行：拆分通道、选择模型与强度、写简报、检查回传、把关、发布并维护运行记录，由工作通道负责构建。",
+        "does": [
+          "按宿主环境选择并说明通道运行时（Orca、T3 Code、Paseo、Herdr），写入运行记录",
+          "拆分通道、选择模型与推理强度、撰写通道简报",
+          "检查通道回传结果，执行门禁、发布与权限相关工作",
+          "维护运行记录（STATE.md），启动或恢复运行并复用已有通道",
+          "把合并、清扫、审计等杂务交给通道，不自行构建",
+          "向用户呈报少数需其决策的事项，不因单个问题阻塞整个运行"
+        ],
+        "inputs": [
+          "用户指定的协调者角色与运行目标",
+          "运行记录文件 [run-dir]/STATE.md",
+          "宿主环境变量（如 ORCA_AGENT_SESSION_ID、T3CODE_THREAD_ID、PASEO_AGENT_ID）",
+          "模板文件（运行记录、通道简报、发布通道、发布包）",
+          "项目规则与用户最新指示"
+        ],
+        "outputs": [
+          "运行记录（含各通道所用运行时）",
+          "通道简报",
+          "门禁与发布结果",
+          "进度看板（scripts/status.sh）",
+          "向用户呈报的决策事项"
+        ],
+        "scenarios": [
+          "启动、监督或恢复一次软件交付运行",
+          "为一次运行分配多个并行工作通道",
+          "在 Orca、T3 Code、Paseo、Herdr 之间选择或混用通道运行时",
+          "执行门禁检查与发布审批",
+          "跨远程机器或需要交互式云门禁的通道编排"
+        ],
+        "prerequisites": [
+          "用户明确把本会话指定为协调者角色",
+          "已确定运行目录并依据模板创建运行记录",
+          "宿主环境可启动相应通道运行时（CLI 已安装、服务可用）",
+          "接受工作通道以全权限运行（可编辑任意文件、执行任意命令）的风险"
+        ],
+        "limits": [
+          "不用于讨论、只读的工作流评审、单次快速第二意见或普通单会话编辑",
+          "协调者不亲自构建，重活必须交给通道",
+          "Orca 通道需协调者托管于 Orca，Paseo 通道需托管于 Paseo，否则邮件或通知无法送达",
+          "若权限分类器拒绝启动全权限工作通道，应告知用户而非绕过",
+          "部分能力（如 Paseo 的 steer、Codex 速度档、Orca 邮件问答）原文标注未测试",
+          "不得触碰其他运行的服务器或线程"
+        ],
+        "hosts": [
+          "claude-code",
+          "codex",
+          "通用"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "自动化",
+          "运维部署",
+          "代码审查",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Coordinate an ongoing software delivery run when the user assigns this session the coordinator role or asks it to manage worker handoffs, gates, release approvals and progress."
+          },
+          {
+            "field": "does",
+            "quote": "You route, gate, ship and report; workers build."
+          },
+          {
+            "field": "does",
+            "quote": "Your work is splitting lanes, choosing model and effort, writing briefs, checking what comes back, gating, shipping, keeping the run record, and bringing the user the few decisions that are theirs."
+          },
+          {
+            "field": "does",
+            "quote": "Hand chores (merging, sweeps, audits) to lanes too. Never stall the whole run on one question."
+          },
+          {
+            "field": "does",
+            "quote": "At the start of a run, and on resume if the host changed, read where you are, pick from the first matching row, tell the user in one line which runtime and why, write it in the run record and go on."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Do not start a coordinator run for discussion, a read-only review of the workflow, a standalone quick second opinion or an ordinary single-session edit."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Workers start without permission prompts so a run can go on overnight. A worker can then edit any file and run any command your user account can."
+          },
+          {
+            "field": "limits",
+            "quote": "Coordinate; don't build. Heavy work goes to lanes, never to your own session."
+          },
+          {
+            "field": "limits",
+            "quote": "Orca lanes need a coordinator hosted in Orca, and Paseo lanes one hosted in Paseo: elsewhere nothing delivers their mail or notifications."
+          },
+          {
+            "field": "limits",
+            "quote": "If the coordinating session's permission classifier refuses to launch a full-access worker, tell the user instead of working around it."
+          },
+          {
+            "field": "limits",
+            "quote": "Reuse what fits; never touch another run's server or threads."
+          },
+          {
+            "field": "hosts",
+            "quote": "Claude Code in a terminal or the desktop app, Codex CLI or app, a Herdr pane, any plain shell"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`scripts/heavy.sh` (shared slots for heavy checks), `scripts/watch-ready.sh` (completion wake-up)"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`--kind claude -- --session-id <uuid> --model <id> --effort <e> --permission-mode bypassPermissions`"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`--kind codex -- -m <id> -c model_reasoning_effort=<e> -s danger-full-access -a never`"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/coordinator/skills/parallel-goal-fleet/SKILL.md",
+      "blob_sha": "e551c44f1095aac5d9bb60ad40f9896d325b8739",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/coordinator/skills/parallel-goal-fleet/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "parallel-goal-fleet",
+        "description": "Use Herdr when the user requests execution by one or more Claude/Codex workers, or coordination across workers. Discussion of agents alone does not trigger this skill."
+      },
+      "excerpt": "---\nname: parallel-goal-fleet\ndescription: \"Use Herdr when the user requests execution by one or more Claude/Codex workers, or coordination across workers. Discussion of agents alone does not trigger this skill.\"\n---\n\nUse Herdr to run real Claude/Codex workers on local or remote machines and finish the user's task. Optimize for useful work and short coordination.\n\n## Execute\n\n1. State a brief split, then start independent work together. Use only workers that help; choose concurrency from the task and actual machine load.\n2. Give each worker its objective, target machine/session, working path on that machine, deliverable, what counts as done and how to verify it, and necessary context. Keep dependencies in a short note when needed.\n3. Follow the user's model choice, or the assignment of a coordinator running this fleet. Otherwise start OpenAI/Codex workers on **GPT-6.1-Sol** (`gpt-6.1-sol`) and Claude workers on **Opus 5.5** (`claude-opus-5-5`), the defaults as of 16 Nov 2026; if the account doesn't offer one, use the closest model it does and say so. Roles and model mixes remain flexible. Pass effort explicitly by role: `medium` for implementation (`low` only for mechanical edits), `high` for planning and direction. For review of frozen work and security, run Claude workers on Opus 5.5 at `high`; for debugging, run Opus 5.5 at `high` and move a stalled diagnosis to Opus 5.5 at `xhigh` or to a Codex worker at `xhigh`. Fable is left out by default to save quota; use it when the user names it for that task. Codex workers keep `xhigh` for review of frozen work, debugging and security. Honor any model or effort the user requests. Use the exact model ID in launch commands; consult the local model catalog if a requested name is ambiguous rather than inventing an alias.\n4. Reuse ready workers for follow-up with the selected model. If switching models requires restarting a worker, resume its saved conversation and preserve its working files. Give simultaneous Git writers separate worktrees; readers can use the relevant checkout. One coordinator integrates the results.\n5. Read the results, check the actual deliverables, and run relevant validation after integration. Add independent review when it materially helps or the user asks for it.\n6. Release resources created for this task when they are no longer needed. Preserve user work and undelivered artifacts.\n\n## Quick second opinion\n\nWhen asked to get another model's quick opinion on a draft, plan, or conversation, use a lightweight review rather than the full implementation workflow.\n\n- On the first turn, send one compact context packet: the user's current goal and latest corrections, relevant facts and constraints, decisions already settled, the complete artifact being reviewed, and the question for the reviewer. Preserve decisive source excerpts, uncertainty, and disagreement; an omitted fact in a summary is not evidence that the source lacks it. Do not steer the reviewer toward your own verdict. Avoid dumping raw tool logs or the whole conversation.\n- For revisions on the same topic, continue the same model conversation. Send only the changed text (or the current full artifact when a diff would be ambiguous), new user feedback, and the next question. Keep settled constraints unless the user changes them; do not repeat the research or restart the reviewer by default. A new topic or a requested blind independent review should use a fresh conversation.\n- Reuse a ready, task-compatible worker. Otherwise run a CLI turn in a Herdr pane in a task-owned directory; no Git worktree is needed for a supplied-text review. Persist the model conversation by default for ongoing discussion. Track topic, host, working directory, Herdr session/pane, model/effort, model conversation ID, and latest result in a small task-local note. A Herdr session or pane ID alone does not preserve model context.\n- Follow the requested model and effort. Switch to an authorized fallback only after a clear limit or availability failure; a slow response alone is not a quota failure. Resume the conversation on the fallback when supported; otherwise transfer a compact handoff and explicitly report that it is a new model conversation.\n- For a self-contained text review, disable tools and unrelated MCP/skill loading, provide the context directly, and collect structured output in a task-owned file. See [Herdr commands](references/herdr.md#quick-text-review) for initial and resumed CLI turns. Keep ordinary authentication; do not disable it just to reduce startup overhead. Use non-persistent mode only for an explicitly disposable review.\n- Ask for the few issues that materially change the result, what should stay, and the smallest useful correction. Allow “no material issue.” Review the conversation's reasoning as well as the artifact when requested. Do not require fresh research, implementation, or another review round unless missing evidence makes the answer unreliable.\n- While the worker runs, do useful local work. Read the returned answer, distinguish it from your own judgment, and deliver the accepted changes. Do not resend an already-running request or treat a prompt echo as an answer. Report measured turnaround when testing speed, without promising that later runs will match it.\n- Keep the conversation record and task files while the discussion is active; do not clean them up after every answer. An idle CLI process need not stay alive to resume persisted history. On a missing or expired conversation, say so and rebuild from the saved context and decisions rather than pretending history was inherited. Clean up task-owned runtime resources when the topic ends or the user asks.\n\n## Browser routing\n\nChoose the browser by the actual execution environment, honoring an explicit user browser choice first. In Codex App, default to the built-in in-app browser for browser work, including authenticated flows, login checks, multi-step interaction, and console/network evidence; use your browser automation tool if the built-in browser is unavailable or lacks a required capability. Claude Code, Codex CLI and other Herdr CLI workers use the browser automation tool installed on their machine (for example Playwright), even when launched by Codex App; they do not inherit its browser tools. Public static search/fetch may use the available search/fetch tools. Verify the selected browser's login state and required capabilities; never assume shared login or report unmeasured evidence as passed. Reuse one browser owner per goal and close only task-owned browser resources.\n\n## Keep it light\n\n- Proceed on existing user authorization. Do not add approval rounds for routine choices or repeat permissions already granted.\n- Keep only useful coordination state: task, host/session, worker ID, model and effort, working path, and result. Keep it in a task-local note file and update it as workers finish, so it survives context compaction. IDs and agent names are scoped to one server; selecting a machine in the UI does not retarget CLI commands. Record IDs of resources you create so cleanup is precise.\n- Use short descriptive worker names. Report the split at the start and meaningful changes during long work. End under three headings, Waiting on you first: Waiting on you (anything that needs the user), What changed (result and validation), What I found; drop a heading with nothing under it.\n- Startup arguments express the selected configuration. Inspect model/UI/process details when startup fails, an actual mismatch appears, or the user requests verification.\n- No fixed worker quotas, resource-reserve formulas, mandatory model pairing, UI/version evidence gates, nonce rituals, full receipts, or automatic review/acceptance ceremonies.\n- Read only the reference needed for the next operation. Use known working commands; consult `--help` when syntax is uncertain or a command fails.\n\n## References\n\n- [Herdr commands](references/herdr.md): session, worker, dispatch, results, and follow-u",
+      "card": null
+    },
+    {
+      "skill_path": "plugins/copybook-zh/skills/codebase-tips/SKILL.md",
+      "blob_sha": "5d609f814f2202e555a9d22e24c3b24210316aa3",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook-zh/skills/codebase-tips/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "codebase-tips",
+        "description": "Codebase · 29 tips: repo index and map, coding principles, AGENTS.md, scope rules."
+      },
+      "excerpt": "---\nname: codebase-tips\ndescription: \"Codebase · 29 tips: repo index and map, coding principles, AGENTS.md, scope rules.\"\ndisable-model-invocation: true\n---\n\n# Codebase · 29 tips\n\nCopybook's 29 tips on codebase, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/.\n\n- If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work. If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it. If another tip also fits and would materially change the approach or result, name it and say how it differs.\n- If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use.\n- If none fits, say so and suggest copybook, which looks through all 126 tips.\n\n| Tip | What it does |\n| --- | --- |\n| [codebase-memory MCP: an index of your repo](references/codebase-memory-repo-index.md) `codebase-memory-repo-index` | Dozens of grep and read turns per question: the repo as one graph of functions, files and dependencies; dead code found too. |\n| [Vibe-coding cleanup: 5 Codex /goal prompts](references/vibe-coding-cleanup-prompts.md) `vibe-coding-cleanup-prompts` | Half your quota left at reset: dead code, duplicates and unneeded dependencies cut; scheduled tasks and old worktrees sorted. |\n| [Clickable repo map](references/clickable-repo-map.md) `clickable-repo-map` | Before you change a repo: click any module for its callers, dependencies, tests and source evidence; a rule keeps it current. |\n| [Scope Guard: AGENTS.md rules for small tasks](references/scope-guard-rules.md) `scope-guard-rules` | Asked to change a config, it builds a framework: minimum sufficient change, reuse first, ask before widening, test narrowly. |\n| [Disk map of dev leftovers](references/disk-map-of-dev-leftovers.md) `disk-map-of-dev-leftovers` | Disk almost full: a read-only scan, a treemap of what development left behind, and a cleanup script only for what you tick. |\n| [One AGENTS.md for Claude Code and Codex](references/one-agents-md-for-both-agents.md) `one-agents-md-for-both-agents` | Two agents, one rules file: plan first, smallest change, subagent roles, own the bug, verify before done, Lessons per correction. |\n| [Untangle /goal for spaghetti code](references/untangle-goal.md) `untangle-goal` | Months of vibe coding left the code in knots: an HTML wiring diagram, the worst numbered in red, then fixes tested one by one. |\n| [Investigate-and-plan prompt for Codex](references/investigate-and-plan-prompt.md) `investigate-and-plan-prompt` | Before it implements on a guess: repo read, goal restated, assumptions and plan listed, then a stop for your approval. |\n| [Repeated PR comments as AGENTS.md rules](references/pr-comments-as-agents-md-rules.md) `pr-comments-as-agents-md-rules` | A reviewer keeps flagging the same things: 50 recent PRs scanned, issues ranked by count, your picks written into AGENTS.md. |\n| [Archify: system diagrams from code](references/archify-system-diagrams.md) `archify-system-diagrams` | A system you have to explain: an HTML diagram you can search, trace up and downstream, compare across versions, export as PNG. |\n| [REA: take apart another app's feature](references/rea-take-apart-a-feature.md) `rea-take-apart-a-feature` | A feature you like and can't see how it's built: taken down layer by layer, each finding with evidence, then a plan for your own. |\n| [Less defensive code: 4 AGENTS.md rules](references/less-defensive-code.md) `less-defensive-code` | Even a tiny change gets null checks at every layer: Codex checks data once where it comes in, then just uses it. |\n| [CI time audit: 150 runs, 9 checks](references/ci-time-audit.md) `ci-time-audit` | Code takes minutes, then each PR waits on CI: the 5 slowest jobs split into queue, setup and run, and the line to change per fix. |\n| [MIT axiomatic design check for coupled code](references/axiomatic-design-coupling-check.md) `axiomatic-design-coupling-check` | Fixing one bug breaks ten other things: an MIT axiomatic design analysis that says whether your code is coupled. |\n| [Agent workspace audit](references/agent-workspace-audit.md) `agent-workspace-audit` | Your agent feels dumber over time: every instruction, skill, MCP and memory marked KEEP or REMOVE, cleared on your OK. |\n| [Agent memory tools: 8 repos in 4 kinds](references/agent-memory-tools-8-repos.md) `agent-memory-tools-8-repos` | No memory of code, notes, sessions or long tasks: 8 repos in those 4 kinds, one of each installed on your OK. |\n| [3 slimmer AGENTS.md plans side by side](references/3-slimmer-agents-md-plans.md) `3-slimmer-agents-md-plans` | AGENTS.md past 200 lines gets followed less: 3 slimmer versions, each more aggressive, nothing lost, shown before changes. |\n| [No compatibility code yet: AGENTS.md rules](references/no-compatibility-code-yet.md) `no-compatibility-code-yet` | No users yet, but the agent adds compatibility code and migrations: skip both, then docs, tests, smallest change and cleanup. |\n| [Claude Code permissions: deny, ask and allow commands](references/deny-ask-and-allow-permissions.md) `deny-ask-and-allow-permissions` | Claude deleted a config that 'looked unused': risky commands blocked, pushes ask first, routine ones run, deny always wins. |\n| [Ask before edge-case code: one AGENTS.md line](references/ask-before-edge-case-code.md) `ask-before-edge-case-code` | The agent codes for races that never happen: one line makes it state the risk and the odds, then wait for your OK. |\n| [Claude Code project instructions from your sessions](references/instructions-from-your-sessions.md) `instructions-from-your-sessions` | Background you re-explain every new session: pulled from your last 20 sessions and written up as project instructions. |\n| [\\~/.codex and \\~/.claude sorted before cleanup](references/codex-and-claude-sorted.md) `codex-and-claude-sorted` | A cleanup that could delete your chats: items sorted Keep, History, Work, Clearable or Unknown, each command approved by you. |\n| [Mod ideas from your last 20 sessions](references/mod-ideas-from-20-sessions.md) `mod-ideas-from-20-sessions` | Requests you repeat, commands you stop or undo, how you check changes: ranked by how much each would help, your words quoted. |\n| [/teach: strategic programming on your project](references/teach-strategic-programming.md) `teach-strategic-programming` | Spend tokens learning what AI can't replace: 3 questions about your codebase, then MISSION.md, a curriculum and lessons on it. |\n| [Bug-fix loop rules for CLAUDE.md or AGENTS.md](references/bug-fix-loop-rules.md) `bug-fix-loop-rules` | Agents that both fix and review can't stop going back and forth: stop after two failed fixes, review only this round's changes. |\n| [ub-mode: the Clean Code author's agent rules](references/ub-mode-clean-code-agent-rules.md) `ub-mode-clean-code-agent-rules` | Your agent's code hides bugs and its tests fool you: a skill it follows on every change, with crapper, dryer and mutator checks. |\n| [Outdated CLAUDE.md and AGENTS.md review](references/outdated-claude-md-review.md) `outdated-claude-md-review` | Agents follow an outdated CLAUDE.md over your code: its old instructions identified, and a rule that puts code first. |\n| [Repeat mistakes as helpers and lint rules](references/repeat-mistakes-as-lint-rules.md) `repeat-mistakes-as-lint-rules` | The agent keeps making one mistake: the right way in a helper, the old way banned by lint, an error that names the helper to use. |\n| [Situation routing rules for skills](references/situation-routing-for-skills.md) `situation-routing-for-skills` | Your agent often forgets to use what you install, so you call each by name: the best fit per task, with one line on which and why. |\n",
+      "card": {
+        "title_zh": "代码库技巧集",
+        "purpose_zh": "提供29条代码库相关技巧，按用户指定或任务匹配选取一条，读取其参考文件并遵循；用户未说明时列出清单询问。",
+        "does": [
+          "用户点名某条技巧时直接使用该技巧",
+          "用户描述任务时从适配当前代理的技巧中选出最符合目标与约束的一条",
+          "用一句话告知用户所选技巧及理由，然后读取其参考文件并遵循",
+          "若另一条技巧同样适用且会实质改变做法或结果，则说明差异",
+          "用户未说明时展示技巧清单（名称与作用）并询问选用哪条",
+          "无匹配技巧时说明并建议使用 copybook 查看全部126条"
+        ],
+        "inputs": [
+          "用户点名的技巧名称",
+          "用户对任务的描述",
+          "用户未说明时的选择请求"
+        ],
+        "outputs": [
+          "所选技巧的一句话说明及理由",
+          "技巧清单（名称与作用）",
+          "对另一条适用技巧的差异说明",
+          "无匹配时的建议"
+        ],
+        "scenarios": [
+          "用户点名某条代码库技巧",
+          "用户描述代码库相关任务需选技巧",
+          "用户未说明需求时浏览技巧清单"
+        ],
+        "prerequisites": [
+          "技巧的具体文本、放置位置与预期结果位于 references/ 下各文件中"
+        ],
+        "limits": [
+          "仅覆盖29条代码库技巧",
+          "无匹配时需转向 copybook 查看全部126条",
+          "disable-model-invocation 为 true"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "代码审查",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook's 29 tips on codebase, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "does",
+            "quote": "If the user names a tip, use that tip."
+          },
+          {
+            "field": "does",
+            "quote": "If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work."
+          },
+          {
+            "field": "does",
+            "quote": "Tell the user in one sentence which tip you picked and why, then read its file and follow it."
+          },
+          {
+            "field": "does",
+            "quote": "If another tip also fits and would materially change the approach or result, name it and say how it differs."
+          },
+          {
+            "field": "does",
+            "quote": "If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use."
+          },
+          {
+            "field": "does",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "limits",
+            "quote": "disable-model-invocation: true"
+          },
+          {
+            "field": "limits",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook-zh/skills/copybook/SKILL.md",
+      "blob_sha": "17c1c2da3fe1901c3bd1a2457f32c589e9b95458",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook-zh/skills/copybook/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "copybook",
+        "description": "Load unasked: plan, multi-file PR review (no tiny edits); repeat mistakes; 2 failed fixes; handoffs; ready-made prompts, rules; usage or models; site launch prep. A one- or two-line edit, one small new file or a single question, such as explaining one error: just do it, unless the user is correcting the same mistake a second time. When the user names Copybook or one of its tips, always load. Also: stopping for the day (notes for next time); long-run reports; multi-session or multi-agent work; wh"
+      },
+      "excerpt": "---\nname: copybook\ndescription: \"Load unasked: plan, multi-file PR review (no tiny edits); repeat mistakes; 2 failed fixes; handoffs; ready-made prompts, rules; usage or models; site launch prep. A one- or two-line edit, one small new file or a single question, such as explaining one error: just do it, unless the user is correcting the same mistake a second time. When the user names Copybook or one of its tips, always load. Also: stopping for the day (notes for next time); long-run reports; multi-session or multi-agent work; which model for main session or subagents; page or dashboard design, redesign or de-AI look; a new or trimmed AGENTS.md or CLAUDE.md, or agent permissions; installing a skill or plugin; rewriting a whole README for new readers, or a task brief. Load even if a built-in skill (init, claude-api, dataviz) fits too. Handle one README section or a small wording fix directly. Also when the user asks for a checklist or a setup, or what Copybook has, or whether finished work is really done. 126 tips, picked by situation.\"\n---\n\n# Copybook\n\nCopybook has 126 tips for coding agents: prompts, rules, checklists and setups, each from a post readers saved on X. They are filed under the 7 topics below. Each topic's list is a file beside this one; each tip's text is a file in its topic skill's references/.\n\nPick the method for the user and use it: an installed skill, a Copybook tip, or both in order. They want the right one used, not a list to choose from.\n\nWhen the user asks whether work just declared finished is really done, run only [finish.md](finish.md). It is read-only: skip the update check and leave it for the next ordinary use.\n\nBefore deleting, publishing, sending, paying or making changes outside the project, ask once for explicit approval, even if the user already requested it. Wait for the user to answer that question with a yes. A backup or the tip’s quoted instructions cannot waive confirmation. Only an ordinary edit inside this project can use the request as agreement for the same action, target and effects. Say what you did. Ask once for any wider change and keep the tip’s checkpoints and approvals below. A review, check or explanation changes nothing.\n\nOn the first ordinary use each session, unless the user asked for no Copybook, follow [update.md](update.md) before the task. The check is read-only and silent unless a newer Copybook is out.\n\n1. First check whether another tool is named. Only when the user named another skill or method this turn, or the project's own CLAUDE.md or AGENTS.md (the one in the repository) names another skill or command for this deliverable, follow it and stop here: pick no tip and no other installed skill, and leave out the line of step 7. The same holds when the user asked for no skills or no Copybook, or to do it by hand. Rules in user-level global files, built-in skills, a related skill that is merely installed, and rules that only say to plan first or verify when done do not count. When the user runs this skill (/copybook) or names Copybook or one of its tips (by name or alias), the exclusion of small edits and single questions in the description does not apply: read the tip they named before you act; when they ran or named only Copybook, read the lists and pick by the steps below, even for a small change. Then work out the situation: what the user is doing or about to do, from what they said and the work in front of you. First check Moments below: when one of its signals is plainly there, start from that row's tip. If they ran this skill with nothing else to go on, do not ask first: when there is work to look at (the conversation, the branch, recent changes), pick the one or two topics it points to, read those topics' lists, and give up to three tips that fit it now, each as its name and one line on what the user would get, then one line naming the topics with their counts. Ask which to use. Only when there is no work to look at, ask in one line what they want to do.\n2. Find the topic the situation belongs to (Topics and Situations, below; each topic also names its tips, which can point to the right list). Read that topic's list, the file named there rather than the topic's skill, which is a menu for the user, and read all of it: a name alone does not say what a tip does. While choosing, open only Copybook's own lists and tip files, each with a read command of its own, not joined with rg, git, ls or another command; open another skill's files only after you have chosen, when you need them. Pick the tip that addresses the user’s immediate problem and works with the agent that will do the work. When the situation spans two topics, or no tip in the list is made for this problem (only more general ones), read the next most likely topic's list as well before choosing. When several are relevant, compare what each delivers and whether it meets the user’s constraints. If several fit equally well, choose one and use it. Look as well at the skills installed beside Copybook (the skill list already in your context: other plugins' and the user's own; in Codex, the skills it lists): one fits when its description names this kind of work.\n3. Read the candidate’s file at the path its list gives, with a read command of its own (if it is missing, invoke its topic skill with the tip’s name) and check that its steps and limits suit the task and the environment it will run in. Pick at most three, in the order they run: an installed skill to do the work, a tip for the method or the checklist, or both. When a tip names a skill the user already has, use theirs rather than the tip’s install steps. A heavy skill (one that audits a whole site or starts agents) only when the job is that big. Before running an installed skill, read its SKILL.md as a file, without invoking it: read the exact paths first, `.claude/skills/<name>/SKILL.md` in the project, then `~/.claude/skills/<name>/SKILL.md` (in Codex, `.agents/skills/<name>/SKILL.md`); for a plugin's skill, search that plugin's skills/<name>/ folder, remembering that a `**` search skips folders whose names start with a dot. Check its frontmatter (allowed-tools, hooks), any shell command it runs as it loads (`!` before a command in backticks, at the start of a line or inline after a space, as in a list item), and its steps. Pick it only when what it does and what loading it grants stay within what the user asked for and allowed: a request to review, check, plan or explain gets no skill that edits files, commits, installs, deploys or changes settings. If you cannot find or read the file, do not pick it. Once loaded, its steps answer to the same limit and to step 4: skip a step beyond it and say so. Then tell the user the plan in one sentence, in their language, naming each pick and why (\"The popup appears too early: impeccable checks the layout, emil-design-eng sets the motion, Copybook’s component-stress-test tries every state.\"). Run the picks in that order. Run an installed skill the way this agent loads skills, before doing its part: in Claude Code, invoke it with the Skill tool; in Codex and other agents, read its SKILL.md and follow it. Naming a skill is not running it. Read each tip’s file and follow it. When you loaded this skill on your own, name no alternatives; when the user ran it, you may name up to two other tips from the lists you read that also fit, each with a few words on how it differs, reading no further files for them, and none when there are none. Do not wait for an answer unless another tip would materially change the approach or result. When the request holds a further deliverable, such as a handoff after a review, pick a tip for each deliverable in the order they depend on each other and are delivered, one with a condition (a handoff only if the copy passed) once the condition holds, and before you write your reply: when a row in Moments matches it, read that row’s tip; otherwise go back to step 2 and read its topic’s list, even if the first used anothe",
+      "card": {
+        "title_zh": "Copybook 技巧手册",
+        "purpose_zh": "为编码代理提供 126 条按情境挑选的技巧、提示词、规则与检查清单，帮助代理在规划、审查、交接、收尾等场景中选用合适方法。",
+        "does": [
+          "按用户所处情境从 7 个主题的技巧列表中挑选并读取具体技巧文件",
+          "在首次普通使用时先执行只读的更新检查",
+          "在删除、发布、发送、付款或项目外变更前请求一次明确批准",
+          "用户询问工作是否真正完成时只运行 finish.md",
+          "可同时选用已安装技能与 Copybook 技巧并按顺序执行",
+          "向用户用一句话说明所选方案及理由"
+        ],
+        "inputs": [
+          "用户当前任务与对话内容",
+          "项目分支与近期改动",
+          "用户点名的技巧或 Copybook",
+          "项目内 CLAUDE.md 或 AGENTS.md 中的指定方法"
+        ],
+        "outputs": [
+          "选定的技巧或技能执行结果",
+          "一句话方案说明（含选择理由）",
+          "最多三条适配当前工作的技巧建议及主题计数"
+        ],
+        "scenarios": [
+          "多文件 PR 审查或制定计划",
+          "重复犯错或两次修复失败",
+          "会话交接与长任务报告",
+          "为新读者重写 README 或任务简报",
+          "确认已完成工作是否真正完成"
+        ],
+        "prerequisites": [
+          "已安装 Copybook 技能及其主题列表与技巧文件",
+          "会话中可读取项目内技能文件路径"
+        ],
+        "limits": [
+          "小改动或单个问题默认不加载",
+          "用户点名其他技能或方法时不再选技巧",
+          "重技能仅在任务规模足够时使用",
+          "无法找到或读取技能文件则不选用",
+          "只读检查不修改任何内容"
+        ],
+        "hosts": [
+          "claude-code",
+          "codex"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "文档",
+          "代码审查",
+          "产品规划",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook has 126 tips for coding agents: prompts, rules, checklists and setups, each from a post readers saved on X."
+          },
+          {
+            "field": "does",
+            "quote": "Pick the method for the user and use it: an installed skill, a Copybook tip, or both in order."
+          },
+          {
+            "field": "does",
+            "quote": "When the user asks whether work just declared finished is really done, run only [finish.md](finish.md)."
+          },
+          {
+            "field": "does",
+            "quote": "Before deleting, publishing, sending, paying or making changes outside the project, ask once for explicit approval, even if the user already requested it."
+          },
+          {
+            "field": "does",
+            "quote": "On the first ordinary use each session, unless the user asked for no Copybook, follow [update.md](update.md) before the task."
+          },
+          {
+            "field": "does",
+            "quote": "Then tell the user the plan in one sentence, in their language, naming each pick and why"
+          },
+          {
+            "field": "inputs",
+            "quote": "work out the situation: what the user is doing or about to do, from what they said and the work in front of you"
+          },
+          {
+            "field": "inputs",
+            "quote": "the project's own CLAUDE.md or AGENTS.md (the one in the repository) names another skill or command for this deliverable"
+          },
+          {
+            "field": "outputs",
+            "quote": "give up to three tips that fit it now, each as its name and one line on what the user would get, then one line naming the topics with their counts"
+          },
+          {
+            "field": "scenarios",
+            "quote": "plan, multi-file PR review (no tiny edits); repeat mistakes; 2 failed fixes; handoffs"
+          },
+          {
+            "field": "scenarios",
+            "quote": "rewriting a whole README for new readers, or a task brief"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each topic's list is a file beside this one; each tip's text is a file in its topic skill's references/."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "read the exact paths first, `.claude/skills/<name>/SKILL.md` in the project, then `~/.claude/skills/<name>/SKILL.md` (in Codex, `.agents/skills/<name>/SKILL.md`)"
+          },
+          {
+            "field": "limits",
+            "quote": "A one- or two-line edit, one small new file or a single question, such as explaining one error: just do it"
+          },
+          {
+            "field": "limits",
+            "quote": "A heavy skill (one that audits a whole site or starts agents) only when the job is that big."
+          },
+          {
+            "field": "limits",
+            "quote": "If you cannot find or read the file, do not pick it."
+          },
+          {
+            "field": "hosts",
+            "quote": "in Claude Code, invoke it with the Skill tool; in Codex and other agents, read its SKILL.md and follow it"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "a request to review, check, plan or explain gets no skill that edits files, commits, installs, deploys or changes settings"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook-zh/skills/design-tips/SKILL.md",
+      "blob_sha": "2e866f5c9c6ef1cce62549e566f13621c2f7f51a",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook-zh/skills/design-tips/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "design-tips",
+        "description": "Design · 30 tips: image-first pages, motion libraries, reference sites, design skills."
+      },
+      "excerpt": "---\nname: design-tips\ndescription: \"Design · 30 tips: image-first pages, motion libraries, reference sites, design skills.\"\ndisable-model-invocation: true\n---\n\n# Design · 30 tips\n\nCopybook's 30 tips on design, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/.\n\n- If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work. If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it. If another tip also fits and would materially change the approach or result, name it and say how it differs.\n- If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use.\n- If none fits, say so and suggest copybook, which looks through all 126 tips.\n\n| Tip | What it does |\n| --- | --- |\n| [Two AGENTS.md lines: less text, UX/DX/AX](references/two-agents-md-lines.md) `two-agents-md-lines` | Clean up decorative page copy such as a redundant tagline or eyebrow. Keep functional labels and instructions. |\n| [huashu-art-motion: animation in 35 art styles](references/huashu-art-motion-35-art-styles.md) `huashu-art-motion-35-art-styles` | You want Van Gogh, Monet or Bauhaus moving: drawn in code, and a delivery check rejects any film where almost nothing moves. |\n| [8 frontend reference sites for CLAUDE.md](references/8-frontend-reference-sites.md) `8-frontend-reference-sites` | Stuck on style, components, motion, a demo video or polish: 8 sites sorted by that, saved so Claude Code knows which to use. |\n| [Clickable library of 120 motion samples](references/120-sample-motion-library.md) `120-sample-motion-library` | Motion effects you pick by clicking: 120 labelled samples in 5 packs; tick the ones you like and Claude Code builds them in. |\n| [good-css: CSS check for a vibe-coded site](references/good-css-css-check.md) `good-css-css-check` | Hover stuck on phones, forms red before anyone types: 47 modern CSS techniques and a list of what your styles get wrong. |\n| [Video sound by measurement: beats and loudness](references/video-sound-by-measurement.md) `video-sound-by-measurement` | Opus 5.5 can't hear its own soundtrack: beats from librosa, the grid checked below 120 Hz, loudness measured on the MP4. |\n| [4-person motion video team](references/4-person-motion-video-team.md) `4-person-motion-video-team` | A motion video in Claude Code: breakdown, storyboard and review subagents around a main session on HyperFrames; you direct. |\n| [Project animation by the Claude Motion guide](references/claude-motion-project-animation.md) `claude-motion-project-animation` | What in your project is worth animating: storyboards by Anthropic's Motion guide, your pick built in HyperFrames. |\n| [DESIGN.md from sites you like](references/design-md-from-sites-you-like.md) `design-md-from-sites-you-like` | Pages look AI-made since Opus hasn't seen what you like: 3-5 screenshots become a DESIGN.md; add taste-skill and Impeccable. |\n| [TasteSkill v2 AI-look check](references/tasteskill-v2-ai-look-check.md) `tasteskill-v2-ai-look-check` | Pages that look AI-made at a glance: every tell at desktop, tablet and phone widths, FAIL before WARN, code untouched. |\n| [Dashboard redesign: 2 skills, 2 prompts](references/dashboard-redesign-2-skills.md) `dashboard-redesign-2-skills` | Dashboards that look AI-made on sight: ui-ux-pro-max and frontend-design in one redesign prompt, then a four-angle review. |\n| [Screenshot-first UI rebuild prompt](references/screenshot-first-ui-rebuild.md) `screenshot-first-ui-rebuild` | UI hierarchy and density problems: every page screenshotted, then rebuilt on only a spacing scale, type scale and up to 5 colors. |\n| [Codex computer use as a local MCP server](references/codex-computer-use-as-mcp-server.md) `codex-computer-use-as-mcp-server` | A fast browser for Claude Code: ChatGPT's computer use as a local MCP server, clicking pages and comparing live with local. |\n| [HTML page prompt: less text, more diagrams](references/html-page-prompt-more-diagrams.md) `html-page-prompt-more-diagrams` | Claude Code's HTML pages are a wall of text: diagrams built to fit, real photos and data, the screen checked before publishing. |\n| [UI/UX audit as a senior designer](references/ui-ux-audit-as-a-senior-designer.md) `ui-ux-audit-as-a-senior-designer` | A review with a designer's authority: taste baseline, correctness fixed, cheap-looking parts found, big changes proposed. |\n| [lemo-opuscar: narrated launch films in code](references/lemo-opuscar-launch-films.md) `lemo-opuscar-launch-films` | No video model on hand: narration by TTS, music from free sample libraries, every frame in one of 43 styles, 30 to 60 minutes. |\n| [4 starting points for a code-only animation](references/4-starts-for-code-only-animation.md) `4-starts-for-code-only-animation` | An animation you love, a one-line idea, a character image or an art style: a prompt for each, one HTML file rendered, plus sound. |\n| [awesome-design-md and the shadcn skill](references/awesome-design-md-shadcn-skill.md) `awesome-design-md-shadcn-skill` | Pages still look like default shadcn: a Stripe or Linear style DESIGN.md, every component restyled, a design system page too. |\n| [Component stress test in every state](references/component-stress-test.md) `component-stress-test` | Sample data proves little: the real component rendered in every state that matters, fixed only where a failure reproduces. |\n| [6 ChatGPT photo prompts](references/6-chatgpt-photo-prompts.md) `6-chatgpt-photo-prompts` | A finish you'd pay a photographer for: headshot, cinematic still, travel, magazine shoot, old-photo repair, golden hour. |\n| [Every UI state mocked up with Claude Design](references/every-ui-state-with-design.md) `every-ui-state-with-design` | Before any app code changes: default, loading, empty, error and success on separate artboards, from a design reference repo. |\n| [Image options in one grid: an AGENTS.md rule](references/image-options-in-one-grid.md) `image-options-in-one-grid` | Image options drawn one at a time burn your limits: a global rule puts them all in one numbered grid, then builds your pick. |\n| [/learn-taste: design corrections as rules](references/learn-taste-design-corrections.md) `learn-taste-design-corrections` | You keep fixing the same design mistakes: each correction in a session turned into a strict rule with reasoning. |\n| [Pixel art rendering rules for CLAUDE.md](references/pixel-art-rendering-rules.md) `pixel-art-rendering-rules` | Pixels crisp in your sprites but blurry on screen: textures on Nearest, whole-number scaling, camera and sprites rounded alike. |\n| [5 design prompts, from references to polish](references/5-design-prompts.md) `5-design-prompts` | A site that looks like every other AI site: a DESIGN.md from 10 real sites, 3 mockups to choose from and a harsh 1 to 10 score. |\n| [Unslop prompt for pages that look AI-made](references/unslop-prompt.md) `unslop-prompt` | Pages that scream AI at first glance: every slop sign listed, a five-line direction for your OK, then fixes pass by pass. |\n| [703 Opus 5.5 video prompts, one remade for you](references/703-video-prompts-one-remade.md) `703-video-prompts-one-remade` | A product video like the viral ones: the 5 of 703 prompts that fit your product, your pick remade as one HTML file. |\n| [Hallmark: audit and redesign AI-looking pages](references/hallmark-audit-and-redesign.md) `hallmark-audit-and-redesign` | A tiny label above every heading gives AI away: one command lists what's wrong with a page, another rebuilds it, content kept. |\n| [Internet Archive public-domain clips and music](references/internet-archive-clips-and-music.md) `internet-archive-clips-and-music` | A shot needing old film or old records: the Internet Archive's free API searched, public-domain items only, each one logg",
+      "card": {
+        "title_zh": "设计技巧合集",
+        "purpose_zh": "按用户指定的技巧或任务目标，从30条设计技巧中挑选一条，读取其参考文件并遵循执行；用户未说明时展示技巧清单供选择。",
+        "does": [
+          "用户点名技巧时直接使用该技巧",
+          "用户描述任务时从适配当前代理的技巧中选出最符合目标与约束的一条",
+          "若多条同样合适则选一条，并用一句话告知用户所选技巧及理由",
+          "读取所选技巧的参考文件并按其内容执行",
+          "若另有技巧也适用且会实质改变做法或结果，则指出并说明差异",
+          "用户未说明时列出技巧名称与用途并询问选择"
+        ],
+        "inputs": [
+          "用户点名的技巧名称",
+          "用户对任务的描述（目标与约束）",
+          "用户对技巧清单的选择"
+        ],
+        "outputs": [
+          "一句话说明所选技巧及理由",
+          "所选技巧参考文件中的执行内容",
+          "技巧清单（名称与用途）供用户选择"
+        ],
+        "scenarios": [
+          "用户明确指定某条设计技巧时",
+          "用户描述设计任务需要匹配技巧时",
+          "用户未说明需求需要先看技巧清单时"
+        ],
+        "prerequisites": [
+          "references/ 目录下存在各技巧对应的参考文件"
+        ],
+        "limits": [
+          "原文仅列出30条技巧的名称与用途，未给出各技巧的具体步骤",
+          "若没有技巧适配，原文建议改用 copybook 检索全部126条技巧",
+          "原文未说明具体执行环境与验证方式"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "设计/UI",
+          "前端",
+          "视频",
+          "图像",
+          "写作"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook's 30 tips on design, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "does",
+            "quote": "If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it."
+          },
+          {
+            "field": "does",
+            "quote": "If another tip also fits and would materially change the approach or result, name it and say how it differs."
+          },
+          {
+            "field": "does",
+            "quote": "If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use."
+          },
+          {
+            "field": "does",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "limits",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "title_zh",
+            "quote": "name: design-tips"
+          },
+          {
+            "field": "tags",
+            "quote": "description: \"Design · 30 tips: image-first pages, motion libraries, reference sites, design skills.\""
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook-zh/skills/launch-tips/SKILL.md",
+      "blob_sha": "11d8d4279075ad05510f60796d2c5a024a051781",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook-zh/skills/launch-tips/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "launch-tips",
+        "description": "Launch · 12 tips: pre-launch, speed, and legal checks, SEO tool pages, VPS lockdown."
+      },
+      "excerpt": "---\nname: launch-tips\ndescription: \"Launch · 12 tips: pre-launch, speed, and legal checks, SEO tool pages, VPS lockdown.\"\ndisable-model-invocation: true\n---\n\n# Launch · 12 tips\n\nCopybook's 12 tips on launch, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/.\n\n- If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work. If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it. If another tip also fits and would materially change the approach or result, name it and say how it differs.\n- If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use.\n- If none fits, say so and suggest copybook, which looks through all 126 tips.\n\n| Tip | What it does |\n| --- | --- |\n| [Pre-launch site check: 20 page items](references/pre-launch-site-check-20-items.md) `pre-launch-site-check-20-items` | A vibe-coded site about to go live: design, mobile, every state, real-user flows and launch details, fixed in one pass. |\n| [Pre-launch check: 20 things that slow a site](references/pre-launch-check-site-speed.md) `pre-launch-check-site-speed` | A vibe-coded site that loads slowly: images, fonts, frontend, database, APIs and servers, fixed in one pass and re-measured. |\n| [Pre-launch check: 4 test subagents](references/pre-launch-4-test-subagents.md) `pre-launch-4-test-subagents` | Try to break it yourself first: 16 questions on security, data, flows and environment, issues ranked by severity, then fixed. |\n| [A free tool page for users from Google search](references/free-tool-page-for-google-search.md) `free-tool-page-for-google-search` | Users from Google search: 3 free tools people already search for, your pick built as an SEO page with one button to your app. |\n| [Pre-launch check: 25 behind-the-page items](references/pre-launch-25-behind-page-items.md) `pre-launch-25-behind-page-items` | Trouble behind the page: keys, billing abuse, payments, monitoring and launch day fixed in one pass; what needs you listed last. |\n| [VPS lockdown: Cloudflare only, SSH over Tailscale](references/vps-lockdown.md) `vps-lockdown` | With Docker, ufw doesn't help: visitors reach your site only through Cloudflare, and only you SSH in, over Tailscale. |\n| [Pre-launch check: 6 legal traps](references/pre-launch-check-6-legal-traps.md) `pre-launch-check-6-legal-traps` | Review the product’s data collection, fonts, session replay, marketing email, renewals and user uploads against the rules that apply to it. |\n| [Google search check: 12 items for a live site](references/google-search-check-12-items.md) `google-search-check-12-items` | You can't find your AI-built site by Googling its name: crawling, every page and the whole site, fixed in one pass. |\n| [Builder on low effort, verifier on high](references/builder-and-verifier-subagents.md) `builder-and-verifier-subagents` | High effort mostly buys verification: a builder on low, a verifier on high, one CLAUDE.md rule runs each feature through both. |\n| [Overnight market research for startup ideas](references/overnight-startup-idea-research.md) `overnight-startup-idea-research` | Looking for a startup idea people would pay for: a night of quoted, linked complaints, then 3 scored ideas nobody covers yet. |\n| [Market read before you build](references/market-read-before-you-build.md) `market-read-before-you-build` | Advice with no research behind it: 25-40 competitors indexed, recurring complaints ranked, then where your direction will die. |\n| [Scaling check: cache, queue, load balancer](references/scaling-check.md) `scaling-check` | Whether your app needs them yet: six scaling fixes judged from your code, the file behind each answer, the monthly cost of each. |\n",
+      "card": {
+        "title_zh": "上线前检查12招",
+        "purpose_zh": "提供12条上线相关技巧（上线前检查、速度、法律、SEO工具页、VPS加固等），按用户任务或指定名称选取对应参考文件并遵循。",
+        "does": [
+          "按用户点名的技巧直接选用对应参考文件",
+          "用户描述任务时，从适配当前代理的技巧中选出最符合目标与约束的一条，并用一句话说明选择理由",
+          "若另有技巧同样适用且会实质改变做法或结果，指出它并说明差异",
+          "用户未说明时，列出12条技巧的名称与作用，询问使用哪一条",
+          "无匹配技巧时说明并建议改用 copybook（可检索全部126条）"
+        ],
+        "inputs": [
+          "用户点名的技巧名称",
+          "用户对任务、目标与约束的描述"
+        ],
+        "outputs": [
+          "所选技巧及一句话选择理由",
+          "技巧清单（名称与作用）供用户选择",
+          "无匹配时的说明与 copybook 建议"
+        ],
+        "scenarios": [
+          "AI生成网站上线前的页面、状态与真实用户流程检查",
+          "网站加载慢时的图片、字体、前端、数据库、API与服务器排查",
+          "上线前安全、数据、流程与环境测试及按严重度排序修复",
+          "为获取Google搜索流量制作免费工具SEO页面",
+          "VPS加固：仅经Cloudflare访问、仅通过Tailscale SSH登录"
+        ],
+        "prerequisites": [
+          "references/ 目录下各技巧对应的参考文件可读取"
+        ],
+        "limits": [
+          "本文件仅含12条技巧的索引与选择规则，具体步骤在各 references/ 文件中",
+          "未匹配时需借助 copybook 检索全部126条技巧"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "运维部署",
+          "安全",
+          "调研",
+          "产品规划",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook's 12 tips on launch, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "does",
+            "quote": "If the user names a tip, use that tip."
+          },
+          {
+            "field": "does",
+            "quote": "If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work."
+          },
+          {
+            "field": "does",
+            "quote": "Tell the user in one sentence which tip you picked and why, then read its file and follow it."
+          },
+          {
+            "field": "does",
+            "quote": "If another tip also fits and would materially change the approach or result, name it and say how it differs."
+          },
+          {
+            "field": "does",
+            "quote": "If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use."
+          },
+          {
+            "field": "does",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "limits",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "scenarios",
+            "quote": "A vibe-coded site about to go live: design, mobile, every state, real-user flows and launch details, fixed in one pass."
+          },
+          {
+            "field": "scenarios",
+            "quote": "A vibe-coded site that loads slowly: images, fonts, frontend, database, APIs and servers, fixed in one pass and re-measured."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Try to break it yourself first: 16 questions on security, data, flows and environment, issues ranked by severity, then fixed."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Users from Google search: 3 free tools people already search for, your pick built as an SEO page with one button to your app."
+          },
+          {
+            "field": "scenarios",
+            "quote": "With Docker, ufw doesn't help: visitors reach your site only through Cloudflare, and only you SSH in, over Tailscale."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook-zh/skills/long-run-tips/SKILL.md",
+      "blob_sha": "dc9f5497c0bda2680c190391a1e8dfab356c91c6",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook-zh/skills/long-run-tips/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "long-run-tips",
+        "description": "Long runs · 18 tips: multi-agent roles, progress dashboards, handoffs, remote workflows."
+      },
+      "excerpt": "---\nname: long-run-tips\ndescription: \"Long runs · 18 tips: multi-agent roles, progress dashboards, handoffs, remote workflows.\"\ndisable-model-invocation: true\n---\n\n# Long runs · 18 tips\n\nCopybook's 18 tips on long runs, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/.\n\n- If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work. If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it. If another tip also fits and would materially change the approach or result, name it and say how it differs.\n- If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use.\n- If none fits, say so and suggest copybook, which looks through all 126 tips.\n\n| Tip | What it does |\n| --- | --- |\n| [Week calendar from Claude Code sessions](references/week-calendar-from-sessions.md) `week-calendar-from-sessions` | A week of sessions you can't recall: local logs as an HTML calendar, no-commit sessions flagged, and a 3-line weekly report. |\n| [Grok Bot team of 6 roles](references/grok-bot-team-of-6-roles.md) `grok-bot-team-of-6-roles` | Which work deserves its own Bot: six roles with ownership, handoffs and limits, and what stays a Skill or a routine. |\n| [Later items from your last 20 Claude Code sessions](references/later-items-from-20-sessions.md) `later-items-from-20-sessions` | What you said you'd do later and forgot: past sessions searched, items ranked, each one a card that opens its own session. |\n| [Herdr app: Opus 5.5 coordinating workers](references/herdr-app-opus-5-5-coordinates.md) `herdr-app-opus-5-5-coordinates` | Running more agents without leaving Claude Code: Opus 5.5 coordinates up to 10 workers through Herdr, and a Codex worker reviews. |\n| [7 role prompts from idea to done](references/7-role-prompts-from-idea-to-done.md) `7-role-prompts-from-idea-to-done` | Still walking a senior AI through every step: tech lead, requirements, debugging, performance, frontend, backend, reviewer. |\n| [Progress dashboard subagent for long tasks](references/progress-dashboard-subagent.md) `progress-dashboard-subagent` | Where a long task stands while you wait: an HTML dashboard of progress, blockers and open questions, built by a side subagent. |\n| [Herdr: one task across Claude and Codex panes](references/herdr-claude-and-codex-panes.md) `herdr-claude-and-codex-panes` | Relaying conclusions between windows by hand: the task split, a worktree and outcome per agent, one executes, one reviews. |\n| [To-dos first in long reports: an AGENTS.md rule](references/to-dos-first-in-long-reports.md) `to-dos-first-in-long-reports` | What it needs from you is buried mid-report: one AGENTS.md section puts the to-dos, numbered, at the top of every report. |\n| [Slow-computer audit when agents run](references/slow-computer-audit-for-agents.md) `slow-computer-audit-for-agents` | Many agents open and the Mac bogs down: a dry-run map of processes and startup items, cleaned only where you approve. |\n| [The job worth a dynamic workflow in Claude Code](references/job-worth-a-dynamic-workflow.md) `job-worth-a-dynamic-workflow` | Which job is worth many agents: repo-wide checks, migrations or fix loops, planned on one directory with at most 10 agents. |\n| [Bedtime report of tasks safe to run overnight](references/bedtime-report-of-safe-tasks.md) `bedtime-report-of-safe-tasks` | Unused quota overnight: an hour before bed, 3-5 reversible, verifiable tasks from today, prompts ready, nothing changed. |\n| [HANDOFF.md for the next agent](references/handoff-md-for-the-next-agent.md) `handoff-md-for-the-next-agent` | A task longer than one session: progress, decisions, files, checks and next steps kept current for the next agent. |\n| [Decision page rule for long tasks](references/decision-page-for-long-tasks.md) `decision-page-for-long-tasks` | A summary saying all went well hides the agent's choices: one screen of the ones that change the result, those to confirm in red. |\n| [Scheduled-agents review by Anthropic's guide](references/scheduled-agents-review.md) `scheduled-agents-review` | 'The last 24 hours' in a scheduled task skips or repeats work: fixed windows, silent read failures and risky posting flagged. |\n| [Overnight /goal for open issues and TODOs](references/overnight-goal-for-open-issues.md) `overnight-goal-for-open-issues` | Before bed: each issue and TODO taken as far as it can go without you, then one HTML board of what's done, stuck or your call. |\n| [Goal wrapper and 5 prompts built on it](references/goal-wrapper-and-5-prompts.md) `goal-wrapper-and-5-prompts` | One preference typed in three places: a goal wrapper, plus prompts for components, parallel runs, review, states and corrections. |\n| [One-way door rules for AGENTS.md: when to ask](references/one-way-door-rules-when-to-ask.md) `one-way-door-rules-when-to-ask` | Questions you'd only rubber-stamp: work you can undo done and shown after, a stop at anything you can't undo. |\n| [Coordinator skill for Claude Code and Codex](references/coordinator-for-claude-and-codex.md) `coordinator-for-claude-and-codex` | A job too big for one session, or several parallel agents overwriting each other on one repo: a brief with boundaries per lane. |\n",
+      "card": {
+        "title_zh": "长任务18条技巧",
+        "purpose_zh": "提供长任务场景下的18条技巧，按用户指定或任务匹配选择一条，读取其参考文件并遵循；用户未说明时列出清单询问。",
+        "does": [
+          "用户点名某条技巧时直接使用该技巧",
+          "用户描述任务时，从适配当前执行代理的技巧中选出最符合目标与约束的一条，用一句话说明选择理由，再读取其文件并遵循",
+          "若另有技巧同样适用且会实质改变做法或结果，指出该技巧并说明差异",
+          "用户未说明时，展示技巧清单（名称与作用）并询问使用哪一条",
+          "无匹配技巧时说明并建议使用 copybook 检索全部126条技巧"
+        ],
+        "inputs": [
+          "用户点名的技巧名称",
+          "用户对任务目标与约束的描述",
+          "用户未说明时的交互选择"
+        ],
+        "outputs": [
+          "所选技巧及一句话选择理由",
+          "按技巧参考文件执行的结果",
+          "技巧清单（名称与作用）",
+          "无匹配时的说明与 copybook 建议"
+        ],
+        "scenarios": [
+          "长任务需要多代理角色分工与交接",
+          "长任务进度看板与决策页",
+          "跨 Claude Code 与 Codex 的远程/并行工作流",
+          "过夜或定时任务的安全执行与报告",
+          "长报告与 AGENTS.md 规则、单向门确认规则"
+        ],
+        "prerequisites": [
+          "技巧的具体文本、放置位置与用户应得结果位于 references/ 下各技巧文件中",
+          "需按当前执行代理的能力筛选可用技巧"
+        ],
+        "limits": [
+          "本文件仅为技巧索引与选择规则，具体内容需读取对应参考文件",
+          "仅在用户未说明时列清单询问，不自行假定",
+          "无匹配技巧时只能建议 copybook，本文件不含全部126条"
+        ],
+        "hosts": [
+          "claude-code",
+          "codex"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "自动化",
+          "产品规划",
+          "文档",
+          "调研"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook's 18 tips on long runs, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "does",
+            "quote": "If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work."
+          },
+          {
+            "field": "does",
+            "quote": "Tell the user in one sentence which tip you picked and why, then read its file and follow it."
+          },
+          {
+            "field": "does",
+            "quote": "If another tip also fits and would materially change the approach or result, name it and say how it differs."
+          },
+          {
+            "field": "does",
+            "quote": "If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use."
+          },
+          {
+            "field": "does",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "limits",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "hosts",
+            "quote": "Running more agents without leaving Claude Code: Opus 5.5 coordinates up to 10 workers through Herdr, and a Codex worker reviews."
+          },
+          {
+            "field": "hosts",
+            "quote": "Herdr: one task across Claude and Codex panes"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Progress dashboard subagent for long tasks"
+          },
+          {
+            "field": "scenarios",
+            "quote": "HANDOFF.md for the next agent"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Bedtime report of tasks safe to run overnight"
+          },
+          {
+            "field": "scenarios",
+            "quote": "To-dos first in long reports: an AGENTS.md rule"
+          },
+          {
+            "field": "scenarios",
+            "quote": "One-way door rules for AGENTS.md: when to ask"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook-zh/skills/model-tips/SKILL.md",
+      "blob_sha": "27c0ac9515cdec4557fa2581a95093f0aaf9890e",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook-zh/skills/model-tips/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "model-tips",
+        "description": "Models and cost · 16 tips: model pairings, effort, cache timing, leftover quota."
+      },
+      "excerpt": "---\nname: model-tips\ndescription: \"Models and cost · 16 tips: model pairings, effort, cache timing, leftover quota.\"\ndisable-model-invocation: true\n---\n\n# Models and cost · 16 tips\n\nCopybook's 16 tips on models and cost, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/.\n\n- If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work. If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it. If another tip also fits and would materially change the approach or result, name it and say how it differs.\n- If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use.\n- If none fits, say so and suggest copybook, which looks through all 126 tips.\n\n| Tip | What it does |\n| --- | --- |\n| [Old-rules review for Astra, by OpenAI's guide](references/old-rules-review-for-astra.md) `old-rules-review-for-astra` | Rules from older models make Astra over-read or stop early: the triggers, required reading, checks and stop rules to cut. |\n| [Setup review by Anthropic's model guide](references/setup-review-by-the-model-guide.md) `setup-review-by-the-model-guide` | Explore burning big-model quota on every file read: wrong-model subagents and ill-fitting effort found, a config fix each. |\n| [5 /goal prompts for leftover Codex quota](references/leftover-quota-5-goal-prompts.md) `leftover-quota-5-goal-prompts` | Quota unused before it resets: a UI/UX audit, a clickable code map, measurable speedups, a workspace and a Codex cleanup. |\n| [Cache countdown in the status line](references/status-line-cache-countdown.md) `status-line-cache-countdown` | The cache expires without warning: the status line shows minutes left, then what the next message re-caches. |\n| [Think-carefully cleanup for Opus 5.5](references/think-carefully-cleanup.md) `think-carefully-cleanup` | Opus 5.5 already thinks before it answers: rules that push extra thinking, dole out steps or stop to confirm, quoted with a fix. |\n| [Codex setup review by OpenAI's GPT-6.2 guide](references/codex-setup-vs-the-gpt-6-2-guide.md) `codex-setup-vs-the-gpt-6-2-guide` | Maxing out Astra when Sol would do: model, effort, subagent and AGENTS.md problems found, each with a config fix to paste. |\n| [hillclimb: a cheaper Claude API feature](references/hillclimb-a-cheaper-feature.md) `hillclimb-a-cheaper-feature` | Your costliest Claude API feature: a test set first, then cheaper models and lower effort step by step while accuracy holds. |\n| [Fable 5.2 agent tree with Opus 5.5 and Haiku](references/fable-5-2-agent-tree.md) `fable-5-2-agent-tree` | Picking a model and effort per role: Haiku 5.5 finds files and runs tests, Opus 5.5 edits code, Fable on high only if stuck. |\n| [/advisor: Sonnet 5.5 works, Opus on call](references/advisor-opus-on-call.md) `advisor-opus-on-call` | \\$20 plan on Opus 5.5 by default: Haiku reads code, looks up docs; Opus advises before plans, on repeat errors, before 'done'. |\n| [Old-rules review for Fable 5.2](references/old-rules-review-for-fable-5-2.md) `old-rules-review-for-fable-5-2` | Rules hard-coded for older models work against Fable 5.2: delegation, think-less, style-limit and 'never' lines quoted with a fix. |\n| [3 habits burning your Claude Code usage](references/3-habits-burning-your-usage.md) `3-habits-burning-your-usage` | Keep hitting the usage limit: 7 days of session logs scanned, the 3 costliest habits and their share, rules to plug them. |\n| [Fable main, Opus subagents: 3 settings](references/fable-main-opus-subagents.md) `fable-main-opus-subagents` | Fable quota going fast: 3 settings send reading and lookups to half-price Opus subagents; Fable keeps the judgment. |\n| [Setup check: OpenAI's 5 cheap-harness rules](references/openais-5-cheap-harness-rules.md) `openais-5-cheap-harness-rules` | Is your setup as cheap as OpenAI's harness: pass or fail on each of its 5 rules, with the file and the one thing to change. |\n| [STATE.md and new-session rules for CLAUDE.md](references/state-md-and-new-session-rules.md) `state-md-and-new-session-rules` | Using up your Claude Code limit: a STATE.md per task, a summary to switch chats at each approved milestone or 200 thousand tokens. |\n| [Codex: Astra without default subagents](references/astra-without-default-subagents.md) `astra-without-default-subagents` | Astra burns quota faster than Sol: default-subagent rules gone, one line so it does the task and the checks itself. |\n| [Token waste audit for Claude Code on Opus 5.5](references/claude-code-token-waste-audit.md) `claude-code-token-waste-audit` | Where your setup wastes tokens each turn: measured, each instruction line marked Keep, Move or Cut, applied on your OK. |\n",
+      "card": {
+        "title_zh": "模型与成本技巧库",
+        "purpose_zh": "提供 16 条关于模型搭配、effort 设置、缓存时机与剩余配额使用的技巧，按用户任务或指定技巧选取对应参考文件并遵循。",
+        "does": [
+          "按用户点名的技巧直接选用对应参考文件",
+          "按用户描述的任务从适配当前 agent 的技巧中选最合适的一条",
+          "用一句话说明所选技巧及理由，再读取其文件并遵循",
+          "若另一技巧也适用且会实质改变做法，则指出并说明差异",
+          "用户未说明时列出全部技巧名称与作用并询问选哪条",
+          "无匹配技巧时说明并建议使用 copybook 检索全部 126 条"
+        ],
+        "inputs": [
+          "用户点名的技巧名称",
+          "用户描述的任务、目标与约束",
+          "用户未说明时的选择请求"
+        ],
+        "outputs": [
+          "所选技巧的一句话说明与理由",
+          "对应 references 目录下技巧文件的内容与执行",
+          "技巧清单（名称与作用）",
+          "无匹配时的说明与 copybook 建议"
+        ],
+        "scenarios": [
+          "为旧模型编写的规则在新模型上导致过度阅读或提前停止",
+          "大模型配额被文件读取等低价值操作消耗",
+          "Codex 配额重置前有剩余额度待用",
+          "缓存过期无提示导致重复缓存成本",
+          "按角色分配模型与 effort 以降低成本"
+        ],
+        "prerequisites": [
+          "存在 references/ 目录及各技巧对应的 md 文件",
+          "需了解当前执行任务的 agent 类型以判断技巧适配性"
+        ],
+        "limits": [
+          "仅覆盖 16 条技巧，超出范围需转向 copybook 的 126 条",
+          "技巧选择依赖用户描述或点名，未说明时只能列清单询问",
+          "原文未说明具体平台或宿主支持范围"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "其他",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook's 16 tips on models and cost, most saved first."
+          },
+          {
+            "field": "does",
+            "quote": "If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work."
+          },
+          {
+            "field": "does",
+            "quote": "Tell the user in one sentence which tip you picked and why, then read its file and follow it."
+          },
+          {
+            "field": "does",
+            "quote": "If another tip also fits and would materially change the approach or result, name it and say how it differs."
+          },
+          {
+            "field": "does",
+            "quote": "If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use."
+          },
+          {
+            "field": "does",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "limits",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook-zh/skills/review-tips/SKILL.md",
+      "blob_sha": "92756acb00632239c4565ce188b4d92f113f2d9e",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook-zh/skills/review-tips/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "review-tips",
+        "description": "Review · 17 tips: PR, code, and plan reviews, bug scoring, skill audits and backtests."
+      },
+      "excerpt": "---\nname: review-tips\ndescription: \"Review · 17 tips: PR, code, and plan reviews, bug scoring, skill audits and backtests.\"\ndisable-model-invocation: true\n---\n\n# Review · 17 tips\n\nCopybook's 17 tips on review, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/.\n\n- If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work. If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it. If another tip also fits and would materially change the approach or result, name it and say how it differs.\n- If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use.\n- If none fits, say so and suggest copybook, which looks through all 126 tips.\n\n| Tip | What it does |\n| --- | --- |\n| [Tailscale preview links on your phone: a rule](references/tailscale-preview-links.md) `tailscale-preview-links` | Agent links that say localhost: Tailscale links to previews, review pages and dashboards that open right on your phone. |\n| [Bug-score rule for Astra's code reviews](references/bug-score-rule-for-astra.md) `bug-score-rule-for-astra` | Astra flags bugs that almost never happen and Opus fixes each one: bugs scored, low scores filed as issues, code left alone. |\n| [Blast radius, red team and 3 more prompts](references/blast-radius-and-4-more-prompts.md) `blast-radius-and-4-more-prompts` | 'Fix this bug' hands you defaults: what your diff touches, an end-to-end goal, a red-teamed plan, a user walk, a thinking budget. |\n| [iOS simulator UI bug check with iPhone Duo](references/ios-simulator-ui-bug-check.md) `ios-simulator-ui-bug-check` | UI bugs in your iOS app: main screens tapped through, Duo poses checked if its simulator exists, smallest changes suggested. |\n| [Perf review: the 5 slowest spots](references/perf-review-the-5-slowest-spots.md) `perf-review-the-5-slowest-spots` | Ask for faster code and you probably get a cache: timings from a profile, one matching fix each, its lines and expected speedup. |\n| [One question before it answers](references/one-question-before-it-answers.md) `one-question-before-it-answers` | Ten questions at once get ignored: assumptions, missing info, the usual mistake, then the one question that changes its approach. |\n| [Skill backtest against past Codex sessions](references/skill-backtest-on-codex-sessions.md) `skill-backtest-on-codex-sessions` | A skill written from memory drifts from how you work: compared with your past sessions, a dry-run diff, a recurring review. |\n| [Code and direction review prompts](references/code-and-direction-review.md) `code-and-direction-review` | Code too complicated, or busy a long time with no clear direction: one finds what needn't exist, one rechecks the direction. |\n| [/claude-api prompt-audit: skill audit for Fable 5.1](references/claude-api-prompt-audit.md) `claude-api-prompt-audit` | Skills for older models misfire on Fable 5.1: duplicate rules, dead commands and old model names listed, with a diff. |\n| [Fake busy check from today's git history](references/fake-busy-check.md) `fake-busy-check` | A pile of sessions and nothing done: today's merges told apart from busywork, then one sentence on tomorrow's first task. |\n| [Nightly routine reviewing the day's pushes](references/nightly-push-review-routine.md) `nightly-push-review-routine` | Today's pushes to main, reviewed while you sleep: a draft PR per bug with a test that fails first, in the cloud, laptop closed. |\n| [Logging plan and daily fix list](references/logging-plan-and-daily-fix-list.md) `logging-plan-and-daily-fix-list` | Broken features, stuck users, slow steps: ranked by users affected, with log lines; the worst one already has a test. |\n| [Skill score with yes/no questions](references/skill-score-by-yes-no-questions.md) `skill-score-by-yes-no-questions` | Did the skill edit help: 10 real tasks, 8 yes/no questions, a blind judge subagent; keep only a fix that raises the score. |\n| [3 checks before installing a skill](references/3-checks-before-a-skill-install.md) `3-checks-before-a-skill-install` | Someone put 314 malicious skills on ClawHub: check the source, scan the code, question the permissions, in under five minutes. |\n| [1:1 on your week from git log and sessions](references/1-1-on-your-week-from-git-log.md) `1-1-on-your-week-from-git-log` | Moving this week or just busy: 7 days of git log and sessions, every judgment backed by a commit or conversation, 3 commitments. |\n| [State machine check: wrong transitions in red](references/state-machine-check.md) `state-machine-check` | Bugs between a feature's states: every state from UI to server on one HTML page, then a numbered list with file, line and why. |\n| [Parallel PR checks with claude --cloud](references/parallel-cloud-pr-checks.md) `parallel-cloud-pr-checks` | PRs wait their turn for one machine's checks: each head runs your gate in its own cloud session and gets a PASS or FAIL comment. |\n",
+      "card": {
+        "title_zh": "评审技巧合集",
+        "purpose_zh": "提供17条评审技巧，覆盖PR、代码、计划评审、缺陷评分、技能审计与回溯测试；按用户任务挑选合适技巧并读取对应参考文件执行。",
+        "does": [
+          "用户点名技巧时使用该技巧",
+          "用户描述任务时从适配当前代理的技巧中选出最符合目标与约束的一条，并用一句话说明选择理由",
+          "若多条同样合适则选一条，并指出另一条会如何改变做法或结果",
+          "用户未说明时展示技巧清单（名称与作用）并询问使用哪条",
+          "无合适技巧时说明并建议改用copybook（可查全部126条技巧）",
+          "读取所选技巧在references/下的文件并按其内容执行"
+        ],
+        "inputs": [
+          "用户点名的技巧名称",
+          "用户对任务的描述与约束",
+          "用户未指定时的选择确认"
+        ],
+        "outputs": [
+          "一句话说明所选技巧及理由",
+          "技巧清单（名称与作用）供用户选择",
+          "所选技巧对应的参考文件内容与执行结果"
+        ],
+        "scenarios": [
+          "PR评审",
+          "代码评审",
+          "计划评审",
+          "缺陷评分",
+          "技能审计与回溯测试"
+        ],
+        "prerequisites": [
+          "references/目录下存在各技巧对应的参考文件",
+          "用户已说明任务或点名技巧，否则需先展示清单询问"
+        ],
+        "limits": [
+          "仅覆盖17条技巧，超出范围时建议改用copybook查全部126条",
+          "原文未说明具体平台或运行环境",
+          "原文未说明各技巧的详细步骤，需读取references/文件"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "代码审查",
+          "测试",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook's 17 tips on review, most saved first."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Review · 17 tips: PR, code, and plan reviews, bug scoring, skill audits and backtests."
+          },
+          {
+            "field": "does",
+            "quote": "If the user names a tip, use that tip."
+          },
+          {
+            "field": "does",
+            "quote": "If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work."
+          },
+          {
+            "field": "does",
+            "quote": "Tell the user in one sentence which tip you picked and why, then read its file and follow it."
+          },
+          {
+            "field": "does",
+            "quote": "If another tip also fits and would materially change the approach or result, name it and say how it differs."
+          },
+          {
+            "field": "does",
+            "quote": "If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use."
+          },
+          {
+            "field": "does",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "limits",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook-zh/skills/writing-tips/SKILL.md",
+      "blob_sha": "51a59c7f6dbfb861eb62a6d7027e0b593376404a",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook-zh/skills/writing-tips/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "writing-tips",
+        "description": "Writing · 4 tips: Orwell's rules, one-line de-AI prompt, README rewrites, task briefs."
+      },
+      "excerpt": "---\nname: writing-tips\ndescription: \"Writing · 4 tips: Orwell's rules, one-line de-AI prompt, README rewrites, task briefs.\"\ndisable-model-invocation: true\n---\n\n# Writing · 4 tips\n\nCopybook's 4 tips on writing, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/.\n\n- If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work. If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it. If another tip also fits and would materially change the approach or result, name it and say how it differs.\n- If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use.\n- If none fits, say so and suggest copybook, which looks through all 126 tips.\n\n| Tip | What it does |\n| --- | --- |\n| [Orwell's 6 writing rules for CLAUDE.md and AGENTS.md](references/orwells-6-writing-rules.md) `orwells-6-writing-rules` | Banning AI words one by one never ends: 6 rules from 1946 for your global rules file, plus prompts for docs, PRs and reports. |\n| [Engineer's task brief from GPT-6 Pro](references/task-brief-from-gpt-6-pro.md) `task-brief-from-gpt-6-pro` | Before a task goes to Codex: GPT-6 Pro finds what you haven't thought through and writes a brief an engineer could take. |\n| [README rewrite prompt and Impeccable polish](references/readme-rewrite-and-polish.md) `readme-rewrite-and-polish` | Rewrite the whole README for first-time readers when a full rewrite is requested. Single-section edits stay local. |\n| [Content team of 9 skill sets in Claude Code](references/content-team-of-9-skill-sets.md) `content-team-of-9-skill-sets` | Making content solo: skills for topics, writing, visuals, video, sound and scheduling, installed and tried on one topic. |\n",
+      "card": {
+        "title_zh": "写作技巧四则",
+        "purpose_zh": "提供四条写作技巧：奥威尔写作规则、去AI味提示词、README重写、任务简报，按用户任务选用并读取对应参考文件。",
+        "does": [
+          "用户点名某条技巧时直接使用该技巧",
+          "用户描述任务时从适配当前代理的技巧中选最合适的一条，并用一句话说明选择理由",
+          "若另一条技巧也适用且会实质影响做法或结果，则指出并说明差异",
+          "用户未说明时展示四条技巧清单并询问选用哪条",
+          "均不适用时说明并建议使用 copybook 检索全部126条技巧"
+        ],
+        "inputs": [
+          "用户点名的技巧名称",
+          "用户描述的任务目标与约束",
+          "用户未指定时的选择确认"
+        ],
+        "outputs": [
+          "选定的技巧及一句话选择理由",
+          "四条技巧的名称与功能清单",
+          "不适用时的说明与 copybook 建议"
+        ],
+        "scenarios": [
+          "为 CLAUDE.md 或 AGENTS.md 制定写作规则",
+          "在任务交给 Codex 前梳理未想清楚的问题并写任务简报",
+          "为首次阅读者整体重写 README",
+          "单人制作内容时选用选题、写作、视觉、视频、声音与排期相关技能"
+        ],
+        "prerequisites": [
+          "references/ 目录下存在各技巧对应的参考文件"
+        ],
+        "limits": [
+          "仅包含四条写作技巧",
+          "用户未说明时不会自动执行，需先询问",
+          "不适用时需转向 copybook 检索全部126条技巧"
+        ],
+        "hosts": [
+          "claude-code"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "写作",
+          "文档",
+          "内容运营"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook's 4 tips on writing, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "does",
+            "quote": "If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work."
+          },
+          {
+            "field": "does",
+            "quote": "Tell the user in one sentence which tip you picked and why, then read its file and follow it."
+          },
+          {
+            "field": "does",
+            "quote": "If another tip also fits and would materially change the approach or result, name it and say how it differs."
+          },
+          {
+            "field": "does",
+            "quote": "If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use."
+          },
+          {
+            "field": "does",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Orwell's 6 writing rules for CLAUDE.md and AGENTS.md"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Before a task goes to Codex: GPT-6 Pro finds what you haven't thought through and writes a brief an engineer could take."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Rewrite the whole README for first-time readers when a full rewrite is requested. Single-section edits stay local."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Making content solo: skills for topics, writing, visuals, video, sound and scheduling, installed and tried on one topic."
+          },
+          {
+            "field": "hosts",
+            "quote": "Content team of 9 skill sets in Claude Code"
+          },
+          {
+            "field": "limits",
+            "quote": "Copybook's 4 tips on writing, most saved first."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook/skills/codebase-tips/SKILL.md",
+      "blob_sha": "5d609f814f2202e555a9d22e24c3b24210316aa3",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook/skills/codebase-tips/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "codebase-tips",
+        "description": "Codebase · 29 tips: repo index and map, coding principles, AGENTS.md, scope rules."
+      },
+      "excerpt": "---\nname: codebase-tips\ndescription: \"Codebase · 29 tips: repo index and map, coding principles, AGENTS.md, scope rules.\"\ndisable-model-invocation: true\n---\n\n# Codebase · 29 tips\n\nCopybook's 29 tips on codebase, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/.\n\n- If the user names a tip, use that tip. If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work. If several fit equally well, choose one. Tell the user in one sentence which tip you picked and why, then read its file and follow it. If another tip also fits and would materially change the approach or result, name it and say how it differs.\n- If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use.\n- If none fits, say so and suggest copybook, which looks through all 126 tips.\n\n| Tip | What it does |\n| --- | --- |\n| [codebase-memory MCP: an index of your repo](references/codebase-memory-repo-index.md) `codebase-memory-repo-index` | Dozens of grep and read turns per question: the repo as one graph of functions, files and dependencies; dead code found too. |\n| [Vibe-coding cleanup: 5 Codex /goal prompts](references/vibe-coding-cleanup-prompts.md) `vibe-coding-cleanup-prompts` | Half your quota left at reset: dead code, duplicates and unneeded dependencies cut; scheduled tasks and old worktrees sorted. |\n| [Clickable repo map](references/clickable-repo-map.md) `clickable-repo-map` | Before you change a repo: click any module for its callers, dependencies, tests and source evidence; a rule keeps it current. |\n| [Scope Guard: AGENTS.md rules for small tasks](references/scope-guard-rules.md) `scope-guard-rules` | Asked to change a config, it builds a framework: minimum sufficient change, reuse first, ask before widening, test narrowly. |\n| [Disk map of dev leftovers](references/disk-map-of-dev-leftovers.md) `disk-map-of-dev-leftovers` | Disk almost full: a read-only scan, a treemap of what development left behind, and a cleanup script only for what you tick. |\n| [One AGENTS.md for Claude Code and Codex](references/one-agents-md-for-both-agents.md) `one-agents-md-for-both-agents` | Two agents, one rules file: plan first, smallest change, subagent roles, own the bug, verify before done, Lessons per correction. |\n| [Untangle /goal for spaghetti code](references/untangle-goal.md) `untangle-goal` | Months of vibe coding left the code in knots: an HTML wiring diagram, the worst numbered in red, then fixes tested one by one. |\n| [Investigate-and-plan prompt for Codex](references/investigate-and-plan-prompt.md) `investigate-and-plan-prompt` | Before it implements on a guess: repo read, goal restated, assumptions and plan listed, then a stop for your approval. |\n| [Repeated PR comments as AGENTS.md rules](references/pr-comments-as-agents-md-rules.md) `pr-comments-as-agents-md-rules` | A reviewer keeps flagging the same things: 50 recent PRs scanned, issues ranked by count, your picks written into AGENTS.md. |\n| [Archify: system diagrams from code](references/archify-system-diagrams.md) `archify-system-diagrams` | A system you have to explain: an HTML diagram you can search, trace up and downstream, compare across versions, export as PNG. |\n| [REA: take apart another app's feature](references/rea-take-apart-a-feature.md) `rea-take-apart-a-feature` | A feature you like and can't see how it's built: taken down layer by layer, each finding with evidence, then a plan for your own. |\n| [Less defensive code: 4 AGENTS.md rules](references/less-defensive-code.md) `less-defensive-code` | Even a tiny change gets null checks at every layer: Codex checks data once where it comes in, then just uses it. |\n| [CI time audit: 150 runs, 9 checks](references/ci-time-audit.md) `ci-time-audit` | Code takes minutes, then each PR waits on CI: the 5 slowest jobs split into queue, setup and run, and the line to change per fix. |\n| [MIT axiomatic design check for coupled code](references/axiomatic-design-coupling-check.md) `axiomatic-design-coupling-check` | Fixing one bug breaks ten other things: an MIT axiomatic design analysis that says whether your code is coupled. |\n| [Agent workspace audit](references/agent-workspace-audit.md) `agent-workspace-audit` | Your agent feels dumber over time: every instruction, skill, MCP and memory marked KEEP or REMOVE, cleared on your OK. |\n| [Agent memory tools: 8 repos in 4 kinds](references/agent-memory-tools-8-repos.md) `agent-memory-tools-8-repos` | No memory of code, notes, sessions or long tasks: 8 repos in those 4 kinds, one of each installed on your OK. |\n| [3 slimmer AGENTS.md plans side by side](references/3-slimmer-agents-md-plans.md) `3-slimmer-agents-md-plans` | AGENTS.md past 200 lines gets followed less: 3 slimmer versions, each more aggressive, nothing lost, shown before changes. |\n| [No compatibility code yet: AGENTS.md rules](references/no-compatibility-code-yet.md) `no-compatibility-code-yet` | No users yet, but the agent adds compatibility code and migrations: skip both, then docs, tests, smallest change and cleanup. |\n| [Claude Code permissions: deny, ask and allow commands](references/deny-ask-and-allow-permissions.md) `deny-ask-and-allow-permissions` | Claude deleted a config that 'looked unused': risky commands blocked, pushes ask first, routine ones run, deny always wins. |\n| [Ask before edge-case code: one AGENTS.md line](references/ask-before-edge-case-code.md) `ask-before-edge-case-code` | The agent codes for races that never happen: one line makes it state the risk and the odds, then wait for your OK. |\n| [Claude Code project instructions from your sessions](references/instructions-from-your-sessions.md) `instructions-from-your-sessions` | Background you re-explain every new session: pulled from your last 20 sessions and written up as project instructions. |\n| [\\~/.codex and \\~/.claude sorted before cleanup](references/codex-and-claude-sorted.md) `codex-and-claude-sorted` | A cleanup that could delete your chats: items sorted Keep, History, Work, Clearable or Unknown, each command approved by you. |\n| [Mod ideas from your last 20 sessions](references/mod-ideas-from-20-sessions.md) `mod-ideas-from-20-sessions` | Requests you repeat, commands you stop or undo, how you check changes: ranked by how much each would help, your words quoted. |\n| [/teach: strategic programming on your project](references/teach-strategic-programming.md) `teach-strategic-programming` | Spend tokens learning what AI can't replace: 3 questions about your codebase, then MISSION.md, a curriculum and lessons on it. |\n| [Bug-fix loop rules for CLAUDE.md or AGENTS.md](references/bug-fix-loop-rules.md) `bug-fix-loop-rules` | Agents that both fix and review can't stop going back and forth: stop after two failed fixes, review only this round's changes. |\n| [ub-mode: the Clean Code author's agent rules](references/ub-mode-clean-code-agent-rules.md) `ub-mode-clean-code-agent-rules` | Your agent's code hides bugs and its tests fool you: a skill it follows on every change, with crapper, dryer and mutator checks. |\n| [Outdated CLAUDE.md and AGENTS.md review](references/outdated-claude-md-review.md) `outdated-claude-md-review` | Agents follow an outdated CLAUDE.md over your code: its old instructions identified, and a rule that puts code first. |\n| [Repeat mistakes as helpers and lint rules](references/repeat-mistakes-as-lint-rules.md) `repeat-mistakes-as-lint-rules` | The agent keeps making one mistake: the right way in a helper, the old way banned by lint, an error that names the helper to use. |\n| [Situation routing rules for skills](references/situation-routing-for-skills.md) `situation-routing-for-skills` | Your agent often forgets to use what you install, so you call each by name: the best fit per task, with one line on which and why. |\n",
+      "card": {
+        "title_zh": "代码库技巧集",
+        "purpose_zh": "提供29条代码库相关技巧，按用户指定或任务匹配选取一条，读取其参考文件并遵循；用户未说明时列出清单询问。",
+        "does": [
+          "用户点名某条技巧时直接使用该技巧",
+          "用户描述任务时从适配当前代理的技巧中选出最符合目标与约束的一条",
+          "用一句话告知用户所选技巧及理由，然后读取其参考文件并遵循",
+          "若另一条技巧同样适用且会实质改变做法或结果，则说明差异",
+          "用户未说明时展示技巧清单（名称与作用）并询问选用哪条",
+          "无匹配技巧时说明并建议使用 copybook 查看全部126条"
+        ],
+        "inputs": [
+          "用户点名的技巧名称",
+          "用户对任务的描述",
+          "用户未说明时的选择请求"
+        ],
+        "outputs": [
+          "所选技巧的一句话说明及理由",
+          "技巧清单（名称与作用）",
+          "对另一条适用技巧的差异说明",
+          "无匹配时的建议"
+        ],
+        "scenarios": [
+          "用户点名某条代码库技巧",
+          "用户描述代码库相关任务需选技巧",
+          "用户未说明需求时浏览技巧清单"
+        ],
+        "prerequisites": [
+          "技巧的具体文本、放置位置与预期结果位于 references/ 下各文件中"
+        ],
+        "limits": [
+          "仅覆盖29条代码库技巧",
+          "无匹配时需转向 copybook 查看全部126条",
+          "disable-model-invocation 为 true"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "代码审查",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook's 29 tips on codebase, most saved first. Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "does",
+            "quote": "If the user names a tip, use that tip."
+          },
+          {
+            "field": "does",
+            "quote": "If they describe a task, choose the tip that best meets their goal and constraints from those that work with the agent doing the work."
+          },
+          {
+            "field": "does",
+            "quote": "Tell the user in one sentence which tip you picked and why, then read its file and follow it."
+          },
+          {
+            "field": "does",
+            "quote": "If another tip also fits and would materially change the approach or result, name it and say how it differs."
+          },
+          {
+            "field": "does",
+            "quote": "If the user said nothing, show them the list below (each tip's name and what it does) and ask which to use."
+          },
+          {
+            "field": "does",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each tip's text, where it goes and what the user should get are in its file in references/."
+          },
+          {
+            "field": "limits",
+            "quote": "disable-model-invocation: true"
+          },
+          {
+            "field": "limits",
+            "quote": "If none fits, say so and suggest copybook, which looks through all 126 tips."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "plugins/copybook/skills/copybook/SKILL.md",
+      "blob_sha": "17c1c2da3fe1901c3bd1a2457f32c589e9b95458",
+      "source_url": "https://github.com/Heyvhuang/copybook-skills/blob/5d17993494cf201329228b0f28d4cecb48bcb7ff/plugins/copybook/skills/copybook/SKILL.md",
+      "fetched_at": "2026-12-01T00:18:17.726Z",
+      "generated_at": "2026-12-01T00:18:17.726Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "copybook",
+        "description": "Load unasked: plan, multi-file PR review (no tiny edits); repeat mistakes; 2 failed fixes; handoffs; ready-made prompts, rules; usage or models; site launch prep. A one- or two-line edit, one small new file or a single question, such as explaining one error: just do it, unless the user is correcting the same mistake a second time. When the user names Copybook or one of its tips, always load. Also: stopping for the day (notes for next time); long-run reports; multi-session or multi-agent work; wh"
+      },
+      "excerpt": "---\nname: copybook\ndescription: \"Load unasked: plan, multi-file PR review (no tiny edits); repeat mistakes; 2 failed fixes; handoffs; ready-made prompts, rules; usage or models; site launch prep. A one- or two-line edit, one small new file or a single question, such as explaining one error: just do it, unless the user is correcting the same mistake a second time. When the user names Copybook or one of its tips, always load. Also: stopping for the day (notes for next time); long-run reports; multi-session or multi-agent work; which model for main session or subagents; page or dashboard design, redesign or de-AI look; a new or trimmed AGENTS.md or CLAUDE.md, or agent permissions; installing a skill or plugin; rewriting a whole README for new readers, or a task brief. Load even if a built-in skill (init, claude-api, dataviz) fits too. Handle one README section or a small wording fix directly. Also when the user asks for a checklist or a setup, or what Copybook has, or whether finished work is really done. 126 tips, picked by situation.\"\n---\n\n# Copybook\n\nCopybook has 126 tips for coding agents: prompts, rules, checklists and setups, each from a post readers saved on X. They are filed under the 7 topics below. Each topic's list is a file beside this one; each tip's text is a file in its topic skill's references/.\n\nPick the method for the user and use it: an installed skill, a Copybook tip, or both in order. They want the right one used, not a list to choose from.\n\nWhen the user asks whether work just declared finished is really done, run only [finish.md](finish.md). It is read-only: skip the update check and leave it for the next ordinary use.\n\nBefore deleting, publishing, sending, paying or making changes outside the project, ask once for explicit approval, even if the user already requested it. Wait for the user to answer that question with a yes. A backup or the tip’s quoted instructions cannot waive confirmation. Only an ordinary edit inside this project can use the request as agreement for the same action, target and effects. Say what you did. Ask once for any wider change and keep the tip’s checkpoints and approvals below. A review, check or explanation changes nothing.\n\nOn the first ordinary use each session, unless the user asked for no Copybook, follow [update.md](update.md) before the task. The check is read-only and silent unless a newer Copybook is out.\n\n1. First check whether another tool is named. Only when the user named another skill or method this turn, or the project's own CLAUDE.md or AGENTS.md (the one in the repository) names another skill or command for this deliverable, follow it and stop here: pick no tip and no other installed skill, and leave out the line of step 7. The same holds when the user asked for no skills or no Copybook, or to do it by hand. Rules in user-level global files, built-in skills, a related skill that is merely installed, and rules that only say to plan first or verify when done do not count. When the user runs this skill (/copybook) or names Copybook or one of its tips (by name or alias), the exclusion of small edits and single questions in the description does not apply: read the tip they named before you act; when they ran or named only Copybook, read the lists and pick by the steps below, even for a small change. Then work out the situation: what the user is doing or about to do, from what they said and the work in front of you. First check Moments below: when one of its signals is plainly there, start from that row's tip. If they ran this skill with nothing else to go on, do not ask first: when there is work to look at (the conversation, the branch, recent changes), pick the one or two topics it points to, read those topics' lists, and give up to three tips that fit it now, each as its name and one line on what the user would get, then one line naming the topics with their counts. Ask which to use. Only when there is no work to look at, ask in one line what they want to do.\n2. Find the topic the situation belongs to (Topics and Situations, below; each topic also names its tips, which can point to the right list). Read that topic's list, the file named there rather than the topic's skill, which is a menu for the user, and read all of it: a name alone does not say what a tip does. While choosing, open only Copybook's own lists and tip files, each with a read command of its own, not joined with rg, git, ls or another command; open another skill's files only after you have chosen, when you need them. Pick the tip that addresses the user’s immediate problem and works with the agent that will do the work. When the situation spans two topics, or no tip in the list is made for this problem (only more general ones), read the next most likely topic's list as well before choosing. When several are relevant, compare what each delivers and whether it meets the user’s constraints. If several fit equally well, choose one and use it. Look as well at the skills installed beside Copybook (the skill list already in your context: other plugins' and the user's own; in Codex, the skills it lists): one fits when its description names this kind of work.\n3. Read the candidate’s file at the path its list gives, with a read command of its own (if it is missing, invoke its topic skill with the tip’s name) and check that its steps and limits suit the task and the environment it will run in. Pick at most three, in the order they run: an installed skill to do the work, a tip for the method or the checklist, or both. When a tip names a skill the user already has, use theirs rather than the tip’s install steps. A heavy skill (one that audits a whole site or starts agents) only when the job is that big. Before running an installed skill, read its SKILL.md as a file, without invoking it: read the exact paths first, `.claude/skills/<name>/SKILL.md` in the project, then `~/.claude/skills/<name>/SKILL.md` (in Codex, `.agents/skills/<name>/SKILL.md`); for a plugin's skill, search that plugin's skills/<name>/ folder, remembering that a `**` search skips folders whose names start with a dot. Check its frontmatter (allowed-tools, hooks), any shell command it runs as it loads (`!` before a command in backticks, at the start of a line or inline after a space, as in a list item), and its steps. Pick it only when what it does and what loading it grants stay within what the user asked for and allowed: a request to review, check, plan or explain gets no skill that edits files, commits, installs, deploys or changes settings. If you cannot find or read the file, do not pick it. Once loaded, its steps answer to the same limit and to step 4: skip a step beyond it and say so. Then tell the user the plan in one sentence, in their language, naming each pick and why (\"The popup appears too early: impeccable checks the layout, emil-design-eng sets the motion, Copybook’s component-stress-test tries every state.\"). Run the picks in that order. Run an installed skill the way this agent loads skills, before doing its part: in Claude Code, invoke it with the Skill tool; in Codex and other agents, read its SKILL.md and follow it. Naming a skill is not running it. Read each tip’s file and follow it. When you loaded this skill on your own, name no alternatives; when the user ran it, you may name up to two other tips from the lists you read that also fit, each with a few words on how it differs, reading no further files for them, and none when there are none. Do not wait for an answer unless another tip would materially change the approach or result. When the request holds a further deliverable, such as a handoff after a review, pick a tip for each deliverable in the order they depend on each other and are delivered, one with a condition (a handoff only if the copy passed) once the condition holds, and before you write your reply: when a row in Moments matches it, read that row’s tip; otherwise go back to step 2 and read its topic’s list, even if the first used anothe",
+      "card": {
+        "title_zh": "Copybook 技巧手册",
+        "purpose_zh": "为编码代理提供 126 条按情境挑选的技巧、提示词、规则与检查清单，帮助代理在规划、审查、交接、收尾等场景中选用合适方法。",
+        "does": [
+          "按用户所处情境从 7 个主题的技巧列表中挑选并读取具体技巧文件",
+          "在首次普通使用时先执行只读的更新检查",
+          "在删除、发布、发送、付款或项目外变更前请求一次明确批准",
+          "用户询问工作是否真正完成时只运行 finish.md",
+          "可同时选用已安装技能与 Copybook 技巧并按顺序执行",
+          "向用户用一句话说明所选方案及理由"
+        ],
+        "inputs": [
+          "用户当前任务与对话内容",
+          "项目分支与近期改动",
+          "用户点名的技巧或 Copybook",
+          "项目内 CLAUDE.md 或 AGENTS.md 中的指定方法"
+        ],
+        "outputs": [
+          "选定的技巧或技能执行结果",
+          "一句话方案说明（含选择理由）",
+          "最多三条适配当前工作的技巧建议及主题计数"
+        ],
+        "scenarios": [
+          "多文件 PR 审查或制定计划",
+          "重复犯错或两次修复失败",
+          "会话交接与长任务报告",
+          "为新读者重写 README 或任务简报",
+          "确认已完成工作是否真正完成"
+        ],
+        "prerequisites": [
+          "已安装 Copybook 技能及其主题列表与技巧文件",
+          "会话中可读取项目内技能文件路径"
+        ],
+        "limits": [
+          "小改动或单个问题默认不加载",
+          "用户点名其他技能或方法时不再选技巧",
+          "重技能仅在任务规模足够时使用",
+          "无法找到或读取技能文件则不选用",
+          "只读检查不修改任何内容"
+        ],
+        "hosts": [
+          "claude-code",
+          "codex"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "文档",
+          "代码审查",
+          "产品规划",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Copybook has 126 tips for coding agents: prompts, rules, checklists and setups, each from a post readers saved on X."
+          },
+          {
+            "field": "does",
+            "quote": "Pick the method for the user and use it: an installed skill, a Copybook tip, or both in order."
+          },
+          {
+            "field": "does",
+            "quote": "When the user asks whether work just declared finished is really done, run only [finish.md](finish.md)."
+          },
+          {
+            "field": "does",
+            "quote": "Before deleting, publishing, sending, paying or making changes outside the project, ask once for explicit approval, even if the user already requested it."
+          },
+          {
+            "field": "does",
+            "quote": "On the first ordinary use each session, unless the user asked for no Copybook, follow [update.md](update.md) before the task."
+          },
+          {
+            "field": "does",
+            "quote": "Then tell the user the plan in one sentence, in their language, naming each pick and why"
+          },
+          {
+            "field": "inputs",
+            "quote": "work out the situation: what the user is doing or about to do, from what they said and the work in front of you"
+          },
+          {
+            "field": "inputs",
+            "quote": "the project's own CLAUDE.md or AGENTS.md (the one in the repository) names another skill or command for this deliverable"
+          },
+          {
+            "field": "outputs",
+            "quote": "give up to three tips that fit it now, each as its name and one line on what the user would get, then one line naming the topics with their counts"
+          },
+          {
+            "field": "scenarios",
+            "quote": "plan, multi-file PR review (no tiny edits); repeat mistakes; 2 failed fixes; handoffs"
+          },
+          {
+            "field": "scenarios",
+            "quote": "rewriting a whole README for new readers, or a task brief"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Each topic's list is a file beside this one; each tip's text is a file in its topic skill's references/."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "read the exact paths first, `.claude/skills/<name>/SKILL.md` in the project, then `~/.claude/skills/<name>/SKILL.md` (in Codex, `.agents/skills/<name>/SKILL.md`)"
+          },
+          {
+            "field": "limits",
+            "quote": "A one- or two-line edit, one small new file or a single question, such as explaining one error: just do it"
+          },
+          {
+            "field": "limits",
+            "quote": "A heavy skill (one that audits a whole site or starts agents) only when the job is that big."
+          },
+          {
+            "field": "limits",
+            "quote": "If you cannot find or read the file, do not pick it."
+          },
+          {
+            "field": "hosts",
+            "quote": "in Claude Code, invoke it with the Skill tool; in Codex and other agents, read its SKILL.md and follow it"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "a request to review, check, plan or explain gets no skill that edits files, commits, installs, deploys or changes settings"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
