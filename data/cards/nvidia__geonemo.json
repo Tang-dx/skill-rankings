@@ -1,0 +1,1457 @@
+{
+  "schema": 1,
+  "repo": "NVIDIA/GeoNeMo",
+  "tree_sha": "45057fb414f5dfabf267fe48a3dda4c9f9d34581",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": ".claude/skills/toolkit-onboarding/SKILL.md",
+      "blob_sha": "5450e94442e0ecd244dbb4571cbce52972677489",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/.claude/skills/toolkit-onboarding/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "toolkit-onboarding",
+        "description": "Set up a fresh clone of the GeoNeMo Toolkit for development. Checks prerequisites, creates the workspace environment, assembles the local skills catalog, checks out and builds cuGeo for the Sentinel ingest pipeline when it is wanted, and verifies the result. Use when someone asks to set up, onboard to, or start developing in this repository. Do not use for deploying production, administering a running service, or using a deployed GeoNeMo service."
+      },
+      "excerpt": "---\nname: toolkit-onboarding\ndescription: Set up a fresh clone of the GeoNeMo Toolkit for development. Checks prerequisites, creates the workspace environment, assembles the local skills catalog, checks out and builds cuGeo for the Sentinel ingest pipeline when it is wanted, and verifies the result. Use when someone asks to set up, onboard to, or start developing in this repository. Do not use for deploying production, administering a running service, or using a deployed GeoNeMo service.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo Toolkit onboarding\n\nSet up this repository on the user's machine, one step at a time. Run every command from the\nrepository root. Report each step's result before the next, and stop at the first failure\nwith its output and the likely cause.\n\n## Rules\n\n- Change nothing outside the repository and its ignored build folders. Do not install system\n  packages, toolchains or global tools yourself: tell the user the command and let them run it.\n- Do not commit, push, deploy, or start a stack on a shared host.\n- Never print or store a credential. cuGeo is fetched with the user's own Git credentials;\n  never put a token in `CUGEO_REPOSITORY`.\n- Do not edit the cuGeo checkout. Both images verify the checkout selected for the build.\n\n## 1. Ask what the user wants\n\nAsk which of these they need, and do only those:\n\n| Choice | Needs |\n|---|---|\n| Toolkit development (server, client, packs, tests) | Steps 2 to 4 |\n| The local development stack | Steps 2 to 5 |\n| The Sentinel ingest pipeline (cuGeo) | Steps 2 to 3, then 6 |\n| The console | Steps 2 to 3, then 7 |\n\n## 2. Check the prerequisites\n\n```bash\ngit --version\npython3.12 --version\nuv --version\n```\n\nuv must be 0.12.5 or later. For the local stack, also `docker compose version` (Compose v2).\nFor the console, `node --version` (22). If one is missing, give the user the install link from\n`docs/get-started/install.md` and wait.\n\n## 3. Create the workspace environment\n\n```bash\nuv sync --locked --all-packages --extra dev --python 3.12\n.venv/bin/geonemo-services --help\n.venv/bin/python ci/import_rules.py\n```\n\nUse Python 3.12 even if uv offers a newer one. See `docs/contribute/dev-environment.md` for\nthe components that keep their own environments.\n\n## 4. Verify toolkit development\n\nA quick check, then the full offline suite CI runs for the server and its parts:\n\n```bash\npython3 -m unittest discover -s tests\n.venv/bin/pytest -q core/tests\nsh ci/validate.sh services\n```\n\n`docs/contribute/testing.md` lists the other suites. No test contacts a live service.\n\n## 5. Prepare and start the local stack\n\n```bash\nsh ci/prepare-public-skills.sh\ndeploy/development/dev.sh up --build\ndeploy/development/dev.sh urls\n```\n\nBefore `up`, ask whether other people's stacks run on this Docker host. If they do, the user\nmust choose a separate `COMPOSE_PROJECT_NAME`, ports and image tag first\n(`docs/deploy/local-stack.md`). Stop the stack with `deploy/development/dev.sh down`.\n\n## 6. Set up the Sentinel ingest pipeline\n\nThe local image builders fetch the latest cuGeo `main` from\n`https://github.com/NVIDIA/cugeo.git`. Set `CUGEO_REPOSITORY` when using a\nmirror. To build the L2A image for the port tutorial:\n\n```bash\npacks/sentinel/examples/similar-chips/build-pipeline-image.sh\n```\n\nFor the L1B example, run\n`packs/sentinel/examples/l1b-similarity/build-l1b-image.sh`. It fetches cuGeo\nonce, uses the same checkout for both images, and records the resolved\nrevision. Both image builds check their installed libraries. The tutorials\nexplain how to run the images on a CUDA 13 host.\n\nFor pipeline development, fetch the same public source into the local path\nused by uv:\n\n```bash\nsh packs/sentinel/scripts/fetch-cugeo.sh\n```\n\nThe default destination is `packs/sentinel/pipelines/cugeo/`. Use an existing\nclean checkout for ongoing work. To fetch a fresh one, move the existing\ncheckout aside after checking for changes and confirming with the user.\n\nInstall the C toolchain, PROJ and libtiff headers, and the Rust toolchain\nrequired by the fetched cuGeo source. Then run the CPU development checks:\n\n```bash\nsh ci/setup.sh pipeline\nsh ci/validate.sh pipeline\n```\n\nFor a native GPU development environment, follow the installation steps in\n`packs/sentinel/pipelines/ingest/README.md`. They select the SDK required by\nthat cuGeo checkout.\n\n## 7. Set up the console\n\n```bash\n(cd reference/application/console && npm ci)\nsh ci/validate.sh console\n```\n\n## Finish\n\nSummarize what was set up, what was skipped and why, and the commands that verified it.\nPoint the user to `AGENTS.md` and `CONTRIBUTING.md` for how changes are delivered.\n",
+      "card": {
+        "title_zh": "GeoNeMo 开发环境初始化",
+        "purpose_zh": "为 GeoNeMo Toolkit 的全新克隆搭建开发环境：检查前置条件、创建 workspace 环境、组装本地 skills 目录、按需拉取并构建 cuGeo 以支持 Sentinel 摄取流水线，并验证结果。",
+        "does": [
+          "询问用户需要哪类环境，只执行对应步骤",
+          "检查 git、python3.12、uv 等前置条件版本",
+          "用 uv sync 创建 workspace 环境并运行导入规则脚本",
+          "运行单元测试、pytest 与 ci/validate.sh 验证开发环境",
+          "准备并启动本地开发栈，输出服务 URL",
+          "按需拉取 cuGeo 并构建 Sentinel 流水线镜像，或安装 console 依赖并验证"
+        ],
+        "inputs": [
+          "用户选择的环境类型（工具包开发、本地栈、Sentinel 流水线、console）",
+          "仓库根目录下的克隆代码",
+          "用户自己的 Git 凭据（用于拉取 cuGeo）",
+          "可选环境变量 CUGEO_REPOSITORY（镜像地址）"
+        ],
+        "outputs": [
+          "已创建的 .venv workspace 环境",
+          "本地 skills 目录",
+          "构建好的 cuGeo 流水线镜像及记录的解析版本",
+          "本地开发栈及其服务 URL",
+          "各步骤验证命令的执行结果与总结"
+        ],
+        "scenarios": [
+          "新成员克隆仓库后首次搭建开发环境",
+          "准备本地开发栈并获取服务地址",
+          "为 Sentinel 摄取流水线构建 cuGeo 镜像",
+          "搭建并验证 console 前端环境"
+        ],
+        "prerequisites": [
+          "git、python3.12、uv 0.12.5 及以上",
+          "本地栈需要 docker compose v2",
+          "console 需要 Node 22",
+          "流水线开发需要 C 工具链、PROJ 与 libtiff 头文件、Rust 工具链",
+          "GPU 原生开发需按 ingest README 安装对应 SDK"
+        ],
+        "limits": [
+          "不安装系统包、工具链或全局工具，只提示用户自行执行",
+          "不在仓库及其忽略的构建目录之外做改动",
+          "不提交、推送、部署或在共享主机启动栈",
+          "不打印或存储凭据，不把 token 放入 CUGEO_REPOSITORY",
+          "不编辑 cuGeo 检出内容",
+          "不用于生产部署或运维已运行的服务"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "运维部署",
+          "后端",
+          "文档",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Set up a fresh clone of the GeoNeMo Toolkit for development."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "checks out and builds cuGeo for the Sentinel ingest pipeline when it is wanted, and verifies the result"
+          },
+          {
+            "field": "does",
+            "quote": "Ask which of these they need, and do only those:"
+          },
+          {
+            "field": "does",
+            "quote": "uv sync --locked --all-packages --extra dev --python 3.12"
+          },
+          {
+            "field": "does",
+            "quote": "python3 -m unittest discover -s tests"
+          },
+          {
+            "field": "does",
+            "quote": "deploy/development/dev.sh up --build"
+          },
+          {
+            "field": "does",
+            "quote": "sh packs/sentinel/scripts/fetch-cugeo.sh"
+          },
+          {
+            "field": "does",
+            "quote": "(cd reference/application/console && npm ci)"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "uv must be 0.12.5 or later."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "For the local stack, also `docker compose version` (Compose v2)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "For the console, `node --version` (22)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Install the C toolchain, PROJ and libtiff headers, and the Rust toolchain"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not install system packages, toolchains or global tools yourself"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not commit, push, deploy, or start a stack on a shared host."
+          },
+          {
+            "field": "limits",
+            "quote": "Never print or store a credential."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not edit the cuGeo checkout."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "The local image builders fetch the latest cuGeo `main` from"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Change nothing outside the repository and its ignored build folders."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/geonemo-api-credentials/SKILL.md",
+      "blob_sha": "db306668d40b5e52766636a32255bcb2b8d2f6cb",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/skills/skills/geonemo-api-credentials/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-api-credentials",
+        "description": "Set up or troubleshoot credentials for the GeoNeMo Services HTTP API, CLI, and Python client. Use for saved-login reuse, browser sign-in, headless API personal-token import, TLS trust, and authentication verification, including requests to configure both API and HTTP MCP. Do not use for provider API keys, service deployment, or ordinary imagery and GKB operations."
+      },
+      "excerpt": "---\nname: geonemo-api-credentials\ndescription: Set up or troubleshoot credentials for the GeoNeMo Services HTTP API, CLI, and Python client. Use for saved-login reuse, browser sign-in, headless API personal-token import, TLS trust, and authentication verification, including requests to configure both API and HTTP MCP. Do not use for provider API keys, service deployment, or ordinary imagery and GKB operations.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo API credentials\n\nTeach the host to configure and verify API authorization using existing clients. This package\ncontains no authentication client, credential store, or executable script. HTTP MCP uses a\ndifferent token audience, even when it shares the GeoNeMo server hostname.\n\nRead [setup](references/setup.md) for client commands, secret references, and approved TLS trust.\nRead [troubleshooting](references/troubleshooting.md) when verification fails and\n[the worked example](references/examples.md) for sanitized inputs and completion evidence.\n\n## Workflow\n\n1. Establish the requested client, trusted GeoNeMo server HTTPS origin, and intended operations from\n   user instructions, host configuration, or the `GEONEMO_SERVICES_API_ENDPOINT` environment\n   variable. Reuse the host's approved CA trust; do not infer a public origin or port from an\n   old MCP URL. Examples use `https://geonemo.example.com`; substitute the deployment's origin.\n2. Have the host resolve an existing API credential reference or the GeoNeMo CLI's saved login\n   without exposing its value. Preserve valid credentials and unrelated configuration. An\n   explicit API credential takes precedence for this request; do not silently substitute another\n   identity if it fails. OAuth refresh belongs to the existing client.\n3. If credentials are missing, use the existing CLI's browser login where interactive sign-in is\n   available. For headless use, guide the user to Console → Access to issue an **API** personal\n   token, then import it through the CLI's non-echoing prompt or the host secret store. Request\n   only the scopes needed for the user's intended work. The user completes browser consent or\n   token entry; missing interaction remains pending rather than becoming a successful setup.\n4. Verify the selected credential through the actual client's `GET /v1/auth/me`, then\n   `GET /v1/discovery`. Both must succeed before reporting API setup complete. Preserve returned\n   identity, scopes, advertised endpoints, and capability availability. Discovery alone does not\n   prove the requested scope or a detector's readiness.\n5. For a request to configure both connections, complete API verification first and use the\n   returned `endpoints.mcp` as discovery for independent HTTP MCP setup. Use\n   `geonemo-mcp-credentials` when installed; this skill still completes API-only requests without\n   that package. Never reuse the API token as an HTTP MCP bearer token.\n6. Report API and MCP states separately: verified, failed, pending user action, or not requested.\n   Include endpoint, client, credential source reference, identity and scopes when returned,\n   verification evidence, and the next required action. A failure after successful API setup\n   leaves API verified and MCP incomplete.\n\n## Boundary\n\nSecrets stay in host credential stores, secure prompts, or process environment references.\nNever print token values, copy them into repository files or reports, put them in URLs or command\narguments, or request them in chat. Preserve certificate verification; do not follow an\nauthenticated redirect to an unapproved origin. Host requests have finite timeouts. Report a\nnetwork/TLS failure separately from authentication, and do not diagnose a generic `401` as an\naudience mismatch without evidence. Stop on a failed check until its cause is corrected; do not\ncycle through unrelated credentials or start detection, publication, or account administration.\n",
+      "card": {
+        "title_zh": "GeoNeMo API 凭据配置",
+        "purpose_zh": "指导宿主用现有客户端配置并验证 GeoNeMo Services HTTP API 的授权，涵盖保存登录复用、浏览器登录、无头令牌导入、TLS 信任与验证，并区分 API 与 HTTP MCP 状态。",
+        "does": [
+          "从用户指令、宿主配置或环境变量确定客户端、受信 HTTPS 源与目标操作",
+          "在不暴露值的前提下解析已有 API 凭据引用或 CLI 保存的登录",
+          "凭据缺失时用 CLI 浏览器登录，或引导用户签发 API 个人令牌并安全导入",
+          "通过实际客户端的 GET /v1/auth/me 与 GET /v1/discovery 验证凭据",
+          "同时配置 API 与 HTTP MCP 时先完成 API 验证，再独立设置 MCP",
+          "分别报告 API 与 MCP 的已验证、失败、待用户操作或未请求状态"
+        ],
+        "inputs": [
+          "用户指令中指定的客户端与目标操作",
+          "宿主配置或 GEONEMO_SERVICES_API_ENDPOINT 环境变量",
+          "已有 API 凭据引用或 GeoNeMo CLI 保存的登录",
+          "用户通过浏览器同意或非回显提示输入的 API 个人令牌",
+          "宿主已批准的 CA 信任配置"
+        ],
+        "outputs": [
+          "API 与 MCP 各自的状态报告（已验证、失败、待用户操作、未请求）",
+          "端点、客户端、凭据来源引用、返回的身份与作用域",
+          "验证证据与下一步所需操作"
+        ],
+        "scenarios": [
+          "复用已保存的 GeoNeMo CLI 登录",
+          "交互式浏览器登录配置 API 凭据",
+          "无头环境下导入 API 个人令牌",
+          "排查 TLS 信任或认证验证失败",
+          "同时配置 API 与 HTTP MCP 连接"
+        ],
+        "prerequisites": [
+          "已安装并可使用 GeoNeMo CLI 或 Python 客户端",
+          "已知受信的 GeoNeMo 服务器 HTTPS 源",
+          "宿主具备凭据存储或安全提示机制",
+          "需要令牌时用户可访问 Console → Access 签发 API 个人令牌"
+        ],
+        "limits": [
+          "本包不含认证客户端、凭据存储或可执行脚本",
+          "不得打印令牌值、写入仓库文件或报告、放入 URL 或命令行参数",
+          "不得将 API 令牌复用为 HTTP MCP bearer 令牌",
+          "不得推断公共源或端口，不得跟随认证重定向到未批准源",
+          "检查失败时须停止，不得轮换无关凭据或启动检测、发布、账户管理",
+          "不适用于提供商 API 密钥、服务部署或普通影像与 GKB 操作"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "needs_secret",
+          "network"
+        ],
+        "tags": [
+          "安全",
+          "运维部署",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Teach the host to configure and verify API authorization using existing clients."
+          },
+          {
+            "field": "does",
+            "quote": "Have the host resolve an existing API credential reference or the GeoNeMo CLI's saved login without exposing its value."
+          },
+          {
+            "field": "does",
+            "quote": "If credentials are missing, use the existing CLI's browser login where interactive sign-in is available."
+          },
+          {
+            "field": "does",
+            "quote": "Verify the selected credential through the actual client's `GET /v1/auth/me`, then `GET /v1/discovery`."
+          },
+          {
+            "field": "does",
+            "quote": "For a request to configure both connections, complete API verification first and use the returned `endpoints.mcp` as discovery for independent HTTP MCP setup."
+          },
+          {
+            "field": "does",
+            "quote": "Report API and MCP states separately: verified, failed, pending user action, or not requested."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "For headless use, guide the user to Console → Access to issue an **API** personal token, then import it through the CLI's non-echoing prompt or the host secret store."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Reuse the host's approved CA trust; do not infer a public origin or port from an old MCP URL."
+          },
+          {
+            "field": "limits",
+            "quote": "This package contains no authentication client, credential store, or executable script."
+          },
+          {
+            "field": "limits",
+            "quote": "Never print token values, copy them into repository files or reports, put them in URLs or command arguments, or request them in chat."
+          },
+          {
+            "field": "limits",
+            "quote": "Never reuse the API token as an HTTP MCP bearer token."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not use for provider API keys, service deployment, or ordinary imagery and GKB operations."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Secrets stay in host credential stores, secure prompts, or process environment references."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Report a network/TLS failure separately from authentication, and do not diagnose a generic `401` as an audience mismatch without evidence."
+          },
+          {
+            "field": "hosts",
+            "quote": "Teach the host to configure and verify API authorization using existing clients."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/geonemo-change-analysis/SKILL.md",
+      "blob_sha": "96d1172cab59e3b24171824657500d182d122fe5",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/skills/skills/geonemo-change-analysis/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-change-analysis",
+        "description": "Quantify and interpret material change between two authoritative co-located optical EO acquisitions. Use for temporal raster comparison, observable coverage, changed regions, quality, and focused semantic interpretation of staged evidence. Do not use for unrelated image description, catalog discovery alone, unsupported SAR change detection, or claims of cause without evidence."
+      },
+      "excerpt": "---\nname: geonemo-change-analysis\ndescription: Quantify and interpret material change between two authoritative co-located optical EO acquisitions. Use for temporal raster comparison, observable coverage, changed regions, quality, and focused semantic interpretation of staged evidence. Do not use for unrelated image description, catalog discovery alone, unsupported SAR change detection, or claims of cause without evidence.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo change analysis\n\nSeparate deterministic measurement from semantic interpretation.\n\nRead the [worked example](references/examples.md) for a complete quantitative result and a\nseparate, host-provided semantic interpretation.\n\n## Workflow\n\n1. Use host catalog capabilities to select exactly two authoritative optical EO records that\n   overlap spatially and represent the requested times. Inspect media contract `2.x` and select\n   comparable exact assets by band composition, resolution, valid coverage, and derivation—not by\n   a fixed product name. Preserve `{collection, record_id, asset_id}`, media type/role, and\n   georeferencing method.\n2. Ask the host to stage bounded, checksum-verified rasters. Use the service's bounded\n   `georeferenced-window` GeoTIFF for GCP- or SAFE-georeferenced sources; affine sources may use a\n   bounded native JP2/GeoTIFF or window. Run\n   `scripts/analyze_change.py analyze` for alignment, observable coverage, normalized difference,\n   material regions, quality, and evidence images.\n3. Read successful status exactly: `detected`, `no_material_change`, and `indeterminate` are not\n   interchangeable. Unsupported inputs fail with an error envelope. Do not turn missing,\n   unsupported, or unobservable data into no change.\n4. Use the host's `compare_images` capability only for a focused semantic question about bounded\n   evidence. Treat its answer as interpretation, not quantitative proof or attribution.\n5. Report source references, common coverage, grid resolution, threshold, changed area, regions,\n   normalization, quality, provenance, warnings, and limitations.\n\nRead [analysis guidance](references/change-analysis.md) before interpreting measurements and\n[tool contracts](references/tool-contracts.md) before invoking the script or host vision capability.\nThe host must load the versioned [vision comparison provider protocol](references/vision-comparison-provider.md)\nverbatim; do not recreate its prompt or response schema in runtime code.\n\n## Safety boundary\n\nThe bundled script is offline. Give it only host-staged relative files and a host-created output\ndirectory beneath the same staging root. Model selection, prompts, credentials, service access,\nand retries belong to the host. Never accept a URL or arbitrary filesystem path as imagery.\n",
+      "card": {
+        "title_zh": "光学影像变化分析",
+        "purpose_zh": "量化并解释两幅同地光学EO影像之间的实质变化，分离确定性测量与语义解读，输出变化区域、质量与证据。",
+        "does": [
+          "选取两幅空间重叠、时间符合要求的光学EO记录并保留来源标识",
+          "让宿主准备有界且校验和验证的栅格数据",
+          "运行脚本完成对齐、可观测覆盖、归一化差异、变化区域与质量分析",
+          "区分detected、no_material_change、indeterminate三种状态",
+          "仅在聚焦语义问题时使用宿主图像比较能力，并视为解读而非定量证明",
+          "报告来源、覆盖、分辨率、阈值、变化面积、质量、来源链与局限"
+        ],
+        "inputs": [
+          "两幅空间重叠的光学EO记录及其collection、record_id、asset_id",
+          "媒体类型/角色与地理配准方式",
+          "宿主准备的有界、校验和验证栅格文件",
+          "宿主创建的输出目录（位于同一暂存根下）",
+          "聚焦语义问题（可选，供宿主图像比较使用）"
+        ],
+        "outputs": [
+          "对齐与可观测覆盖结果",
+          "归一化差异与实质变化区域",
+          "质量评估与证据图像",
+          "状态：detected、no_material_change或indeterminate",
+          "来源引用、共同覆盖、网格分辨率、阈值、变化面积、归一化方式、来源链、警告与局限"
+        ],
+        "scenarios": [
+          "两期同地光学影像的时序栅格对比",
+          "变化区域识别与面积量化",
+          "变化证据的聚焦语义解读",
+          "影像质量与可观测覆盖评估"
+        ],
+        "prerequisites": [
+          "宿主具备目录检索能力以选出两幅权威光学EO记录",
+          "宿主能准备有界、校验和验证的栅格并创建输出目录",
+          "按工具契约调用脚本，并加载版本化的视觉比较提供方协议"
+        ],
+        "limits": [
+          "不用于无关图像描述或仅做目录发现",
+          "不支持SAR变化检测",
+          "无证据不得声称成因或归因",
+          "脚本离线，只接受宿主暂存的相对文件与同一暂存根下的输出目录",
+          "不得接受URL或任意文件系统路径作为影像",
+          "缺失、不支持或不可观测数据不得当作无变化",
+          "模型选择、提示词、凭据、服务访问与重试由宿主负责"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "数据分析",
+          "调研",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Quantify and interpret material change between two authoritative co-located optical EO acquisitions."
+          },
+          {
+            "field": "does",
+            "quote": "Run\n   `scripts/analyze_change.py analyze` for alignment, observable coverage, normalized difference,\n   material regions, quality, and evidence images."
+          },
+          {
+            "field": "does",
+            "quote": "Read successful status exactly: `detected`, `no_material_change`, and `indeterminate` are not\n   interchangeable."
+          },
+          {
+            "field": "does",
+            "quote": "Use the host's `compare_images` capability only for a focused semantic question about bounded\n   evidence. Treat its answer as interpretation, not quantitative proof or attribution."
+          },
+          {
+            "field": "does",
+            "quote": "Report source references, common coverage, grid resolution, threshold, changed area, regions,\n   normalization, quality, provenance, warnings, and limitations."
+          },
+          {
+            "field": "inputs",
+            "quote": "Preserve `{collection, record_id, asset_id}`, media type/role, and\n   georeferencing method."
+          },
+          {
+            "field": "inputs",
+            "quote": "Ask the host to stage bounded, checksum-verified rasters."
+          },
+          {
+            "field": "outputs",
+            "quote": "Unsupported inputs fail with an error envelope."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The host must load the versioned [vision comparison provider protocol](references/vision-comparison-provider.md)\nverbatim"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not use for unrelated image description, catalog discovery alone, unsupported SAR change detection, or claims of cause without evidence."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not turn missing,\n   unsupported, or unobservable data into no change."
+          },
+          {
+            "field": "limits",
+            "quote": "The bundled script is offline. Give it only host-staged relative files and a host-created output\n   directory beneath the same staging root."
+          },
+          {
+            "field": "limits",
+            "quote": "Never accept a URL or arbitrary filesystem path as imagery."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Give it only host-staged relative files and a host-created output\n   directory beneath the same staging root."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/geonemo-gkb-publish/SKILL.md",
+      "blob_sha": "9705a3667a6d00a074240871cdc02997dfc52ff9",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/skills/skills/geonemo-gkb-publish/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-gkb-publish",
+        "description": "Publish or assess durable GeoNeMo observations, inferences, assertions, corrections, superseding results, relationships, and evidence-backed measures. Use for explicitly authorized immutable GKB writes with stable idempotency or for deterministic historical baseline assessment. Do not use for transient notes, unauthenticated writes, or mutable replacement."
+      },
+      "excerpt": "---\nname: geonemo-gkb-publish\ndescription: Publish or assess durable GeoNeMo observations, inferences, assertions, corrections, superseding results, relationships, and evidence-backed measures. Use for explicitly authorized immutable GKB writes with stable idempotency or for deterministic historical baseline assessment. Do not use for transient notes, unauthenticated writes, or mutable replacement.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo GKB publishing\n\nPublish only knowledge worth preserving. Contributions are immutable; corrections append an\nartifact with `supersedes`.\n\n## Workflow\n\n1. Confirm the user requested durable publication and the run has explicit `gkb.write` authority.\n   Research and reporting alone never imply write permission.\n2. Exact-read consequential sources and any superseded target.\n3. Choose `observation`, `inference`, or `assertion`. Preserve evidence, limitations, units,\n   methods, confidence, valid time, geometry, `derived_from`, and opaque extensions.\n4. For historical comparison, assemble finite compatible measures from exact-read artifacts and\n   run `scripts/assess_measurements.py assess`. Treat incomplete history as an incomplete baseline.\n5. Supply a stable idempotency key to the host's `gkb_publish` capability. Identical retries reuse\n   it; conflicts fail closed. Never invent a new key to hide changed content.\n6. Report the durable ID, content hash, idempotency disposition, indexing warnings, and any\n   relations created. Never claim persistence after a failure.\n\nRead [tool contracts](references/tool-contracts.md) before assessment or publication.\n\nRead the [worked example](references/examples.md) to see deterministic assessment and an\nexplicitly authorized, idempotent publication while keeping draft and committed states distinct.\n\n## Safety boundary\n\nThe assessment script is offline and accepts complete JSON values only. The host owns identity,\nauthorization, artifact validation/rendering, service access, and commits. Never place credentials\nor service locations in a skill argument. Never synthesize trusted project identity or execution\nprovenance.\n",
+      "card": {
+        "title_zh": "GeoNeMo知识库发布",
+        "purpose_zh": "用于经明确授权的GeoNeMo GKB不可变知识发布，或对历史测量做确定性基线评估；不用于临时笔记、未授权写入或可变替换。",
+        "does": [
+          "确认用户请求持久发布且运行具备gkb.write权限",
+          "精确读取重要来源与被取代目标",
+          "选择observation、inference或assertion并保留证据、局限、单位、方法、置信度、有效时间、几何、derived_from与扩展",
+          "对历史比较，从精确读取的工件组装有限兼容度量并运行评估脚本",
+          "向宿主的gkb_publish能力提供稳定幂等键，冲突时失败关闭",
+          "报告持久ID、内容哈希、幂等处置、索引警告与创建的关系"
+        ],
+        "inputs": [
+          "用户明确的持久发布请求",
+          "gkb.write授权",
+          "精确读取的来源与被取代目标工件",
+          "度量评估所需的完整JSON值",
+          "稳定幂等键"
+        ],
+        "outputs": [
+          "持久ID",
+          "内容哈希",
+          "幂等处置结果",
+          "索引警告",
+          "创建的关系",
+          "确定性历史基线评估结果"
+        ],
+        "scenarios": [
+          "经授权的不可变GKB知识发布",
+          "以supersedes追加更正工件",
+          "历史测量基线评估",
+          "幂等重试发布"
+        ],
+        "prerequisites": [
+          "运行具备显式gkb.write权限",
+          "已阅读工具契约文档",
+          "评估脚本需离线运行且仅接受完整JSON值"
+        ],
+        "limits": [
+          "不用于临时笔记",
+          "不用于未认证写入",
+          "不用于可变替换",
+          "研究或报告本身不隐含写权限",
+          "不得在技能参数中放置凭据或服务位置",
+          "不得合成可信项目身份或执行来源",
+          "评估脚本仅离线且只接受完整JSON值"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "文档",
+          "调研",
+          "数据分析"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Publish or assess durable GeoNeMo observations, inferences, assertions, corrections, superseding results, relationships, and evidence-backed measures."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Do not use for transient notes, unauthenticated writes, or mutable replacement."
+          },
+          {
+            "field": "does",
+            "quote": "Confirm the user requested durable publication and the run has explicit `gkb.write` authority."
+          },
+          {
+            "field": "does",
+            "quote": "Exact-read consequential sources and any superseded target."
+          },
+          {
+            "field": "does",
+            "quote": "Choose `observation`, `inference`, or `assertion`. Preserve evidence, limitations, units, methods, confidence, valid time, geometry, `derived_from`, and opaque extensions."
+          },
+          {
+            "field": "does",
+            "quote": "run `scripts/assess_measurements.py assess`"
+          },
+          {
+            "field": "does",
+            "quote": "Supply a stable idempotency key to the host's `gkb_publish` capability."
+          },
+          {
+            "field": "does",
+            "quote": "Report the durable ID, content hash, idempotency disposition, indexing warnings, and any relations created."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read [tool contracts](references/tool-contracts.md) before assessment or publication."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The assessment script is offline and accepts complete JSON values only."
+          },
+          {
+            "field": "limits",
+            "quote": "Research and reporting alone never imply write permission."
+          },
+          {
+            "field": "limits",
+            "quote": "Never place credentials or service locations in a skill argument."
+          },
+          {
+            "field": "limits",
+            "quote": "Never synthesize trusted project identity or execution provenance."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Contributions are immutable; corrections append an artifact with `supersedes`."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/geonemo-gkb-research/SKILL.md",
+      "blob_sha": "76112c77349c702dfa1e13e5cccc7229e77232d1",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/skills/skills/geonemo-gkb-research/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-gkb-research",
+        "description": "Research prior GeoNeMo findings, observations, reports, evidence, history, lineage, supersession, competing claims, or exact GKB artifacts. Use for scoped spatial or temporal GKB discovery and authoritative exact reads. Do not use for publishing, transient memory, general web search, or direct storage access."
+      },
+      "excerpt": "---\nname: geonemo-gkb-research\ndescription: Research prior GeoNeMo findings, observations, reports, evidence, history, lineage, supersession, competing claims, or exact GKB artifacts. Use for scoped spatial or temporal GKB discovery and authoritative exact reads. Do not use for publishing, transient memory, general web search, or direct storage access.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo GKB research\n\nTreat exact canonical artifacts as authority. Search results are discovery aids.\n\n## Workflow\n\n1. Establish project, question, spatial scope, temporal scope, and subjects.\n2. Use the host's `gkb_search` capability for bounded discovery. Preserve query scope,\n   completeness, lexical ranking basis, warnings, and stable artifact IDs. For semantic\n   discovery, use advertised `retrieval_contracts`, `retrieval_list_corpora` and\n   `retrieval_search` with the exact project-scoped corpus/profile/space IDs. Never\n   invent a corpus or silently substitute lexical ranking for an unavailable model.\n3. Use `gkb_read` for every artifact relied upon. Never cite a rank or snippet as the finding.\n4. Follow `derived_from`, evidence, relations, and `supersedes`; look for newer, corrected, and\n   competing artifacts rather than automatically reconciling them.\n5. Preserve kind, confidence, valid time, geometry, measures and units, limitations, review state,\n   warnings, and opaque extension namespaces.\n6. Cite stable artifact IDs and state whether discovery was exhaustive or bounded.\n\nRead [tool contracts](references/tool-contracts.md) before using GKB capabilities. Preserve\nunknown extension namespaces as opaque values. If a question requires new vessel detection rather\nthan artifact research, route it to the sensor-specific Sentinel-1 or Sentinel-2 vessel-detection\nskill. If it requires Ship-specific extension validation, deterministic observation construction,\ncampaign reporting, or Ship publication planning, route it to `geonemo-ship-knowledge`. Keep\ngeneric, non-Ship artifact research in this skill.\n\nRead the [worked example](references/examples.md) to see bounded discovery, exact reads,\nsupersession, completeness, and opaque-extension preservation together.\n\n## Safety boundary\n\nGKB service location, authentication, retries, and response limits belong to the host. This skill\nhas no script and reads no credentials. If exact read is unavailable, stop instead of substituting\nsearch snippets, a database, object storage, or a filesystem corpus.\n\nFor generic collection discovery and reviewed concept queries when advertised, read\n[collection layers](references/collection-layers.md).\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/skills/geonemo-imagery-discovery/SKILL.md",
+      "blob_sha": "96b2dd32f0c58c352a1942300b1cb297bf17585e",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/skills/skills/geonemo-imagery-discovery/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-imagery-discovery",
+        "description": "Discover authoritative GeoNeMo imagery and deterministically analyze catalog-footprint or valid-raster overlap. Use when asked what imagery exists for a place or time, which acquisitions should be shortlisted, where coverage is deepest, which EO/SAR sets align, or whether staged rasters have genuine valid-pixel overlap. Also use for assigned bounded durable discovery tasks. Do not use for semantic image interpretation, change detection, arbitrary local files, or general web image search."
+      },
+      "excerpt": "---\nname: geonemo-imagery-discovery\ndescription: Discover authoritative GeoNeMo imagery and deterministically analyze catalog-footprint or valid-raster overlap. Use when asked what imagery exists for a place or time, which acquisitions should be shortlisted, where coverage is deepest, which EO/SAR sets align, or whether staged rasters have genuine valid-pixel overlap. Also use for assigned bounded durable discovery tasks. Do not use for semantic image interpretation, change detection, arbitrary local files, or general web image search.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo imagery discovery\n\nUse the host's catalog capabilities as the authority for collection metadata and source records.\nTreat a source raster as `{collection, record_id, asset_id}` under GeoNeMo media contract `2.x`;\nnever infer an asset, layer, media type, or georeferencing method from a filename.\n\nRead the [worked examples](references/examples.md) for catalog ranking and valid-mask overlap from\nbounded GeoTIFF and JPEG 2000 media.\n\n## Durable tasks\n\nWhen the task envelope uses `geonemo-agent-execution/v1`, read the assigned\n`geonemo-agent-execution` skill first. Use authoritative task context, atomically save discovery\nwith admitted tasks, wait on owned operation IDs, and commit an explicit execution outcome.\nThe former managed collection scheduler is retired; old `work_id`/workflow stages cannot resume.\nUse exact domain tools within immutable scope and keep mission sequencing in task checkpoints.\n\n## Workflow\n\n1. Establish the requested collection and the narrowest spatial, textual, and exact metadata\n   constraints available through the host's bounded catalog search. For a supplied filename,\n   use `filters: {\"filename\": \"<exact name>\"}` without `text`, exhaust matching pages, then\n   exact-read the returned identity and verify `metadata.filename`. A full `.SAFE` name in `text`\n   also resolves literally; other text uses literal catalog text matching. For similarity,\n   use the separately advertised shared retrieval tools with an explicit corpus/profile;\n   neighbors cannot prove filename absence. Preserve multiple matches for clarification; never substitute a neighbor. Lookup\n   errors mean existence is unverified. Zero exact matches apply only to the searched collection.\n2. Search authoritatively and preserve effective filters, record references, completeness fields,\n   warnings, and missing metadata returned by the service.\n   For a user-defined polygon, pass `region` to the host's `catalog_search` when advertised.\n   The host derives its envelope and applies the pinned `select_region_footprints.py` procedure\n   to each authoritative page. This preserves holes and MultiPolygon components rather than\n   reducing the target or source footprint to its bounding box. Missing or invalid footprints\n   remain unverified, never excluded. Follow `has_more` and copy `next_cursor` unchanged:\n   `\"NA\"` is a valid opaque cursor; only JSON null ends discovery. An empty selected page can\n   still have more candidates. Preserve effective region/filters and resume pending detector\n   and publication work before advancing. The GeoNeMo server owns durable progress and wakeups.\n3. If the question asks for a collection's overall location or extent, use the host's\n   `catalog_extent` capability (see [host capabilities](references/tool-contracts.md#host-capabilities)). Treat every WGS84 bbox as `[west, south, east, north]`, which is\n   `[minimum longitude, minimum latitude, maximum longitude, maximum latitude]`. Report named\n   longitude and latitude ranges. A union bbox is only an envelope and does **not** mean imagery\n   continuously covers every point inside it. Do not invent a country, sea, city, or other place\n   name unless an authoritative host capability supplies that interpretation.\n4. If the question asks where bounding-box coverage is deepest, use the host's bounded\n   `catalog_overlap` capability in `hotspots` mode. It runs\n   `scripts/analyze_bbox_overlap.py hotspots` with the exact bounded candidate records. Report\n   location from the result's named `location` fields, preferably its deterministic\n   `display_location`; never assign latitude or longitude labels directly from positional GeoJSON\n   coordinates. Use `location.center` only when describing the hotspot's center; do not call a\n   coordinate range a center. Present latitude/N-S before longitude/E-W. If named fields are\n   unavailable, preserve the bbox explicitly as `[west, south, east, north]` rather than\n   translating it.\n5. If it asks which records align, use `catalog_overlap` in `aligned-sets` mode. It runs\n   `scripts/analyze_bbox_overlap.py aligned-sets`. Express required modalities, products, or\n   sensors as set requirements rather than filters that remove members needed by the set. Apply\n   the same reporting rule to each result's `common_location`.\n6. If pixel-valid overlap matters, inspect each record's typed media assets and select the layer\n   that serves the goal using role, band or polarization, resolution, valid coverage, and\n   derivation metadata. Preserve the returned asset ID, media role/type, contract version, and\n   georeferencing method.\n7. For `embedded_gcps` or `safe_annotation_gcps`, ask the host for a bounded\n   `georeferenced-window` GeoTIFF. For `affine_crs`, stage either a bounded window or the bounded\n   native GeoTIFF/JP2. Run `scripts/verify_raster_overlap.py verify`. Never use catalog envelopes\n   as pixel evidence or invent an affine transform from metadata.\n8. Report effective filters, candidate completeness, selected asset provenance, threshold, geometry basis, common area,\n   minimum per-image coverage, pairwise IoU, valid-pixel coverage when measured, warnings, and\n   truncation.\n\nRead [tool contracts](references/tool-contracts.md) before invoking host capabilities or scripts.\nRead [geometry semantics](references/geometry-semantics.md) before interpreting superlatives,\nH3 routing, bounding boxes, or raster masks.\n\n## Safety boundary\n\nDo not call services from a bundled script. Do not give a script a URL, credential, catalog query,\nor path outside the host-created staging directory. If catalog or bounded media retrieval is\nunavailable, state the missing capability instead of scanning a database or filesystem.\n\nFor generic collection discovery and reviewed concept queries when advertised, read\n[collection layers](references/collection-layers.md).\n",
+      "card": {
+        "title_zh": "GeoNeMo影像发现",
+        "purpose_zh": "发现权威GeoNeMo影像目录，并确定性分析目录足迹或有效栅格重叠，用于回答某地某时有哪些影像、应筛选哪些采集、覆盖最深区域、哪些EO/SAR数据集对齐、暂存栅格是否有真实有效像元重叠。",
+        "does": [
+          "按集合与空间、文本、精确元数据约束进行有界目录检索，保留有效过滤条件与记录引用",
+          "用catalog_extent报告集合整体经纬度范围，并说明并集bbox仅为包络",
+          "用catalog_overlap的hotspots模式分析bbox覆盖最深位置",
+          "用catalog_overlap的aligned-sets模式找出对齐的记录集合",
+          "检查记录的类型化媒体资产并选择合适图层，保留资产ID与地理配准方法",
+          "用verify_raster_overlap.py验证有界栅格的有效像元重叠并报告IoU等指标"
+        ],
+        "inputs": [
+          "集合名称与空间、文本、精确元数据约束",
+          "用户定义多边形（region）",
+          "文件名（filters.filename精确匹配）",
+          "记录的类型化媒体资产（collection、record_id、asset_id）",
+          "有界GeoTIFF/JP2窗口或原生栅格",
+          "geonemo-agent-execution/v1任务信封（持久任务时）"
+        ],
+        "outputs": [
+          "有效过滤条件、候选完整性与警告",
+          "命名经纬度范围与bbox包络说明",
+          "热点位置（display_location、center）",
+          "对齐记录集合及common_location",
+          "资产来源、阈值、几何依据、公共面积、最小单图覆盖率、成对IoU、有效像元覆盖率",
+          "截断与缺失元数据说明"
+        ],
+        "scenarios": [
+          "查询某地某时段存在哪些影像",
+          "为任务筛选应入围的采集记录",
+          "确定bbox覆盖最深的区域",
+          "找出对齐的EO/SAR数据集",
+          "验证暂存栅格是否有真实有效像元重叠"
+        ],
+        "prerequisites": [
+          "宿主提供有界目录检索与catalog_extent、catalog_overlap能力",
+          "调用宿主能力或脚本前阅读tool-contracts.md",
+          "解释极值、H3路由、bbox或栅格掩膜前阅读geometry-semantics.md",
+          "持久任务需先阅读geonemo-agent-execution技能"
+        ],
+        "limits": [
+          "不用于语义图像解读、变化检测、任意本地文件或通用网络图片搜索",
+          "不得从文件名推断资产、图层、媒体类型或地理配准方法",
+          "不得用目录包络作为像元证据，不得从元数据臆造仿射变换",
+          "脚本不得调用服务，不得传入URL、凭据、目录查询或暂存目录外路径",
+          "能力不可用时须说明缺失，而非扫描数据库或文件系统",
+          "旧work_id/工作流阶段无法恢复"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "调研",
+          "数据分析",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Discover authoritative GeoNeMo imagery and deterministically analyze catalog-footprint or valid-raster overlap."
+          },
+          {
+            "field": "does",
+            "quote": "For a user-defined polygon, pass `region` to the host's `catalog_search` when advertised."
+          },
+          {
+            "field": "does",
+            "quote": "If the question asks for a collection's overall location or extent, use the host's `catalog_extent` capability"
+          },
+          {
+            "field": "does",
+            "quote": "If the question asks where bounding-box coverage is deepest, use the host's bounded `catalog_overlap` capability in `hotspots` mode."
+          },
+          {
+            "field": "does",
+            "quote": "If it asks which records align, use `catalog_overlap` in `aligned-sets` mode."
+          },
+          {
+            "field": "does",
+            "quote": "inspect each record's typed media assets and select the layer that serves the goal using role, band or polarization, resolution, valid coverage, and derivation metadata."
+          },
+          {
+            "field": "does",
+            "quote": "Run `scripts/verify_raster_overlap.py verify`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read [tool contracts](references/tool-contracts.md) before invoking host capabilities or scripts."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read [geometry semantics](references/geometry-semantics.md) before interpreting superlatives, H3 routing, bounding boxes, or raster masks."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "When the task envelope uses `geonemo-agent-execution/v1`, read the assigned `geonemo-agent-execution` skill first."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not use for semantic image interpretation, change detection, arbitrary local files, or general web image search."
+          },
+          {
+            "field": "limits",
+            "quote": "never infer an asset, layer, media type, or georeferencing method from a filename."
+          },
+          {
+            "field": "limits",
+            "quote": "Never use catalog envelopes as pixel evidence or invent an affine transform from metadata."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not call services from a bundled script. Do not give a script a URL, credential, catalog query, or path outside the host-created staging directory."
+          },
+          {
+            "field": "limits",
+            "quote": "If catalog or bounded media retrieval is unavailable, state the missing capability instead of scanning a database or filesystem."
+          },
+          {
+            "field": "limits",
+            "quote": "The former managed collection scheduler is retired; old `work_id`/workflow stages cannot resume."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/geonemo-mcp-credentials/SKILL.md",
+      "blob_sha": "24ad7b348f83ac77ab4bb9b1052905004c4ddf17",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/skills/skills/geonemo-mcp-credentials/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-mcp-credentials",
+        "description": "Set up or troubleshoot authenticated GeoNeMo HTTP MCP connections in Codex, Cursor, or another MCP client. Use for MCP OAuth, existing MCP personal-token reuse, secret-reference configuration, TLS trust, token-audience diagnosis, and independent MCP verification, including requests to configure both MCP and API. Do not use for ordinary tool execution, provider API keys, or deploying MCP servers."
+      },
+      "excerpt": "---\nname: geonemo-mcp-credentials\ndescription: Set up or troubleshoot authenticated GeoNeMo HTTP MCP connections in Codex, Cursor, or another MCP client. Use for MCP OAuth, existing MCP personal-token reuse, secret-reference configuration, TLS trust, token-audience diagnosis, and independent MCP verification, including requests to configure both MCP and API. Do not use for ordinary tool execution, provider API keys, or deploying MCP servers.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo MCP credentials\n\nConfigure the user's existing HTTP MCP client with an MCP credential and verify the actual\nconnection. This package contains no MCP implementation, authentication client, or secret store.\nHTTP MCP and GeoNeMo API credentials have distinct audiences.\n\nRead [setup](references/setup.md) for Codex, Cursor, generic clients, and the stdio exception.\nRead [troubleshooting](references/troubleshooting.md) for failed verification and\n[the worked example](references/examples.md) for sanitized completion evidence.\n\n## Workflow\n\n1. Establish the requested client and trusted HTTPS MCP URL from the user, host configuration,\n   or authenticated GeoNeMo server discovery (`endpoints.mcp`). Examples use\n   `https://geonemo.example.com/mcp`; substitute the deployment's URL. An obsolete HTTP port is not a public HTTPS origin.\n   For requests to configure both connections, verify API identity and discovery first using\n   `geonemo-api-credentials` when installed or the host's existing API client; preserve the\n   independently verified API state. MCP-only setup requires no API credential or sibling skill.\n2. Reuse the selected client's stored OAuth grant or an explicit host-held **MCP** personal-token\n   reference. Preserve valid credentials and unrelated configuration. Do not use an API token as\n   an HTTP MCP bearer, or silently switch identities after an explicit credential fails.\n3. If credentials are missing, use the client's native MCP OAuth flow when interactive consent\n   is available. For headless use, guide the user to Console → Access to issue an **MCP** personal\n   token and have the host supply it through its secret store or `GEONEMO_MCP_TOKEN` process\n   reference. Request the minimum scopes for the intended work. The user completes consent or\n   secure token entry; do not invent successful authorization while this is pending.\n4. Apply only the selected server entry using supported client configuration. Keep certificate\n   verification and approved trust for that client. Native OAuth and static bearer configuration\n   are alternative credential sources; select the intended one explicitly. Ensure the actual\n   client process receives any environment reference. If the client requires a new connection\n   or session to load changes, refresh that client before verification.\n5. Verify MCP `initialize` and `tools/list` through the actual configured client. Honor its\n   negotiated protocol and session handling. Saved configuration, public OAuth metadata, and\n   API `/v1/auth/me` alone do not prove MCP authentication. Never start a detector or publish an\n   artifact to test credentials. Tool listing verifies discovery, not authorization for every tool.\n6. Report API and MCP states separately: verified, failed, pending user action, or not requested.\n   Include MCP endpoint, client, credential source reference, initialization/tool-discovery\n   evidence, scopes or identity only when authoritatively returned, and remaining user action.\n   A successful API check does not complete a failed MCP setup.\n\n## Boundary\n\nUse host secret handling and supported clients. Never print tokens, write them into repository\nfiles, reports, URLs or command arguments, or ask for token values in chat. Keep finite request\ntimeouts and certificate verification; do not follow authenticated redirects to unapproved\norigins. Distinguish network/TLS failures from rejected credentials and insufficient scopes.\nDo not infer an audience mismatch from a generic `401`. Stop on a failed check until the cause\nis corrected; do not cycle through credentials or perform account/service administration.\n",
+      "card": {
+        "title_zh": "GeoNeMo MCP 凭据配置",
+        "purpose_zh": "为已有 HTTP MCP 客户端配置 GeoNeMo MCP 凭据并验证真实连接，涵盖 OAuth、个人令牌复用、密钥引用、TLS 信任与令牌受众诊断。",
+        "does": [
+          "引导用户确定目标客户端与受信任的 HTTPS MCP 地址",
+          "复用客户端已存 OAuth 授权或主机持有的 MCP 个人令牌引用",
+          "在凭据缺失时使用客户端原生 MCP OAuth 流程或引导用户签发 MCP 个人令牌",
+          "仅应用所选服务器条目并保留证书验证与已批准信任",
+          "通过实际配置的客户端验证 MCP initialize 与 tools/list",
+          "分别报告 API 与 MCP 状态及剩余用户操作"
+        ],
+        "inputs": [
+          "目标 MCP 客户端（如 Codex、Cursor 或通用客户端）",
+          "受信任的 HTTPS MCP URL",
+          "客户端已存 OAuth 授权或主机持有的 MCP 个人令牌引用",
+          "用户交互同意或安全令牌录入"
+        ],
+        "outputs": [
+          "所选客户端的 MCP 服务器配置",
+          "MCP initialize 与 tools/list 验证证据",
+          "API 与 MCP 分别的状态报告（已验证、失败、待用户操作、未请求）"
+        ],
+        "scenarios": [
+          "在 Codex 或 Cursor 中配置 GeoNeMo HTTP MCP 连接",
+          "排查 MCP 验证失败、TLS 信任或令牌受众问题",
+          "无头环境下通过密钥存储或环境引用提供 MCP 个人令牌",
+          "同时配置 MCP 与 API 时分别验证两者状态"
+        ],
+        "prerequisites": [
+          "用户已有可用的 HTTP MCP 客户端",
+          "已获得受信任的 HTTPS MCP 地址",
+          "需要凭据时用户完成交互同意或安全令牌录入"
+        ],
+        "limits": [
+          "不包含 MCP 实现、认证客户端或密钥存储",
+          "不用于普通工具执行、提供商 API 密钥或部署 MCP 服务器",
+          "不得将 API 令牌用作 HTTP MCP bearer",
+          "不得打印令牌或将其写入仓库文件、报告、URL 或命令参数",
+          "不得在聊天中索取令牌值",
+          "不得通过启动检测器或发布产物来测试凭据",
+          "不得从通用 401 推断受众不匹配",
+          "检查失败时须停止，不得轮换凭据或进行账户/服务管理"
+        ],
+        "hosts": [
+          "codex",
+          "cursor",
+          "通用"
+        ],
+        "risk_flags": [
+          "needs_secret"
+        ],
+        "tags": [
+          "安全",
+          "运维部署",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Configure the user's existing HTTP MCP client with an MCP credential and verify the actual\nconnection."
+          },
+          {
+            "field": "does",
+            "quote": "Reuse the selected client's stored OAuth grant or an explicit host-held **MCP** personal-token\n   reference."
+          },
+          {
+            "field": "does",
+            "quote": "Verify MCP `initialize` and `tools/list` through the actual configured client."
+          },
+          {
+            "field": "does",
+            "quote": "Report API and MCP states separately: verified, failed, pending user action, or not requested."
+          },
+          {
+            "field": "inputs",
+            "quote": "Establish the requested client and trusted HTTPS MCP URL from the user, host configuration,\n   or authenticated GeoNeMo server discovery (`endpoints.mcp`)."
+          },
+          {
+            "field": "outputs",
+            "quote": "Include MCP endpoint, client, credential source reference, initialization/tool-discovery\n   evidence, scopes or identity only when authoritatively returned, and remaining user action."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Set up or troubleshoot authenticated GeoNeMo HTTP MCP connections in Codex, Cursor, or another MCP client."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "For headless use, guide the user to Console → Access to issue an **MCP** personal\n   token and have the host supply it through its secret store or `GEONEMO_MCP_TOKEN` process\n   reference."
+          },
+          {
+            "field": "limits",
+            "quote": "This package contains no MCP implementation, authentication client, or secret store."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not use for ordinary tool execution, provider API keys, or deploying MCP servers."
+          },
+          {
+            "field": "limits",
+            "quote": "Never print tokens, write them into repository\nfiles, reports, URLs or command arguments, or ask for token values in chat."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not infer an audience mismatch from a generic `401`."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "have the host supply it through its secret store or `GEONEMO_MCP_TOKEN` process\n   reference"
+          },
+          {
+            "field": "hosts",
+            "quote": "Read [setup](references/setup.md) for Codex, Cursor, generic clients, and the stdio exception."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/geonemo-report-generation/SKILL.md",
+      "blob_sha": "6d6509ebac85549016f8d2a383ed42d5f9163d8e",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/skills/skills/geonemo-report-generation/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-report-generation",
+        "description": "Render an exact, bounded GeoNeMo result into deterministic Markdown and standalone HTML while preserving evidence hashes, provenance, limitations, warnings, uncertainty, and status. Use for general analysis reports or an explicitly requested generic format. Route default single-scene Sentinel-2 vessel reports to the sensor skill's local image-overlay workflow. Do not rerun analysis, fetch evidence, publish knowledge, or invent missing fields."
+      },
+      "excerpt": "---\nname: geonemo-report-generation\ndescription: Render an exact, bounded GeoNeMo result into deterministic Markdown and standalone HTML while preserving evidence hashes, provenance, limitations, warnings, uncertainty, and status. Use for general analysis reports or an explicitly requested generic format. Route default single-scene Sentinel-2 vessel reports to the sensor skill's local image-overlay workflow. Do not rerun analysis, fetch evidence, publish knowledge, or invent missing fields.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo report generation\n\nRender the exact supplied result; do not reconstruct it from conversational memory.\n\n## Route vessel reports\n\nFor an ordinary ship-finding or vessel report from one Sentinel-2 scene, use\n`geonemo-sentinel-2-vessel-detection` and its bundled local image-overlay renderer. Pass the exact\nrun reference and all unchanged result pages; reuse completed detection rather than rerunning it.\nThe sensor workflow retrieves verified RGB source bands and produces hollow candidate circles,\na complete searchable table, row navigation, provenance, and a working local link. Do not replace\nthat report with this generic renderer if imagery or rendering fails; report visualization as\nincomplete. If the sensor skill is unavailable, report that missing capability.\n\nUse this generic renderer when the user explicitly requests generic Markdown/HTML and supplies\nits bounded input manifest. A table-only or CSV request belongs to the producing workflow.\nDurable Ship observations, historical analysis, and campaign reports belong to\n`geonemo-ship-knowledge`; generic presentation may follow its exact output when requested.\n\n## Workflow\n\n1. Obtain one bounded result manifest and any authorized evidence files from the producing run.\n   Materialize them in a new run-scoped staging directory beneath the user's current workspace.\n2. Run `scripts/render_report.py render` locally with an explicit staging directory and existing,\n   empty output directory beneath it. Pass the manifest and evidence descriptors through stdin.\n3. Preserve source references, acquisition times, method/provider revisions, status, measurements\n   and units, alternatives, confounders, limitations, warnings, truncation, and uncertainty.\n4. Keep the staging and output directories under the agent user's ownership. Return the\n   Markdown/HTML staging-relative paths, manifest hash, evidence hashes, and report hashes, and\n   always give the user a client-native clickable link to the absolute local `report.html`. Do not\n   upload, remotely host, or publish the report. State that rendering did not independently\n   validate or publish the result.\n\nRead [rendering policy](references/rendering-policy.md) and\n[tool contracts](references/tool-contracts.md) before rendering.\nFor a complete bounded input, deterministic outputs, and replay command, read the\n[worked example](references/examples.md).\n\n## Safety boundary\n\nThe renderer is offline, follows no links, and only hashes explicitly listed regular files beneath\nthe staging directory. It writes fixed filenames beneath the supplied output directory. Never ask\nit to read a service response, URL, secret, or arbitrary local path.\n",
+      "card": {
+        "title_zh": "GeoNeMo报告生成",
+        "purpose_zh": "将给定的GeoNeMo有界结果渲染为确定性Markdown与独立HTML，保留证据哈希、来源、局限、警告、不确定性与状态；不重跑分析、不抓取证据、不发布知识、不虚构缺失字段。",
+        "does": [
+          "把提供的精确结果渲染为Markdown和独立HTML，不凭对话记忆重建",
+          "保留来源引用、采集时间、方法/提供方版本、状态、测量与单位、备选、混杂因素、局限、警告、截断与不确定性",
+          "在用户工作区内新建运行级暂存目录，并在其下已有空输出目录中写入固定文件名",
+          "通过stdin传入清单与证据描述，本地运行scripts/render_report.py render",
+          "返回Markdown/HTML暂存相对路径、清单哈希、证据哈希与报告哈希，并给出指向本地report.html的可点击链接",
+          "将单景Sentinel-2船舶报告路由到geonemo-sentinel-2-vessel-detection及其本地图像叠加渲染器"
+        ],
+        "inputs": [
+          "一个有界结果清单（bounded result manifest）",
+          "经授权的证据文件",
+          "显式指定的暂存目录与已存在的空输出目录",
+          "通过stdin传入的清单与证据描述"
+        ],
+        "outputs": [
+          "确定性Markdown报告",
+          "独立HTML报告（report.html）",
+          "暂存相对路径、清单哈希、证据哈希与报告哈希",
+          "指向绝对本地report.html的客户端可点击链接"
+        ],
+        "scenarios": [
+          "用户明确要求通用Markdown/HTML格式并提供有界输入清单时",
+          "需要保留证据哈希、来源与不确定性等元数据的通用分析报告",
+          "单景Sentinel-2船舶检测报告（应路由到传感器技能）",
+          "对已有精确输出做通用呈现（如船舶知识类输出被明确要求时）"
+        ],
+        "prerequisites": [
+          "已从产出运行获得一个有界结果清单及授权证据文件",
+          "渲染前阅读references/rendering-policy.md与references/tool-contracts.md",
+          "暂存与输出目录须归agent用户所有，输出目录须已存在且为空",
+          "需要scripts/render_report.py可用"
+        ],
+        "limits": [
+          "不重跑分析、不抓取证据、不发布知识、不虚构缺失字段",
+          "渲染器离线运行，不跟随链接，只对暂存目录下显式列出的常规文件计算哈希",
+          "不得读取服务响应、URL、密钥或任意本地路径",
+          "不上传、不远程托管、不发布报告",
+          "图像或渲染失败时不得用本通用渲染器替代传感器报告，应报告可视化不完整",
+          "传感器技能不可用时须报告该能力缺失",
+          "仅表格或CSV请求属于产出工作流，不归本技能"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "文档",
+          "数据分析",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Render an exact, bounded GeoNeMo result into deterministic Markdown and standalone HTML while preserving evidence hashes, provenance, limitations, warnings, uncertainty, and status."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Do not rerun analysis, fetch evidence, publish knowledge, or invent missing fields."
+          },
+          {
+            "field": "does",
+            "quote": "Render the exact supplied result; do not reconstruct it from conversational memory."
+          },
+          {
+            "field": "does",
+            "quote": "Preserve source references, acquisition times, method/provider revisions, status, measurements and units, alternatives, confounders, limitations, warnings, truncation, and uncertainty."
+          },
+          {
+            "field": "does",
+            "quote": "Run `scripts/render_report.py render` locally with an explicit staging directory and existing, empty output directory beneath it. Pass the manifest and evidence descriptors through stdin."
+          },
+          {
+            "field": "does",
+            "quote": "Return the Markdown/HTML staging-relative paths, manifest hash, evidence hashes, and report hashes, and always give the user a client-native clickable link to the absolute local `report.html`."
+          },
+          {
+            "field": "does",
+            "quote": "For an ordinary ship-finding or vessel report from one Sentinel-2 scene, use `geonemo-sentinel-2-vessel-detection` and its bundled local image-overlay renderer."
+          },
+          {
+            "field": "inputs",
+            "quote": "Obtain one bounded result manifest and any authorized evidence files from the producing run."
+          },
+          {
+            "field": "outputs",
+            "quote": "It writes fixed filenames beneath the supplied output directory."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use this generic renderer when the user explicitly requests generic Markdown/HTML and supplies its bounded input manifest."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read [rendering policy](references/rendering-policy.md) and [tool contracts](references/tool-contracts.md) before rendering."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Keep the staging and output directories under the agent user's ownership."
+          },
+          {
+            "field": "limits",
+            "quote": "The renderer is offline, follows no links, and only hashes explicitly listed regular files beneath the staging directory."
+          },
+          {
+            "field": "limits",
+            "quote": "Never ask it to read a service response, URL, secret, or arbitrary local path."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not upload, remotely host, or publish the report."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not replace that report with this generic renderer if imagery or rendering fails; report visualization as incomplete."
+          },
+          {
+            "field": "limits",
+            "quote": "A table-only or CSV request belongs to the producing workflow."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "It writes fixed filenames beneath the supplied output directory."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "packs/maritime/skills/geonemo-sentinel-1-vessel-detection/SKILL.md",
+      "blob_sha": "0dff65307312bea3c02e732c99563cbdce79204b",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/packs/maritime/skills/geonemo-sentinel-1-vessel-detection/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-sentinel-1-vessel-detection",
+        "description": "Detect vessel candidates in exactly one authoritative Sentinel-1 collection record and create local image-overlay ship-finding reports by default. Use for single-scene Sentinel-1 ship finding, vessel reports, and reports from existing completed detections. Also use for assigned bounded durable discovery tasks. Do not use for Sentinel-2, campaign reports, arbitrary files, AIS tracking, or visual-model fallback."
+      },
+      "excerpt": "---\nname: geonemo-sentinel-1-vessel-detection\ndescription: Detect vessel candidates in exactly one authoritative Sentinel-1 collection record and create local image-overlay ship-finding reports by default. Use for single-scene Sentinel-1 ship finding, vessel reports, and reports from existing completed detections. Also use for assigned bounded durable discovery tasks. Do not use for Sentinel-2, campaign reports, arbitrary files, AIS tracking, or visual-model fallback.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo Sentinel-1 vessel detection\n\nUse the sensor-specific service workflow; do not stage, preprocess collection measurements.\nThe service supports complete IW GRD/COG SAFE products retaining VV/VH measurement,\ncalibration, noise, and annotation assets. Preserve every returned orbit, terrain, and model-domain\nlimitation. Successful execution does not establish detection accuracy.\n\nFor a single Sentinel-1 scene, a ship-finding report defaults to the standard locally rendered\nimage-overlay report, unless the user explicitly requests another format. \"Ship finding report\"\nand \"vessel report\" activate this path without requiring the word \"visual\". A detection-only\nrequest does not require rendering. Honor an explicit table-only, CSV, or other format request.\nFor viewing an existing completed local report, verify and serve its outputs using\n[media retrieval and viewing](references/media-retrieval.md#completion-and-viewing); do not render again.\n\n## Hosted-agent reports\n\nWhen the user explicitly requests a GeoNeMo server-hosted report, or the hosting plane assigns the\nscoped hosted-report mode without local file execution, follow the\n[hosted report contract](references/tool-contracts.md#hosted-report-mode).\nExact-read the run status and source, require a succeeded Sentinel-1 run in the assigned project\nand collection, then call `vessel_detection_render_report` with only its `run_id`. Reuse the\ncompleted run and report cache; never restart inference for viewing. Return the hosted HTML/image\nresources, complete candidate count, hashes, provenance and limitations. Label the result as hosted;\ndo not claim to have created or served local files. The GeoNeMo server retrieves complete results and owns\nsource staging, rendering and artifact validation. A report request does not authorize GKB\npublication, shell execution, or replacement scope. A renderer failure leaves the detector result\nvalid but the visualization incomplete.\n\nThis explicit hosted mode is separate from the ordinary local workflow below. Missing local media\nor rendering capability does not silently authorize switching an external local report to the GeoNeMo server.\n\n## Managed collection stages\n\nFor an assigned managed `work_id`, follow [managed collection work](references/managed-collection-work.md)\nbefore the ordinary workflow below. Load the authoritative descriptor, perform only its assigned\nstage, and return the persisted receipt. The GeoNeMo server owns enumeration, waits, retries, publication\nrecovery, rendering, and retained assets. Do not start an independent collection loop.\n\n1. Resolve exactly one authoritative record. For a supplied run ID, exact-read status to obtain\n   its source reference before the catalog read. If the user did not supply its collection and record\n   ID, use `catalog_list_collections` and a bounded `catalog_search`, then confirm the selected hit\n   with `catalog_get_record`. For a supplied filename, use `filters: {\"filename\": \"<exact name>\"}`\n   with no `text`; a full `.SAFE` name in `text` also resolves exactly. Verify the exact-read\n   `metadata.filename` equals the requested name. Other `text` queries use literal catalog text matching. Use shared retrieval\n   separately for similarity; its neighbors cannot authorize substituting another scene. Follow all cursors\n   for filename matches; stop on ambiguity, and distinguish lookup errors from zero exact matches\n   in the searched collection. Always exact-read a user-supplied record identity.\n   Search results are discovery only. Reject exact product/platform metadata that contradicts\n   Sentinel-1; never guess from a filename or use a search snippet as the record.\n2. If the user supplies an existing run or this task already has a completed detection, use its\n   exact status from `vessel_detection_get_status`, verify it is Sentinel-1 for the selected source,\n   and reuse its unchanged result pages after success. Do not start another detection just to\n   render or serve a report. Otherwise call `sentinel_1_vessel_detection_start` with the\n   exact unchanged `collection`, `record_id`,\n   and a stable caller-generated `idempotency_key` of 1–256 printable characters. It is\n   project-scoped: the\n   same key and request return the same run, while the same key with a different request conflicts.\n   Do not select assets, paths, URLs, bands, models, thresholds, or GPU settings.\n3. If a required catalog or vessel tool is absent, or start reports that Sentinel-1 is unavailable,\n   stop and report the exact error. Do not retry indefinitely or route to the Sentinel-2 tool.\n4. Poll `vessel_detection_get_status` by run ID until the run is terminal. Honor returned retry\n   guidance or wait five seconds; never busy-loop. Do not treat queued or running work as a result.\n   On `SENSOR_MISMATCH`, `INCOMPLETE_PRODUCT`, `SOURCE_CHANGED`, unsupported product, failure, or\n   cancellation, stop and report the structured error; never stage or repair products in the editor.\n5. On success, reuse the complete unchanged result pages if already available. Otherwise call\n   `vessel_detection_get_result` with `limit: 200`, then follow each returned `next_cursor` until\n   it is null. Require stable run/source/model metadata, unique candidate IDs, and aggregate\n   candidate count equal to `total`. Report all vessel candidates, WGS84 geometry, score semantics,\n   source and model provenance, and every returned limitation. On failure or\n   cancellation, report the terminal state and structured error. Success with `total: 0` means zero\n   retained candidates; failure or cancellation is unknown, never zero.\n6. For an ordinary report request without an explicit alternative format or assigned hosted mode,\n   create it in the user's current\n   workspace; do not call\n   `vessel_detection_render_report` or leave the report hosted by the GeoNeMo server. After success and\n   complete pagination, use the authorized GeoNeMo media manifest and download capabilities to\n   retrieve the exact checksum-bound VV measurement and exact retained annotation assets for the run's collection, record, and\n   source inventory. Store them beneath a new run-scoped workspace directory, verify every asset\n   ID and SHA-256, and run `scripts/render_vessel_report.py render` locally with every unchanged\n   result page. Keep the report directory, including `report.html`, images, manifest, and source\n   inputs, under the agent user's ownership. Read [media retrieval and viewing](references/media-retrieval.md)\n   before downloading: select the unique VV measurement and its exact manifest-associated annotation and preserve\n   the verified download receipts. Always give the user a clickable local link to the\n   generated `report.html`. The standard page provides the native VV-grid grayscale image, with a documented logarithmic percentile stretch derived\n   from raw source DN, with\n   lossless eight-bit grayscale overview encoding and center-safe hollow white circles with black contrast rims, unrestricted pan/over-zoom, exact run/source/model\n   metadata, and a complete searchable findings table whose rows navigate to source pixels.\n   Candidate sheets remain bounded presentation aids. Never add, remove, or reclassify a candidate\n   from image inspection. If authorized media retrieval, local dependencies, or rendering is\n   unavailable, preserve the ",
+      "card": {
+        "title_zh": "哨兵一号船舶检测",
+        "purpose_zh": "在单条权威 Sentinel-1 采集记录中检测船舶候选，默认生成带图像叠加的本地船舶发现报告，或复用已完成的检测结果。",
+        "does": [
+          "解析并精确读取唯一权威的 Sentinel-1 采集记录",
+          "调用检测服务启动船舶检测并轮询状态至终态",
+          "分页获取全部候选结果并汇总数量、几何与来源信息",
+          "下载校验 VV 测量与标注资产，本地渲染 report.html 叠加报告",
+          "复用已完成的检测运行与结果页，不重复推理",
+          "按托管模式调用渲染工具返回托管报告资源"
+        ],
+        "inputs": [
+          "采集记录 ID 或文件名",
+          "已有运行 ID（run_id）",
+          "幂等键 idempotency_key",
+          "用户指定的报告格式（如 CSV、表格）",
+          "托管模式分配的项目与集合范围"
+        ],
+        "outputs": [
+          "船舶候选列表（含 WGS84 几何、分数、来源与模型溯源）",
+          "本地 report.html 图像叠加报告及图像、清单、源输入",
+          "托管 HTML/图像资源、候选总数、哈希与限制说明",
+          "结构化错误信息（传感器不匹配、产品不完整等）"
+        ],
+        "scenarios": [
+          "单景 Sentinel-1 船舶发现",
+          "生成船舶报告",
+          "基于已完成检测生成报告",
+          "查看已有本地报告",
+          "受派的托管集合发现任务"
+        ],
+        "prerequisites": [
+          "服务支持完整 IW GRD/COG SAFE 产品，保留 VV/VH 测量、校准、噪声与标注资产",
+          "具备目录与船舶检测工具；缺失时须停止并报告错误",
+          "本地渲染需授权媒体清单、下载能力与本地依赖",
+          "托管模式需指定项目与集合中存在成功的 Sentinel-1 运行"
+        ],
+        "limits": [
+          "不适用于 Sentinel-2、活动报告、任意文件、AIS 跟踪或视觉模型回退",
+          "不自行选择资产、路径、URL、波段、模型、阈值或 GPU 设置",
+          "成功执行不代表检测准确",
+          "不得在编辑器中暂存或修复产品",
+          "渲染失败时检测结果仍有效但可视化不完整",
+          "不得因本地媒体或渲染缺失而擅自切换到托管服务器",
+          "成功且 total 为 0 表示零保留候选，失败或取消为未知"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "图像",
+          "调研",
+          "数据分析",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Detect vessel candidates in exactly one authoritative Sentinel-1 collection record and create local image-overlay ship-finding reports by default."
+          },
+          {
+            "field": "does",
+            "quote": "Resolve exactly one authoritative record."
+          },
+          {
+            "field": "does",
+            "quote": "call `sentinel_1_vessel_detection_start` with the exact unchanged `collection`, `record_id`"
+          },
+          {
+            "field": "does",
+            "quote": "Poll `vessel_detection_get_status` by run ID until the run is terminal."
+          },
+          {
+            "field": "does",
+            "quote": "call `vessel_detection_get_result` with `limit: 200`, then follow each returned `next_cursor` until it is null."
+          },
+          {
+            "field": "does",
+            "quote": "run `scripts/render_vessel_report.py render` locally with every unchanged result page."
+          },
+          {
+            "field": "does",
+            "quote": "Reuse the completed run and report cache; never restart inference for viewing."
+          },
+          {
+            "field": "does",
+            "quote": "call `vessel_detection_render_report` with only its `run_id`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The service supports complete IW GRD/COG SAFE products retaining VV/VH measurement, calibration, noise, and annotation assets."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If a required catalog or vessel tool is absent, or start reports that Sentinel-1 is unavailable, stop and report the exact error."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If authorized media retrieval, local dependencies, or rendering is unavailable, preserve the"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "require a succeeded Sentinel-1 run in the assigned project and collection"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not use for Sentinel-2, campaign reports, arbitrary files, AIS tracking, or visual-model fallback."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not select assets, paths, URLs, bands, models, thresholds, or GPU settings."
+          },
+          {
+            "field": "limits",
+            "quote": "Successful execution does not establish detection accuracy."
+          },
+          {
+            "field": "limits",
+            "quote": "A renderer failure leaves the detector result valid but the visualization incomplete."
+          },
+          {
+            "field": "limits",
+            "quote": "Success with `total: 0` means zero retained candidates; failure or cancellation is unknown, never zero."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "use the authorized GeoNeMo media manifest and download capabilities to retrieve the exact checksum-bound VV measurement"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "packs/maritime/skills/geonemo-sentinel-2-vessel-detection/SKILL.md",
+      "blob_sha": "b45270d1b3297e22e73b6b3fa1a52681407079a2",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/packs/maritime/skills/geonemo-sentinel-2-vessel-detection/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-sentinel-2-vessel-detection",
+        "description": "Detect vessel candidates in exactly one authoritative Sentinel-2 collection record and create local image-overlay ship-finding reports by default. Use for single-scene Sentinel-2 ship finding, vessel reports, and reports from existing completed detections. Also use for assigned bounded durable discovery tasks. Do not use for Sentinel-1, campaign reports, arbitrary files, AIS tracking, or visual-model fallback."
+      },
+      "excerpt": "---\nname: geonemo-sentinel-2-vessel-detection\ndescription: Detect vessel candidates in exactly one authoritative Sentinel-2 collection record and create local image-overlay ship-finding reports by default. Use for single-scene Sentinel-2 ship finding, vessel reports, and reports from existing completed detections. Also use for assigned bounded durable discovery tasks. Do not use for Sentinel-1, campaign reports, arbitrary files, AIS tracking, or visual-model fallback.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo Sentinel-2 vessel detection\n\nUse the sensor-specific service workflow; do not stage, resample, or normalize collection bands.\nThe service supports Sentinel-2 L1C and validated L2A products; preserve only the domain\nlimitations returned for the exact run.\n\nFor a single Sentinel-2 scene, a ship-finding report defaults to the standard locally rendered\nimage-overlay report, unless the user explicitly requests another format. \"Ship finding report\"\nand \"vessel report\" activate this path without requiring the word \"visual\". A detection-only\nrequest does not require rendering. Honor an explicit table-only, CSV, or other format request.\nFor viewing an existing completed local report, verify and serve its outputs using\n[media retrieval and viewing](references/media-retrieval.md#completion-and-viewing); do not render again.\n\n## Managed collection stages\n\nFor an assigned managed `work_id`, follow [managed collection work](references/managed-collection-work.md)\nbefore the ordinary workflow below. Load the authoritative descriptor, perform only its assigned\nstage, and return the persisted receipt. The GeoNeMo server owns enumeration, waits, retries, publication\nrecovery, rendering, and retained assets. Do not start an independent collection loop.\n\n1. Resolve exactly one authoritative record. For a supplied run ID, exact-read status to obtain\n   its source reference before the catalog read. If the user did not supply its collection and record\n   ID, use `catalog_list_collections` and a bounded `catalog_search`, then confirm the selected hit\n   with `catalog_get_record`. For a supplied filename, use `filters: {\"filename\": \"<exact name>\"}`\n   with no `text`; a full `.SAFE` name in `text` also resolves exactly. Verify the exact-read\n   `metadata.filename` equals the requested name. Other `text` queries use literal catalog text matching. Use shared retrieval\n   separately for similarity; its neighbors cannot authorize substituting another scene. Follow all cursors\n   for filename matches; stop on ambiguity, and distinguish lookup errors from zero exact matches\n   in the searched collection. Always exact-read a user-supplied record identity.\n   Search results are discovery only. Reject exact product/platform metadata that contradicts\n   Sentinel-2; never guess from a filename or use a search snippet as the record.\n2. If the user supplies an existing run or this task already has a completed detection, use its\n   exact status from `vessel_detection_get_status`, verify it is Sentinel-2 for the selected source,\n   and reuse its unchanged result pages after success. Do not start another detection just to\n   render or serve a report. Otherwise call `sentinel_2_vessel_detection_start` with the\n   exact unchanged `collection`, `record_id`,\n   and a stable caller-generated `idempotency_key` of 1–256 printable characters. It is\n   project-scoped: the\n   same key and request return the same run, while the same key with a different request conflicts.\n   Do not select assets, paths, URLs, bands, models, thresholds, or GPU settings.\n3. If a required catalog or vessel tool is absent, or start reports that Sentinel-2 is unavailable,\n   stop and report the exact error. Do not retry indefinitely or route to the Sentinel-1 tool.\n4. Poll `vessel_detection_get_status` by run ID until the run is terminal. Honor returned retry\n   guidance or wait five seconds; never busy-loop. Do not treat queued or running work as a result.\n   On `SENSOR_MISMATCH`, `INCOMPLETE_PRODUCT`, `SOURCE_CHANGED`, unsupported product, failure, or\n   cancellation, stop and report the structured error; never stage or repair bands in the editor.\n5. On success, reuse the complete unchanged result pages if already available. Otherwise call\n   `vessel_detection_get_result` with `limit: 200`, then follow each returned `next_cursor` until\n   it is null. Require stable run/source/model metadata, unique candidate IDs, and aggregate\n   candidate count equal to `total`. Report all vessel candidates, WGS84 geometry, score semantics,\n   source and model provenance, and every returned limitation. On failure or\n   cancellation, report the terminal state and structured error. Success with `total: 0` means zero\n   retained candidates; failure or cancellation is unknown, never zero.\n6. For a report request without an explicit alternative format, create it in the user's current\n   workspace; do not call\n   `vessel_detection_render_report` or leave the report hosted by the GeoNeMo server. After success and\n   complete pagination, use the authorized GeoNeMo media manifest and download capabilities to\n   retrieve the exact checksum-bound B04, B03, and B02 assets for the run's collection, record, and\n   source inventory. Store them beneath a new run-scoped workspace directory, verify every asset\n   ID and SHA-256, and run `scripts/render_vessel_report.py render` locally with every unchanged\n   result page. Keep the report directory, including `report.html`, images, manifest, and source\n   inputs, under the agent user's ownership. Read [media retrieval and viewing](references/media-retrieval.md)\n   before downloading: select the unique 10-metre measurement asset for each RGB band and preserve\n   the verified download receipts. Always give the user a clickable local link to the\n   generated `report.html`. The standard page provides the native B04-grid true-color image with\n   center-safe hollow candidate circles, unrestricted pan/over-zoom, exact run/source/model\n   metadata, and a complete searchable findings table whose rows navigate to source pixels.\n   Candidate sheets remain bounded presentation aids. Never add, remove, or reclassify a candidate\n   from image inspection. If authorized media retrieval, local dependencies, or rendering is\n   unavailable, preserve the succeeded detector result and state that the requested report is\n   incomplete, with the exact visualization error. A count, generic report, or table alone does\n   not complete this request. Verify report artifacts and table coverage before claiming completion;\n   when viewing is requested, have the host serve only the report output directory on localhost,\n   check the working URL, and provide remote access instructions if needed.\n7. Call `vessel_detection_cancel` only when the user asks to stop the run.\n\nWhen the user requests a durable Ship observation, validation, historical analysis, campaign\nreport, or publication, pass the exact succeeded run and every unchanged result page to\n`geonemo-ship-knowledge`. Do not summarize or reshape the service result first.\n\nSaved GKB findings have a separate GeoNeMo server presentation workflow. The bundled renderer also\naccepts a validated saved `artifact` plus verified media receipts, without reconstructing result\npages or requiring the original detector run. See the Ship knowledge saved-finding reference;\nordinary agent reports retain the local `result_pages` workflow.\n\nThe service resolves all required multispectral assets from collection storage and owns format\nhandling, band ordering, grid alignment, baseline correction, normalization, tiling, inference,\nseam merging, and georeferencing. Never fall back to a VLM, infer detections from RGB preview, or\nexpose internal paths.\n\nRead [tool contracts](references/tool-contracts.md) for the exact public boundary and\n[the worked example](referen",
+      "card": {
+        "title_zh": "哨兵2船舶检测",
+        "purpose_zh": "在单条权威 Sentinel-2 集合记录中检测船舶候选，默认生成带图像叠加的本地船舶报告；也处理已完成的检测结果与受派的有界发现任务。",
+        "does": [
+          "解析唯一权威 Sentinel-2 记录并确认产品/平台元数据",
+          "调用服务启动船舶检测并轮询状态至终态",
+          "分页获取全部候选结果并报告几何、评分与来源",
+          "下载校验 B04/B03/B02 资产并在本地渲染 report.html",
+          "复用已完成检测结果，不重复启动检测",
+          "将成功结果交给 geonemo-ship-knowledge 做持久化观察"
+        ],
+        "inputs": [
+          "集合与记录 ID 或精确文件名",
+          "用户提供的运行 ID",
+          "调用方生成的幂等键",
+          "受派的 work_id 与描述符",
+          "报告格式偏好（默认图像叠加）"
+        ],
+        "outputs": [
+          "本地 run 级目录中的 report.html 与图像",
+          "校验和绑定的下载回执",
+          "船舶候选列表、WGS84 几何、评分语义与限制",
+          "结构化错误或终态信息",
+          "可点击的本地报告链接"
+        ],
+        "scenarios": [
+          "单景 Sentinel-2 船舶查找与船舶报告",
+          "基于已有完成检测生成报告",
+          "查看已完成的本地报告",
+          "受派的有界持久发现任务",
+          "将成功结果转为持久船舶知识"
+        ],
+        "prerequisites": [
+          "可用的 GeoNeMo 目录与船舶检测工具",
+          "服务支持 Sentinel-2 L1C 与已验证 L2A",
+          "本地具备渲染依赖与 scripts/render_vessel_report.py",
+          "授权媒体清单与下载能力"
+        ],
+        "limits": [
+          "不适用于 Sentinel-1、AIS 跟踪、任意文件或视觉模型兜底",
+          "不自行选择资产、波段、模型、阈值或 GPU 设置",
+          "不暂存、重采样或修复波段",
+          "不得从图像检查增删或重分类候选",
+          "失败或取消不等于零候选",
+          "不无限重试或忙等"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "图像",
+          "调研",
+          "数据分析",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Detect vessel candidates in exactly one authoritative Sentinel-2 collection record and create local image-overlay ship-finding reports by default."
+          },
+          {
+            "field": "does",
+            "quote": "Resolve exactly one authoritative record."
+          },
+          {
+            "field": "does",
+            "quote": "Otherwise call `sentinel_2_vessel_detection_start` with the exact unchanged `collection`, `record_id`,"
+          },
+          {
+            "field": "does",
+            "quote": "Poll `vessel_detection_get_status` by run ID until the run is terminal."
+          },
+          {
+            "field": "does",
+            "quote": "Otherwise call `vessel_detection_get_result` with `limit: 200`, then follow each returned `next_cursor` until it is null."
+          },
+          {
+            "field": "does",
+            "quote": "run `scripts/render_vessel_report.py render` locally with every unchanged result page."
+          },
+          {
+            "field": "does",
+            "quote": "If the user supplies an existing run or this task already has a completed detection, use its exact status from `vessel_detection_get_status`"
+          },
+          {
+            "field": "does",
+            "quote": "pass the exact succeeded run and every unchanged result page to `geonemo-ship-knowledge`."
+          },
+          {
+            "field": "inputs",
+            "quote": "If the user did not supply its collection and record ID, use `catalog_list_collections` and a bounded `catalog_search`"
+          },
+          {
+            "field": "inputs",
+            "quote": "a stable caller-generated `idempotency_key` of 1–256 printable characters."
+          },
+          {
+            "field": "inputs",
+            "quote": "For an assigned managed `work_id`, follow [managed collection work]"
+          },
+          {
+            "field": "outputs",
+            "quote": "Always give the user a clickable local link to the generated `report.html`."
+          },
+          {
+            "field": "outputs",
+            "quote": "verify every asset ID and SHA-256"
+          },
+          {
+            "field": "outputs",
+            "quote": "Report all vessel candidates, WGS84 geometry, score semantics, source and model provenance, and every returned limitation."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Also use for assigned bounded durable discovery tasks."
+          },
+          {
+            "field": "scenarios",
+            "quote": "For viewing an existing completed local report, verify and serve its outputs"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The service supports Sentinel-2 L1C and validated L2A products"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not use for Sentinel-1, campaign reports, arbitrary files, AIS tracking, or visual-model fallback."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "packs/maritime/skills/geonemo-ship-knowledge/SKILL.md",
+      "blob_sha": "9a7e8a8c9a7392ef0119bc3b0a5e14a5041e0cbe",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/packs/maritime/skills/geonemo-ship-knowledge/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": "2026-12-03T00:18:18.415Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-ship-knowledge",
+        "description": "Construct, validate, research, report, or explicitly publish durable GKB Ship observations from exact Sentinel vessel-detection runs and every exact result page. Use for durable observations, historical or campaign reports, exact lineage, and authorized publication. Route ordinary single-scene Sentinel-2 ship-finding reports to the sensor skill. Do not run detection, inspect imagery, track AIS, or publish without explicit gkb.write authority."
+      },
+      "excerpt": "---\nname: geonemo-ship-knowledge\ndescription: Construct, validate, research, report, or explicitly publish durable GKB Ship observations from exact Sentinel vessel-detection runs and every exact result page. Use for durable observations, historical or campaign reports, exact lineage, and authorized publication. Route ordinary single-scene Sentinel-2 ship-finding reports to the sensor skill. Do not run detection, inspect imagery, track AIS, or publish without explicit gkb.write authority.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# GeoNeMo Ship knowledge\n\nKeep detector execution separate from deterministic knowledge construction.\n\nAn ordinary ship-finding report for one Sentinel-2 scene belongs to\n`geonemo-sentinel-2-vessel-detection`, which defaults to a local image-overlay report. Hand it the\nexact run and all unchanged result pages when already available; do not build an observation or\ncampaign report merely to present single-scene findings. If that skill is unavailable, report\nthe missing capability. Use this skill when durable observations, validation, historical analysis,\ncampaign reports, or publication are requested.\n\n## Durable tasks\n\nWhen the task envelope uses `geonemo-agent-execution/v1`, read the assigned\n`geonemo-agent-execution` skill first. Use authoritative task context, atomically save discovery\nwith admitted tasks, wait on owned operation IDs, and commit an explicit execution outcome.\nThe former managed collection scheduler is retired; old `work_id`/workflow stages cannot resume.\nUse exact domain tools within immutable scope and keep mission sequencing in task checkpoints.\n\n## Workflow\n\nFor a regional acquisition-time assessment, follow\n[regional missions](references/regional-missions.md). The regional procedure accepts exact saved\nfindings, preserves zero counts, compares identical footprints and detector profiles, and keeps\nmissing observations explicit. Its ordering differs from the campaign report below, whose\nwatermark describes processing completion.\n\n1. Require one exact terminal `vessel-detection-run/v1` and every unchanged\n   `vessel-detection-result/v1` page. Require cursor exhaustion, immutable page metadata, unique\n   candidate IDs, and an aggregate length equal to `total`.\n2. For a standalone durable finding, follow [saved findings](references/saved-findings.md) and run\n   `scripts/build_ship_observation.py build-finding` without campaign identities. For campaigns,\n   run `scripts/build_ship_observation.py build` with the exact bundle, campaign/work/region\n   identities, additive limitations, and unchanged GKB idempotency key. Supply acquisition time or\n   source geometry only from an authoritative exact catalog read for the same collection record.\n3. Run `scripts/validate_ship_artifact.py validate` on a draft before publication, or\n   `validate-exact-read` with `{artifact_id, artifact}` on a host exact read. Interpret only known\n   namespaces and preserve unknown namespaces unchanged and opaque. Search is discovery only.\n4. Run `scripts/build_ship_report.py build` over exact-read observations. Let the script derive the\n   series, processing-time watermark, candidate sums, provenance strata, coverage qualification,\n   exact lineage, and no-write commit plan. Never describe candidate sums as unique vessels.\n5. Run `scripts/validate_ship_artifact.py validate-commit-plan` on the whole generated plan before\n   publishing it. This recomputes report totals, content IDs, inline or chunked lineage, and plan\n   integrity.\n6. Publish a draft or commit-plan item only through the host GKB capability after confirming\n   explicit `gkb.write` authority. Keep every idempotency key unchanged and report the receipt.\n   Never claim persistence from a draft or commit plan.\n\nThe GeoNeMo server v1 result does not report acquisition time, analyzed footprint, observable coverage,\nor partial analytical output. Do not invent these fields or substitute processing completion time\nfor acquisition time. Failed or cancelled detector runs are failures, not zero-count observations.\n\nRead [Ship schemas](references/ship-schemas.md), [GKB contracts](references/gkb-contracts.md), and\n[status semantics](references/status-semantics.md) before constructing durable knowledge. Read the\n[worked example](references/examples.md) for an exact result-to-report workflow.\n\n## Safety boundary\n\nAll scripts are offline, standard-library-only, bounded, one-shot JSON processors. GKB search,\nexact read, authentication, conflict handling, and writes remain host-owned. Do not use search\nsnippets, prose, arbitrary files, or reconstructed detector output as authoritative input.\n",
+      "card": {
+        "title_zh": "GeoNeMo船舶知识构建",
+        "purpose_zh": "从精确的Sentinel船舶检测运行及全部结果页构建、校验、研究、报告或经授权发布持久GKB Ship观测，并保持检测执行与知识构建分离。",
+        "does": [
+          "要求一个精确终态vessel-detection-run/v1及全部未改动结果页，校验游标耗尽、页面元数据、候选ID唯一与总数一致",
+          "用build_ship_observation.py构建独立持久发现或带活动/工作/区域标识的活动报告",
+          "用validate_ship_artifact.py校验草稿或宿主精确读取产物，保留未知命名空间不变",
+          "用build_ship_report.py从精确读取观测生成系列、处理时间水位、候选合计、来源分层与谱系",
+          "用validate-commit-plan校验整个提交计划，重算报告总计、内容ID与计划完整性",
+          "仅在确认显式gkb.write权限后通过宿主GKB能力发布并报告回执"
+        ],
+        "inputs": [
+          "一个精确终态vessel-detection-run/v1",
+          "全部未改动的vessel-detection-result/v1结果页",
+          "活动/工作/区域标识与附加限制说明",
+          "不变的GKB幂等键",
+          "来自同一采集记录权威目录读取的采集时间或源几何",
+          "宿主精确读取的{artifact_id, artifact}"
+        ],
+        "outputs": [
+          "持久船舶观测草稿",
+          "活动报告及提交计划",
+          "校验结果",
+          "发布回执"
+        ],
+        "scenarios": [
+          "构建持久船舶观测",
+          "历史或活动报告",
+          "精确谱系追溯",
+          "经授权的GKB发布",
+          "区域采集时间评估"
+        ],
+        "prerequisites": [
+          "任务信封为geonemo-agent-execution/v1时先阅读geonemo-agent-execution技能",
+          "构建持久知识前阅读Ship schemas、GKB contracts与status semantics",
+          "发布前确认显式gkb.write权限"
+        ],
+        "limits": [
+          "不运行检测、不检查影像、不追踪AIS",
+          "无显式gkb.write权限不得发布",
+          "不得将候选合计描述为唯一船舶",
+          "GeoNeMo server v1结果不含采集时间、分析足迹、可观测覆盖或部分分析输出，不得臆造",
+          "失败或取消的检测运行是失败而非零计数观测",
+          "搜索仅为发现用途，不得用搜索片段、散文、任意文件或重建检测输出作为权威输入",
+          "旧work_id/工作流阶段无法恢复",
+          "脚本为离线、仅标准库、有界、一次性JSON处理器"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "数据分析",
+          "文档",
+          "调研",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Construct, validate, research, report, or explicitly publish durable GKB Ship observations from exact Sentinel vessel-detection runs and every exact result page."
+          },
+          {
+            "field": "does",
+            "quote": "For a standalone durable finding, follow [saved findings](references/saved-findings.md) and run `scripts/build_ship_observation.py build-finding` without campaign identities."
+          },
+          {
+            "field": "does",
+            "quote": "Run `scripts/validate_ship_artifact.py validate` on a draft before publication, or `validate-exact-read` with `{artifact_id, artifact}` on a host exact read."
+          },
+          {
+            "field": "does",
+            "quote": "Run `scripts/build_ship_report.py build` over exact-read observations."
+          },
+          {
+            "field": "does",
+            "quote": "Run `scripts/validate_ship_artifact.py validate-commit-plan` on the whole generated plan before publishing it."
+          },
+          {
+            "field": "does",
+            "quote": "Publish a draft or commit-plan item only through the host GKB capability after confirming explicit `gkb.write` authority."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "When the task envelope uses `geonemo-agent-execution/v1`, read the assigned `geonemo-agent-execution` skill first."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read [Ship schemas](references/ship-schemas.md), [GKB contracts](references/gkb-contracts.md), and [status semantics](references/status-semantics.md) before constructing durable knowledge."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Publish a draft or commit-plan item only through the host GKB capability after confirming explicit `gkb.write` authority."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not run detection, inspect imagery, track AIS, or publish without explicit gkb.write authority."
+          },
+          {
+            "field": "limits",
+            "quote": "Never describe candidate sums as unique vessels."
+          },
+          {
+            "field": "limits",
+            "quote": "The GeoNeMo server v1 result does not report acquisition time, analyzed footprint, observable coverage, or partial analytical output."
+          },
+          {
+            "field": "limits",
+            "quote": "Failed or cancelled detector runs are failures, not zero-count observations."
+          },
+          {
+            "field": "limits",
+            "quote": "Search is discovery only."
+          },
+          {
+            "field": "limits",
+            "quote": "The former managed collection scheduler is retired; old `work_id`/workflow stages cannot resume."
+          },
+          {
+            "field": "limits",
+            "quote": "All scripts are offline, standard-library-only, bounded, one-shot JSON processors."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "reference/orchestration/templates/skills/geonemo-agent-execution/SKILL.md",
+      "blob_sha": "2e207a0f6048f104323a348af2bba9f098e00f23",
+      "source_url": "https://github.com/NVIDIA/GeoNeMo/blob/d7d7f93cc6d8f9fb28ed6e3d832c229bd32e9d81/reference/orchestration/templates/skills/geonemo-agent-execution/SKILL.md",
+      "fetched_at": "2026-12-03T00:18:18.415Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "geonemo-agent-execution",
+        "description": "Continue an assigned bounded durable agent task, save opaque checkpoints, admit follow-on work, wait for owned operations or approved events, and explicitly commit an execution outcome. Use only with an assigned geonemo-agent-execution/v1 task envelope."
+      },
+      "excerpt": "---\nname: geonemo-agent-execution\ndescription: Continue an assigned bounded durable agent task, save opaque checkpoints, admit follow-on work, wait for owned operations or approved events, and explicitly commit an execution outcome. Use only with an assigned geonemo-agent-execution/v1 task envelope.\nmetadata:\n  author: NVIDIA\n---\n\n<!--\nSPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.\nSPDX-License-Identifier: Apache-2.0\n-->\n\n# Durable agent execution\n\nCall `agent_task_get(task_id, assignment_token, lease_epoch)` first. Copy the envelope values\nexactly and never print the token. The returned context is authoritative for this task;\n`mission_input` and `instance_checkpoint` preserve the user's request across activations.\nThe creation-time project, collections, tool allowlist and publication permission stay fixed.\nAsk for missing mission inputs and commit `needs_attention` with `reason: user_input_required`.\n\nRun bounded work and commit through `agent_task_commit` once. `result` contains:\n\n- `checkpoint`: opaque JSON needed when this task resumes.\n- `instance_checkpoint`: optional confirmed mission inputs and progress needed by later activations.\n- `outcome: continue`: atomically admit `tasks` with distinct stable `key`, `input`, optional\n  checkpoint and dependencies. An identity reused with different input fails; never hide conflicts\n  with new random keys. A task cannot enqueue itself. `id: key:<sibling-key>` refers to a sibling.\n- `outcome: wait`: register at least one dependency and stop. Dependencies are exact owned\n  operation IDs, same-instance task IDs, an aware one-time timer timestamp, or owner-approved\n  `catalog`, `knowledge` or `manual` events. Services checks current operation state, including\n  completion before registration. Do not poll, sleep inside the model turn, or schedule loops.\n- `outcome: complete`: finish this task with actual receipts and output links in the checkpoint.\n- `outcome: needs_attention`: retain the checkpoint and an actionable reason. A failure does\n  not authorize silent sleep. The owner can retry or provide the missing input.\n\n`dependency_results` holds completed predecessor task checkpoints. `receipts` accepts only\noperation IDs registered to this instance. A commit is durable even if the final response fails.\nReplay exactly the same commit after an ambiguous tool response. Conflicting replay and stale\nleases fail explicitly. Every resumed task uses a fresh bounded session; Services retries missing\noutcomes three times with 30 seconds between attempts, then requires owner attention.\n\nOwner pause preserves queued messages. Agents cannot invoke pause/resume/stop or owner policy\nadministration. An optional `event_selector` can narrow collection-event eligibility using exact\nmetadata filters and a Polygon/MultiPolygon within the already-authorized collection scope.\nUnknown footprints remain eligible; selectors cannot expand scope or execute arbitrary code.\n\nRead [discovery and recovery](references/discovery-and-recovery.md) for paginated missions.\n",
+      "card": null
+    }
+  ]
+}
