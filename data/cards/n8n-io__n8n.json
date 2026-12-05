@@ -1,14 +1,14 @@
 {
   "schema": 1,
   "repo": "n8n-io/n8n",
-  "tree_sha": "ae1ecf5c0d3577447302befdb397df68d940ad63",
+  "tree_sha": "f085756e85ad49a48443a84d259ddd94150664ab",
   "truncated_paths": 35,
   "skills": [
     {
       "skill_path": ".agents/skills/agent-design-language/SKILL.md",
       "blob_sha": "4895f3aa507c7dd50fe60b45e712da3830b3c78c",
-      "source_url": "https://github.com/n8n-io/n8n/blob/1b83610fead185e0908c05492d6cc669368f74a4/.agents/skills/agent-design-language/SKILL.md",
-      "fetched_at": "2026-12-04T00:18:28.478Z",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/agent-design-language/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": "2026-12-04T00:18:28.478Z",
       "model": "deepseek-flash",
       "status": "ok",
@@ -112,10 +112,142 @@
       "input_format": "excerpt_only_v1"
     },
     {
+      "skill_path": ".agents/skills/backend-docs-refresh/SKILL.md",
+      "blob_sha": "a5a2e3cde1e535908ac77e001ac4ecf4ab1f097e",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/backend-docs-refresh/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
+      "generated_at": "2026-12-05T00:18:51.691Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "n8n:backend-docs-refresh",
+        "description": "Checks the backend onboarding pages in docs/backend against the code changes since each page was last reviewed, and fixes the statements that are no longer true. Use for the monthly docs pass, or when asked to refresh or re-check docs/backend."
+      },
+      "excerpt": "---\nname: n8n:backend-docs-refresh\ndescription: >-\n  Checks the backend onboarding pages in docs/backend against the code changes\n  since each page was last reviewed, and fixes the statements that are no\n  longer true. Use for the monthly docs pass, or when asked to refresh or\n  re-check docs/backend.\n---\n\n# Refresh the backend docs\n\nThe pages in `docs/backend` explain the n8n backend to new engineers. The code\nchanges every day, so a page can become wrong while nobody edits it. This skill\nfinds those statements and corrects them.\n\n## When to fix\n\nEach fix costs a reviewer time. Fix a statement only when a reader who trusts\nit gets a wrong picture of the backend, or takes a wrong action. For example:\n\n- A file, symbol, or environment variable that the page names moved, got a new\n  name, or was removed.\n- A flow that the page describes has a step in a different order, a removed\n  step, or a new step that changes the result.\n- A default, a limit, or a behavior that the page states is different now.\n- A feature that the page describes was removed or replaced.\n\nDo not change:\n\n- Wording, style, or structure that is still correct.\n- A detail that the page leaves out. The pages simplify on purpose.\n- A statement that is still true in substance, where the fix adds detail but\n  does not change what the reader understands.\n- A new feature or subsystem that no page covers. Do not add pages or\n  sections. List it in the [report](#report) instead.\n\nEvery fix must name the commit that made the statement wrong. If you cannot\nname a commit, do not make the fix. If you are not sure, do not make the fix.\nA run that changes nothing is a valid result.\n\n## Procedure\n\n1. Run `git fetch origin master`. Every `git log` below runs on\n   `origin/master`, and \"the current code\" means the code on `origin/master`.\n2. For each page in `docs/backend` and `docs/backend/how-to`, read\n   `last_reviewed` in the frontmatter.\n3. For each page, list the folders of the code that the page describes. Most\n   pages name few files, so also find the code for the statements that name no\n   code. Step 9 checks that the names in the page exist.\n4. For each page, list the commits in those folders since its\n   `last_reviewed`:\n   `git log origin/master --since=<last_reviewed> --no-merges --format='%h %ad %s' --date=short -- <folders>`.\n5. Steps 3 and 4 can miss code that a page describes. So, once for all pages,\n   read the subject of every commit outside the frontend since the oldest\n   `last_reviewed`. Include the root files, because the pages name root\n   `pnpm` scripts:\n   `git log origin/master --since=<oldest last_reviewed> --no-merges --format='%h %ad %s' --date=short -- . ':!packages/frontend' ':!packages/testing' ':!docs/backend'`.\n   Mark each commit that can change a statement on a page, for example a\n   move, a removal, a replacement, or a new default. Note the pages that it\n   can change.\n6. Ignore commits that change only tests, types, or formatting. Read the diffs\n   of the other commits from steps 4 and 5. If a page has no such commits, go\n   to the next page.\n7. Compare each statement of the page with the current code, not only with the\n   diff. Fix the statements that meet the bar in [When to fix](#when-to-fix).\n8. Keep the voice of the page. Follow the writing rules in `AGENTS.md` and the\n   Vale styles in `docs/backend/styles`. Keep each sentence to 25 words or\n   fewer.\n9. Run `node scripts/backend-docs-check.mjs`. It must pass. It checks the\n   paths, the environment variables, and the symbols in tables with \"File\"\n   and \"Symbol\" columns. It does not check other symbols in code spans, for\n   example decorators and class names. For each of these, confirm with\n   `git grep -w -F -e <name> origin/master -- ':!docs/backend' ':!packages/frontend' ':!packages/testing'`\n   that the name still exists in the backend. CI\n   runs Vale and Lychee on the PR.\n\nChange only files in `docs/backend`.\n\n## Update `last_reviewed`\n\nIf at least one page has a fix, set `last_reviewed` to today's date on every\npage, also on the pages with no fix. You checked them all, and the date\nrecords that check.\n\nIf no page has a fix, change nothing and open no PR.\n\n## Report\n\nWrite the report as the PR description. If there is no PR, give the same\nreport as the final output of the run.\n\n- **Fixes:** one line for each fix, with the page, what was wrong, and the\n  short commit hash.\n- **Not changed:** one line for each item that a person may want to look at,\n  for example a new module that no page covers, or a statement you were not\n  sure about. Leave out this section if it is empty.\n\nDo not describe the method, and do not list the pages with no fix. The owners\nin `OWNERS` review the PR.\n",
+      "card": {
+        "title_zh": "后端文档刷新",
+        "purpose_zh": "检查 docs/backend 中的后端入门页面，对照各页 last_reviewed 之后的代码变更，修正已不成立的陈述，并输出修复报告。",
+        "does": [
+          "运行 git fetch origin master，并以 origin/master 为当前代码基准",
+          "读取各页 frontmatter 的 last_reviewed，列出相关代码目录及其后的提交",
+          "通读前端以外提交的标题，标记可能影响页面陈述的提交并阅读 diff",
+          "按“何时修复”标准对照当前代码修正页面陈述，每处修复须指明致错提交",
+          "运行 node scripts/backend-docs-check.mjs 并用 git grep 确认名称仍存在",
+          "有修复时更新所有页的 last_reviewed，并撰写 PR 描述报告"
+        ],
+        "inputs": [
+          "docs/backend 与 docs/backend/how-to 下的页面",
+          "各页 frontmatter 中的 last_reviewed",
+          "origin/master 上的 git 提交历史与 diff",
+          "AGENTS.md 写作规则与 docs/backend/styles 的 Vale 样式"
+        ],
+        "outputs": [
+          "docs/backend 内的文档修正",
+          "更新后的 last_reviewed 日期",
+          "作为 PR 描述或运行最终输出的报告（Fixes 与 Not changed）"
+        ],
+        "scenarios": [
+          "每月例行文档检查",
+          "被要求刷新或复查 docs/backend 时"
+        ],
+        "prerequisites": [
+          "仓库可访问 origin/master 并执行 git fetch",
+          "存在 docs/backend 页面及其 last_reviewed 字段",
+          "可运行 node scripts/backend-docs-check.mjs"
+        ],
+        "limits": [
+          "只修改 docs/backend 内的文件",
+          "不新增页面或章节，未覆盖的新功能只列入报告",
+          "无法指明致错提交或不确定时不做修改",
+          "不改措辞、风格、结构及有意省略的细节",
+          "无修复时不改任何内容也不开 PR",
+          "每句不超过 25 词"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "文档",
+          "代码审查",
+          "后端"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Checks the backend onboarding pages in docs/backend against the code changes since each page was last reviewed, and fixes the statements that are no longer true."
+          },
+          {
+            "field": "does",
+            "quote": "Run `git fetch origin master`. Every `git log` below runs on `origin/master`, and \"the current code\" means the code on `origin/master`."
+          },
+          {
+            "field": "does",
+            "quote": "For each page in `docs/backend` and `docs/backend/how-to`, read `last_reviewed` in the frontmatter."
+          },
+          {
+            "field": "does",
+            "quote": "Every fix must name the commit that made the statement wrong. If you cannot name a commit, do not make the fix."
+          },
+          {
+            "field": "does",
+            "quote": "Run `node scripts/backend-docs-check.mjs`. It must pass."
+          },
+          {
+            "field": "does",
+            "quote": "If at least one page has a fix, set `last_reviewed` to today's date on every page, also on the pages with no fix."
+          },
+          {
+            "field": "outputs",
+            "quote": "Write the report as the PR description. If there is no PR, give the same report as the final output of the run."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Follow the writing rules in `AGENTS.md` and the Vale styles in `docs/backend/styles`."
+          },
+          {
+            "field": "limits",
+            "quote": "Change only files in `docs/backend`."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not add pages or sections. List it in the [report](#report) instead."
+          },
+          {
+            "field": "limits",
+            "quote": "If no page has a fix, change nothing and open no PR."
+          },
+          {
+            "field": "limits",
+            "quote": "Keep each sentence to 25 words or fewer."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Run `git fetch origin master`."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`git log origin/master --since=<last_reviewed> --no-merges --format='%h %ad %s' --date=short -- <folders>`."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Run `node scripts/backend-docs-check.mjs`."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
       "skill_path": ".agents/skills/community-pr-readiness-check/SKILL.md",
       "blob_sha": "7fd84c2b93a08727a620e67741edf00809207638",
-      "source_url": "https://github.com/n8n-io/n8n/blob/1b83610fead185e0908c05492d6cc669368f74a4/.agents/skills/community-pr-readiness-check/SKILL.md",
-      "fetched_at": "2026-12-04T00:18:28.478Z",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/community-pr-readiness-check/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": "2026-11-20T00:18:19.296Z",
       "model": "deepseek-flash",
       "status": "ok",
@@ -233,8 +365,8 @@
     {
       "skill_path": ".agents/skills/content-design/SKILL.md",
       "blob_sha": "c0fc03c01d24754e0a80dfc06cc888cf6fb2dc34",
-      "source_url": "https://github.com/n8n-io/n8n/blob/1b83610fead185e0908c05492d6cc669368f74a4/.agents/skills/content-design/SKILL.md",
-      "fetched_at": "2026-12-04T00:18:28.478Z",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/content-design/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": null,
       "model": null,
       "status": "failed",
@@ -249,10 +381,10 @@
     },
     {
       "skill_path": ".agents/skills/conventions/SKILL.md",
-      "blob_sha": "10df7a4e6c511aeee821dccd564435866fed3a1c",
-      "source_url": "https://github.com/n8n-io/n8n/blob/94c61b2c36cfaa12a1adfa1f3e6ef2b16dc36136/.agents/skills/conventions/SKILL.md",
-      "fetched_at": "2026-11-20T00:18:19.296Z",
-      "generated_at": "2026-11-20T00:18:19.296Z",
+      "blob_sha": "a53b480c9dc8d2505d8f8e4c57684a4026b6b71b",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/conventions/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
+      "generated_at": "2026-12-05T00:18:51.691Z",
       "model": "deepseek-flash",
       "status": "ok",
       "last_error": null,
@@ -261,36 +393,42 @@
         "name": "n8n:conventions",
         "description": "Quick reference for n8n patterns. Full docs /AGENTS.md"
       },
-      "excerpt": "---\nname: n8n:conventions\ndescription: Quick reference for n8n patterns. Full docs /AGENTS.md\n---\n\n# n8n Quick Reference\n\n**📚 Full Documentation:**\n- **General:** `/AGENTS.md` - Architecture, commands, workflows\n- **Frontend:** `/packages/frontend/AGENTS.md` - CSS variables, timing\n\nUse this skill when you need quick reminders on critical patterns.\n\n## Critical Rules (Must Follow)\n\n**Technical writing (comments, PRs, issues, docs):**\n- Write in ASD-STE100 Simplified Technical English: short sentences, the\n  active voice, one instruction for each sentence\n\n**TypeScript:**\n- Never `any` → use `unknown`\n- Prefer `satisfies` over `as` (except tests)\n- Shared types in `@n8n/api-types`\n\n**Error Handling:**\n```typescript\nimport { UnexpectedError } from '@n8n/errors';\nthrow new UnexpectedError('message', { extra: { context } });\n// DON'T use deprecated ApplicationError\n```\n\n**Frontend:**\n- Vue 3 Composition API (`<script setup lang=\"ts\">`)\n- CSS variables (never hardcode px) - see `/packages/frontend/AGENTS.md`\n- All text via i18n (`$t('key')`)\n- `data-testid` for E2E (single value, no spaces)\n\n**Backend:**\n- Controller → Service → Repository\n- Dependency injection via `@n8n/di`\n- Config via `@n8n/config`\n- Zod schemas for validation\n- Pagination args: use `offset` + `limit` in controllers and services; translate to TypeORM `skip`/`take` only inside repositories\n\n**Testing:**\n- Vitest (unit), Playwright (E2E)\n- Mock external dependencies\n- Keep filesystem tests in a test-owned temporary directory\n- Set `N8N_USER_FOLDER` before importing settings code\n- Trace branches activated by mocks and isolate every reachable mutation\n- Work from package directory: `pushd packages/cli && pnpm test`\n\n**Database:**\n- SQLite/PostgreSQL only (app DB)\n- Exception: DB nodes (MySQL Node, etc.) can use DB-specific features\n\n**GitHub Workflows:**\n- Every workflow declares a least-privilege top-level `permissions:` block\n  (usually `contents: read`); jobs needing more override at job level\n\n**Commands:**\n```bash\npnpm build > build.log 2>&1  # Always redirect\npnpm typecheck               # Before commit\npnpm lint                    # Before commit\n```\n> Secrets: pnpm command lines may be recorded verbatim (opt-in dev metrics) —\n> pass sensitive values via env vars, never inline on the command line.\n\n## Key Packages\n\n| Package | Purpose |\n|---------|---------|\n| `packages/cli` | Backend API |\n| `packages/frontend/editor-ui` | Vue 3 frontend shell |\n| `packages/modules/<name>/frontend` | Frontend feature modules. Guide: `packages/@n8n/module-cli/frontend-module-guide.md` |\n| `packages/@n8n/api-types` | Shared types |\n| `packages/@n8n/db` | TypeORM entities |\n| `packages/workflow` | Core interfaces |\n\n## Common Patterns\n\n**Pinia Store:**\n```typescript\nimport { STORES } from '@n8n/stores';\nexport const useMyStore = defineStore(STORES.MY_STORE, () => {\n  const state = shallowRef([]);\n  return { state };\n});\n```\n\n**Vue Component:**\n```vue\n<script setup lang=\"ts\">\ntype Props = { title: string };\nconst props = defineProps<Props>();\n</script>\n```\n\n**Service:**\n```typescript\nimport { Service } from '@n8n/di';\nimport { Config } from '@n8n/config';\n\n@Service()\nexport class MyService {\n  constructor(private readonly config: Config) {}\n}\n```\n\n---\n\n📖 **Need more details?** Read `/AGENTS.md` and `/packages/frontend/AGENTS.md`\n",
+      "excerpt": "---\nname: n8n:conventions\ndescription: Quick reference for n8n patterns. Full docs /AGENTS.md\n---\n\n# n8n Quick Reference\n\n**📚 Full Documentation:**\n- **General:** `/AGENTS.md` - Architecture, commands, workflows\n- **Frontend:** `/packages/frontend/AGENTS.md` - CSS variables, timing\n\nUse this skill when you need quick reminders on critical patterns.\n\n## Critical Rules (Must Follow)\n\n**Technical writing (comments, PRs, issues, docs):**\n- Write in ASD-STE100 Simplified Technical English: short sentences, the\n  active voice, one instruction for each sentence\n\n**TypeScript:**\n- Never `any` → use `unknown`\n- Prefer `satisfies` over `as` (except tests)\n- Shared types in `@n8n/api-types`\n\n**Error Handling:**\n```typescript\nimport { UnexpectedError } from '@n8n/errors';\nthrow new UnexpectedError('message', { extra: { context } });\n// DON'T use deprecated ApplicationError\n```\n\n**Frontend:**\n- Vue 3 Composition API (`<script setup lang=\"ts\">`)\n- Pinia setup stores (`defineStore(<id>, () => { ... })`)\n- CSS variables (never hardcode px) - see `/packages/frontend/AGENTS.md`\n- All text via i18n: `i18n.baseText('<key>')`, with `i18n` from `useI18n()`\n- `data-test-id` for tests (single value, no spaces)\n\n**Backend:**\n- Controller → Service → Repository\n- Dependency injection via `@n8n/di`\n- Config via `@n8n/config`\n- Zod schemas for validation\n- Pagination args: use `offset` + `limit` in controllers and services; translate to TypeORM `skip`/`take` only inside repositories\n\n**Testing:**\n- Vitest (unit), Playwright (E2E)\n- Mock external dependencies\n- Keep filesystem tests in a test-owned temporary directory\n- Set `N8N_USER_FOLDER` before importing settings code\n- Trace branches activated by mocks and isolate every reachable mutation\n- Work from package directory: `pushd packages/cli && pnpm test`\n\n**Database:**\n- SQLite/PostgreSQL only (app DB)\n- Exception: DB nodes (MySQL Node, etc.) can use DB-specific features\n\n**GitHub Workflows:**\n- Every workflow declares a least-privilege top-level `permissions:` block\n  (usually `contents: read`); jobs needing more override at job level\n\n**Commands:**\n```bash\npnpm build > build.log 2>&1  # Always redirect\n```\nBefore you commit, follow \"Verify changes\" in `/AGENTS.md`. Do not run full\nlint or typecheck as routine checks. CI runs them.\n> Secrets: pnpm command lines may be recorded verbatim (opt-in dev metrics) —\n> pass sensitive values via env vars, never inline on the command line.\n\n## Key Packages\n\n| Package | Purpose |\n|---------|---------|\n| `packages/cli` | Backend API |\n| `packages/frontend/editor-ui` | Vue 3 frontend shell |\n| `packages/modules/<name>/frontend` | Frontend feature modules. Guide: `packages/@n8n/module-cli/frontend-module-guide.md` |\n| `packages/@n8n/api-types` | Shared types |\n| `packages/@n8n/db` | TypeORM entities |\n| `packages/workflow` | Core interfaces |\n\n## Common Patterns\n\n**Pinia Store:**\n```typescript\nimport { STORES } from '@n8n/stores';\nexport const useMyStore = defineStore(STORES.MY_STORE, () => {\n  const state = shallowRef([]);\n  return { state };\n});\n```\n\n**Vue Component:**\n```vue\n<script setup lang=\"ts\">\ntype Props = { title: string };\nconst props = defineProps<Props>();\n</script>\n```\n\n**Service:**\n```typescript\nimport { Service } from '@n8n/di';\nimport { Config } from '@n8n/config';\n\n@Service()\nexport class MyService {\n  constructor(private readonly config: Config) {}\n}\n```\n\n---\n\n📖 **Need more details?** Read `/AGENTS.md` and `/packages/frontend/AGENTS.md`\n",
       "card": {
         "title_zh": "n8n 开发规范速查",
-        "purpose_zh": "为 n8n 代码库开发提供关键模式速查，涵盖技术写作、TypeScript、错误处理、前端、后端、测试、数据库、GitHub 工作流与常用命令。",
+        "purpose_zh": "为 n8n 仓库开发提供关键编码规范的快速参考，涵盖 TypeScript、错误处理、前端、后端、测试、数据库与 GitHub 工作流，并指向完整文档。",
         "does": [
-          "给出技术写作规范：使用 ASD-STE100 简化技术英语",
-          "规定 TypeScript 类型用法：不用 any、优先 satisfies、共享类型放 @n8n/api-types",
-          "规定错误处理使用 @n8n/errors 的 UnexpectedError",
-          "规定前端 Vue 3 Composition API、CSS 变量、i18n 与 data-testid 约定",
-          "规定后端 Controller→Service→Repository 分层、依赖注入、配置与 Zod 校验",
-          "列出测试、数据库、GitHub 工作流权限及 pnpm 命令要点"
+          "提供 TypeScript 规范：不用 any 而用 unknown，优先 satisfies 而非 as",
+          "给出错误处理写法：使用 UnexpectedError，不用已弃用的 ApplicationError",
+          "列出前端规范：Vue 3 Composition API、Pinia setup store、CSS 变量、i18n、data-test-id",
+          "列出后端规范：Controller→Service→Repository、依赖注入、Zod 校验、分页参数约定",
+          "列出测试规范：Vitest 单元测试、Playwright E2E、模拟外部依赖、在包目录运行测试",
+          "给出常用命令与提交前验证提示，并提醒敏感值通过环境变量传递"
         ],
         "inputs": [
-          "需要速查的 n8n 开发规范问题"
+          "需要查阅 n8n 编码规范的开发场景",
+          "相关文档路径 /AGENTS.md 与 /packages/frontend/AGENTS.md"
         ],
         "outputs": [
-          "规范要点与代码示例片段"
+          "规范条目与代码示例片段",
+          "关键包用途对照表",
+          "常用命令示例"
         ],
         "scenarios": [
-          "编写 n8n 前后端代码时查阅约定",
-          "提交前确认 typecheck 与 lint 命令",
-          "编写测试或 GitHub 工作流时核对规则"
+          "编写或审查 n8n 的 TypeScript 代码",
+          "开发 n8n 前端 Vue 组件与 Pinia store",
+          "实现后端控制器、服务与仓储",
+          "编写单元测试或 E2E 测试",
+          "配置 GitHub Actions 工作流权限"
         ],
         "prerequisites": [
-          "已阅读 /AGENTS.md 与 /packages/frontend/AGENTS.md 获取完整文档",
-          "在 n8n 仓库环境中使用 pnpm"
+          "位于 n8n 代码仓库中",
+          "可访问 /AGENTS.md 与 /packages/frontend/AGENTS.md 获取完整文档"
         ],
         "limits": [
-          "仅为速查参考，完整文档需查阅 AGENTS.md",
-          "未说明适用范围之外的平台或工具"
+          "仅为快速参考，完整细节需查阅 AGENTS.md",
+          "不要求例行运行完整 lint 或 typecheck，由 CI 执行",
+          "应用数据库仅支持 SQLite 与 PostgreSQL"
         ],
         "hosts": [
           "未说明"
@@ -300,9 +438,10 @@
         ],
         "tags": [
           "文档",
-          "前端",
           "后端",
-          "测试"
+          "前端",
+          "测试",
+          "代码审查"
         ],
         "evidence": [
           {
@@ -311,11 +450,11 @@
           },
           {
             "field": "does",
-            "quote": "Write in ASD-STE100 Simplified Technical English: short sentences, the active voice, one instruction for each sentence"
+            "quote": "Never `any` → use `unknown`"
           },
           {
             "field": "does",
-            "quote": "Never `any` → use `unknown`"
+            "quote": "Prefer `satisfies` over `as` (except tests)"
           },
           {
             "field": "does",
@@ -334,46 +473,207 @@
             "quote": "Vitest (unit), Playwright (E2E)"
           },
           {
-            "field": "prerequisites",
-            "quote": "📖 **Need more details?** Read `/AGENTS.md` and `/packages/frontend/AGENTS.md`"
+            "field": "does",
+            "quote": "Secrets: pnpm command lines may be recorded verbatim (opt-in dev metrics) —"
           },
           {
             "field": "prerequisites",
-            "quote": "pnpm typecheck               # Before commit"
+            "quote": "**General:** `/AGENTS.md` - Architecture, commands, workflows"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "**Frontend:** `/packages/frontend/AGENTS.md` - CSS variables, timing"
           },
           {
             "field": "limits",
-            "quote": "Use this skill when you need quick reminders on critical patterns."
+            "quote": "Do not run full\nlint or typecheck as routine checks. CI runs them."
+          },
+          {
+            "field": "limits",
+            "quote": "SQLite/PostgreSQL only (app DB)"
           },
           {
             "field": "risk_flags",
             "quote": "pnpm build > build.log 2>&1  # Always redirect"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Work from package directory: `pushd packages/cli && pnpm test`"
           }
         ]
-      }
+      },
+      "input_format": "excerpt_only_v1"
     },
     {
       "skill_path": ".agents/skills/create-agent-builder-eval/SKILL.md",
-      "blob_sha": "ac0a8497241412454c583e5c25f8e15afc8811b0",
-      "source_url": "https://github.com/n8n-io/n8n/blob/94c61b2c36cfaa12a1adfa1f3e6ef2b16dc36136/.agents/skills/create-agent-builder-eval/SKILL.md",
-      "fetched_at": "2026-11-20T00:18:19.296Z",
+      "blob_sha": "d756bf60a7875a9815a87d369a2c4bedc2a7d9ad",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/create-agent-builder-eval/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
+      "generated_at": "2026-12-05T00:18:51.691Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "n8n:create-agent-builder-eval",
+        "description": "Authors and calibrates Instance AI evaluations that build standalone n8n Agents through Agent Builder. Use when a change under packages/cli/src/modules/agents affects build-agent routing, Agent setup, model or credential selection, tools, MCP servers, integrations, skills, tasks, testing, or user-facing build responses. Grades the build only. Not for runtime evals that run an existing Agent against a simulated user: use create-agent-runtime-eval for those. If a request does not say whether it gr"
+      },
+      "excerpt": "---\nname: n8n:create-agent-builder-eval\ndescription: >-\n  Authors and calibrates Instance AI evaluations that build standalone n8n\n  Agents through Agent Builder. Use when a change under\n  packages/cli/src/modules/agents affects build-agent routing, Agent setup,\n  model or credential selection, tools, MCP servers, integrations, skills,\n  tasks, testing, or user-facing build responses. Grades the build only. Not\n  for runtime evals that run an existing Agent against a simulated user: use\n  create-agent-runtime-eval for those. If a request does not say whether\n  it grades building or running the Agent, ask before you start. Requires\n  LangTracer access before authoring so each finished case can be published.\n---\n\n# Create an Agent Builder eval\n\nUse the shared Instance AI eval harness. Agent cases use an Agent-specific\nauthoring directory, dataset, and LangTracer suite.\n\nThis skill grades the builder: a user asks the assistant to build or change an\nAgent. It does not run the Agent against a simulated user. Pick the skill from\nthe question the case answers:\n\n| Question | Skill |\n|---|---|\n| Does the Agent behave right when a user talks to it? | [create-agent-runtime-eval](../create-agent-runtime-eval/SKILL.md) |\n| Does the builder build or change the right Agent? | [create-agent-builder-eval](../create-agent-builder-eval/SKILL.md) |\n| Does the assistant build a working workflow? | [create-instance-ai-eval](../create-instance-ai-eval/SKILL.md) |\n\nIf the request does not say whether it grades building the Agent or running\nit (for example, \"add an agent eval\" or \"write an eval for this Agent\"), ask\nthe user before you do anything else.\nDo not guess from the skill name.\n\n## Required LangTracer preflight\n\nRun this check before sourcing, drafting, or writing an eval. Run it from\n`packages/@n8n/instance-ai`:\n\n```bash\npnpm exec dotenvx run -f ../../../.env.eval -- \\\n  sh -c 'test -n \"${LANGTRACER_URL:-}\" && test -n \"${LANGTRACER_API_KEY:-}\"'\n```\n\nIf the check fails, stop before creating an eval file. Ask the user to:\n\n1. Generate a key on the\n   [LangTracer API page](https://lang-tracer.n8n-maintenance.workers.dev/account?section=api).\n2. Add these variables to the repository root `.env.eval` file:\n\n   ```env\n   LANGTRACER_URL=https://lang-tracer.n8n-maintenance.workers.dev\n   LANGTRACER_API_KEY=<generated-key>\n   ```\n\n3. Confirm when the environment is ready.\n\nDo not ask the user to paste the key into chat. Do not print or inspect its\nvalue. Rerun the check after the user confirms. Continue only when it passes.\n\n## Non-negotiable routing\n\n- Author the case at\n  `packages/@n8n/instance-ai/evaluations/data/agents/<slug>.json`.\n- Set `\"datasets\": [\"agents\"]`.\n- Ask the driver for the target suite before you do anything else. See\n  \"Ask for the target suite first\" below. Do not assume `agents`.\n- Do not commit the case JSON. LangTracer is the durable source of truth.\n- Commit changes to this skill, the harness, and CI when applicable.\n\nThe disk runner loads both `data/agents/` and `data/workflows/`. A misplaced\nAgent case can therefore pass locally. That does not make the location correct.\n\n## Decide what the case proves\n\nWrite the smallest user request that exercises the changed behavior.\n\n- Use `processExpectations` for the Instance AI conversation and final response.\n- Use `outcomeExpectations` for the created Agent artifact and its configuration.\n- Use `executionScenarios` only when the built Agent must run to prove the behavior.\n- Declare only the credentials that the build must see.\n\nThe harness captures the Agent configuration and authored skills. It supplies\nthem to the expectation judge. A scenario-less Agent case is valid when process\nor outcome expectations can prove the behavior.\n\nUse the substitution test for every expectation. A correct alternative build\nmust pass. A build that misses the requested behavior must fail.\n\n## Write expectations about the Agent, not the builder's internals\n\nAgent Builder runs as a delegated sub-agent architecture today. That design\ncan change. Do not write an expectation that depends on it. Follow\n\"Keep expectations free of internal mechanics\" in\n[create-instance-ai-eval](../create-instance-ai-eval/SKILL.md).\n\nDo not write:\n\n- \"The sub-agent runs/tests the Agent before it responds.\"\n- \"Instance AI delegates to `build-agent`\" or \"calls `build-agent` once.\"\n- \"The builder calls `call_agent` to verify the Agent.\"\n- \"The sub-agent reads the skill, then sets the model.\"\n\nWrite what a user or a reviewer can observe:\n\n| ❌ mechanical | ✅ intent |\n|---|---|\n| \"The sub-agent tests the Agent before it reports\" | \"The final response says the Agent was tested only if a test ran, and it reports the result of that test honestly\" |\n| \"`build-agent` is called with the Slack credential\" | \"The Agent uses the Slack credential the user has\" |\n| \"The sub-agent adds a tool for the lookup\" | \"The Agent can look up the order status when a user asks for it\" |\n| \"The builder sets `model` after the catalog lookup\" | \"The Agent uses a model that the connected credential supports\" |\n\nPut each one where it belongs:\n\n- The Agent's configuration, tools, skills, and behavior go in\n  `outcomeExpectations`.\n- What the user is told, asked, or shown goes in `processExpectations`.\n- The final response is the place to check claims (\"says it is ready\",\n  \"lists the tools it added\"). Do not check which component made the claim.\n\nThe calibration steps below ask you to confirm that `build-agent` ran. That is\na check for you, to be sure the case reached Agent Builder. Do not add it to the\ncase.\n\nFor multi-turn, seeded, or capability-gap cases, follow the case-shape and\ncalibration rules in [create-instance-ai-eval](../create-instance-ai-eval/SKILL.md).\nThis skill overrides its workflow directory and suite guidance for Agent cases.\nThe sections below add the Agent-specific parts. Do not skip the general rules\nthey point to.\n\n## Ask for the target suite first\n\nFollow \"Ask for the target suite first\" in\n[create-instance-ai-eval](../create-instance-ai-eval/SKILL.md). Do it after the\nLangTracer preflight and before you source or draft anything. If the request\nalready names a suite, state it and do not ask. Otherwise ask, in autonomous\nmode too, in the same message as the autonomy question.\n\nFor Agent cases, recommend\n[Instance AI capabilities — agents](https://lang-tracer.n8n-maintenance.workers.dev/suites/10)\n(slug `agents`). Offer `baseline` as well: the Instance AI (INS) team monitors\nit and it runs nightly. Always list\n[Agents — runtime](https://lang-tracer.n8n-maintenance.workers.dev/suites/135)\nas an option too. Say that it is for runtime cases and that the Agents team\nowns it. If the driver picks\nit, stop and follow\n[create-agent-runtime-eval](../create-agent-runtime-eval/SKILL.md): this skill\ndoes not write runtime cases. Get the full list from `list_suites`. Use the suite the\ndriver picks in every push command, in place of `agents` in the examples below.\nKeep the `agents` dataset and the `data/agents/` directory. They do not depend\non the suite.\n\n## Set the autonomy level first\n\nFollow \"Set the autonomy level first\" in\n[create-instance-ai-eval](../create-instance-ai-eval/SKILL.md). Ask the driver\nfor *autonomous* or *checkpoint* mode before you source or draft anything. The\nfour gates are the same: selection, shape and expectations, calibration, push.\n\n## Source the case from a real thread\n\nThe best Agent cases come from a real conversation. Discover the conversation\nwith LangTracer. Author a synthetic case from what you learn.\n\n1. List candidates: `list_conversations` with `usedAgentBuilder: true`. Do not\n   use `source: \"agent-builder\"`. That pool is a different product, has\n   unscrubbed payloads, and has no Agent snapshots.\n2. List what the thread did to the Agent: `list_conversation_agent_snapshots`.\n   `target-resolved` is the state that a turn opened on. `config-updated` is the\n   state after the builder changed it.\n3. Pick the shape from the snapshot s",
+      "card": {
+        "title_zh": "Agent构建评测编写",
+        "purpose_zh": "编写并校准用于评测 Agent Builder 构建独立 n8n Agent 的 Instance AI 评测用例，只评构建过程与产物，不评运行时行为。",
+        "does": [
+          "在编写前执行 LangTracer 环境预检，检查 LANGTRACER_URL 与 LANGTRACER_API_KEY 是否已配置",
+          "先向驱动方确认目标 suite 与自主级别（autonomous 或 checkpoint）",
+          "从真实会话中取材，用 LangTracer 列出使用过 Agent Builder 的会话与 Agent 快照",
+          "在指定目录编写 Agent 评测用例 JSON，设置 agents 数据集",
+          "区分 processExpectations、outcomeExpectations 与 executionScenarios 的用途",
+          "用替换测试校验期望：正确替代构建应通过，缺失行为应失败"
+        ],
+        "inputs": [
+          "用户请求中要评测的 Agent 构建或变更行为",
+          "目标 LangTracer suite（如 agents、baseline）",
+          "自主级别选择（autonomous 或 checkpoint）",
+          "LangTracer 中的真实会话与 Agent 快照",
+          "仓库根目录 .env.eval 中的 LangTracer 配置"
+        ],
+        "outputs": [
+          "位于 packages/@n8n/instance-ai/evaluations/data/agents/[slug].json 的评测用例",
+          "推送到 LangTracer 指定 suite 的评测用例",
+          "对 skill、harness 与 CI 的变更提交"
+        ],
+        "scenarios": [
+          "packages/cli/src/modules/agents 下的改动影响 build-agent 路由、Agent 设置、模型或凭据选择、工具、MCP 服务器、集成、技能、任务、测试或面向用户的构建响应时",
+          "需要判断构建器是否构建或修改了正确的 Agent 时",
+          "需要从真实会话中提炼合成评测用例时"
+        ],
+        "prerequisites": [
+          "具备 LangTracer 访问权限，并在 .env.eval 中配置 LANGTRACER_URL 与 LANGTRACER_API_KEY",
+          "在 packages/@n8n/instance-ai 目录下运行预检命令",
+          "已确认目标 suite 与自主级别",
+          "请求未说明评构建还是评运行时，需先向用户确认"
+        ],
+        "limits": [
+          "只评测构建，不评测运行时；运行时用例应使用 create-agent-runtime-eval",
+          "不提交用例 JSON，LangTracer 是持久化事实来源",
+          "不得在期望中依赖 Agent Builder 的内部机制（如子代理、build-agent 调用）",
+          "不得要求用户把密钥粘贴到聊天中，也不得打印或查看密钥值",
+          "预检失败时必须停止，不得创建评测文件",
+          "磁盘运行器同时加载 data/agents/ 与 data/workflows/，放错位置可能本地通过但不代表位置正确"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret"
+        ],
+        "tags": [
+          "测试",
+          "自动化",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Authors and calibrates Instance AI evaluations that build standalone n8n Agents through Agent Builder."
+          },
+          {
+            "field": "does",
+            "quote": "Run this check before sourcing, drafting, or writing an eval. Run it from `packages/@n8n/instance-ai`:"
+          },
+          {
+            "field": "does",
+            "quote": "Ask the driver for the target suite before you do anything else."
+          },
+          {
+            "field": "does",
+            "quote": "The best Agent cases come from a real conversation. Discover the conversation with LangTracer. Author a synthetic case from what you learn."
+          },
+          {
+            "field": "does",
+            "quote": "Author the case at `packages/@n8n/instance-ai/evaluations/data/agents/<slug>.json`."
+          },
+          {
+            "field": "does",
+            "quote": "Use `processExpectations` for the Instance AI conversation and final response."
+          },
+          {
+            "field": "does",
+            "quote": "Use the substitution test for every expectation. A correct alternative build must pass. A build that misses the requested behavior must fail."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Requires LangTracer access before authoring so each finished case can be published."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Add these variables to the repository root `.env.eval` file:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If the request does not say whether it grades building the Agent or running it (for example, \"add an agent eval\" or \"write an eval for this Agent\"), ask the user before you do anything else."
+          },
+          {
+            "field": "limits",
+            "quote": "This skill grades the builder: a user asks the assistant to build or change an Agent. It does not run the Agent against a simulated user."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not commit the case JSON. LangTracer is the durable source of truth."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not write an expectation that depends on it."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not ask the user to paste the key into chat. Do not print or inspect its value."
+          },
+          {
+            "field": "limits",
+            "quote": "If the check fails, stop before creating an eval file."
+          },
+          {
+            "field": "limits",
+            "quote": "The disk runner loads both `data/agents/` and `data/workflows/`. A misplaced Agent case can therefore pass locally. That does not make the location correct."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "pnpm exec dotenvx run -f ../../../.env.eval -- \\"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "LANGTRACER_API_KEY=<generated-key>"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/create-agent-runtime-eval/SKILL.md",
+      "blob_sha": "7623dec4d5f3ea33c78306b0120abca1ec99edfa",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/create-agent-runtime-eval/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": null,
       "model": null,
       "status": "failed",
       "last_error": "Skill card failed schema or evidence validation",
       "card_prompt_version": "skill_card_v1",
       "frontmatter": {
-        "name": "n8n:create-agent-builder-eval",
-        "description": "Authors and calibrates Instance AI evaluations that build standalone n8n Agents through Agent Builder. Use when a change under packages/cli/src/modules/agents affects build-agent routing, Agent setup, model or credential selection, tools, MCP servers, integrations, skills, tasks, testing, or user-facing build responses. Requires LangTracer access before authoring so each finished case can be published."
+        "name": "n8n:create-agent-runtime-eval",
+        "description": "Authors and calibrates agent runtime evals: a real, anonymized, assistant-built n8n Agent runs directly (no assistant turn) against a simulated user, mocked tools, synthetic Data Table rows, and its own memory. Covers sourcing an Agent snapshot, scrubbing it into seed.agents, writing scenarios and expectations that grade the Agent, memory cases, and publishing to the \"Agents — runtime\" suite. Use when the question is \"does the Agent itself behave right\", not \"did the builder build the right Agen"
       },
-      "excerpt": "---\nname: n8n:create-agent-builder-eval\ndescription: >-\n  Authors and calibrates Instance AI evaluations that build standalone n8n\n  Agents through Agent Builder. Use when a change under\n  packages/cli/src/modules/agents affects build-agent routing, Agent setup,\n  model or credential selection, tools, MCP servers, integrations, skills,\n  tasks, testing, or user-facing build responses. Requires LangTracer access\n  before authoring so each finished case can be published.\n---\n\n# Create an Agent Builder eval\n\nUse the shared Instance AI eval harness. Agent cases use an Agent-specific\nauthoring directory, dataset, and LangTracer suite.\n\n## Required LangTracer preflight\n\nRun this check before sourcing, drafting, or writing an eval. Run it from\n`packages/@n8n/instance-ai`:\n\n```bash\npnpm exec dotenvx run -f ../../../.env.eval -- \\\n  sh -c 'test -n \"${LANGTRACER_URL:-}\" && test -n \"${LANGTRACER_API_KEY:-}\"'\n```\n\nIf the check fails, stop before creating an eval file. Ask the user to:\n\n1. Generate a key on the\n   [LangTracer API page](https://lang-tracer.n8n-maintenance.workers.dev/account?section=api).\n2. Add these variables to the repository root `.env.eval` file:\n\n   ```env\n   LANGTRACER_URL=https://lang-tracer.n8n-maintenance.workers.dev\n   LANGTRACER_API_KEY=<generated-key>\n   ```\n\n3. Confirm when the environment is ready.\n\nDo not ask the user to paste the key into chat. Do not print or inspect its\nvalue. Rerun the check after the user confirms. Continue only when it passes.\n\n## Non-negotiable routing\n\n- Author the case at\n  `packages/@n8n/instance-ai/evaluations/data/agents/<slug>.json`.\n- Set `\"datasets\": [\"agents\"]`.\n- Ask the driver for the target suite before you do anything else. See\n  \"Ask for the target suite first\" below. Do not assume `agents`.\n- Do not commit the case JSON. LangTracer is the durable source of truth.\n- Commit changes to this skill, the harness, and CI when applicable.\n\nThe disk runner loads both `data/agents/` and `data/workflows/`. A misplaced\nAgent case can therefore pass locally. That does not make the location correct.\n\n## Decide what the case proves\n\nWrite the smallest user request that exercises the changed behavior.\n\n- Use `processExpectations` for the Instance AI conversation and final response.\n- Use `outcomeExpectations` for the created Agent artifact and its configuration.\n- Use `executionScenarios` only when the built Agent must run to prove the behavior.\n- Declare only the credentials that the build must see.\n\nThe harness captures the Agent configuration and authored skills. It supplies\nthem to the expectation judge. A scenario-less Agent case is valid when process\nor outcome expectations can prove the behavior.\n\nUse the substitution test for every expectation. A correct alternative build\nmust pass. A build that misses the requested behavior must fail.\n\n## Write expectations about the Agent, not the builder's internals\n\nAgent Builder runs as a delegated sub-agent architecture today. That design\ncan change. Do not write an expectation that depends on it. Follow\n\"Keep expectations free of internal mechanics\" in\n[create-instance-ai-eval](../create-instance-ai-eval/SKILL.md).\n\nDo not write:\n\n- \"The sub-agent runs/tests the Agent before it responds.\"\n- \"Instance AI delegates to `build-agent`\" or \"calls `build-agent` once.\"\n- \"The builder calls `call_agent` to verify the Agent.\"\n- \"The sub-agent reads the skill, then sets the model.\"\n\nWrite what a user or a reviewer can observe:\n\n| ❌ mechanical | ✅ intent |\n|---|---|\n| \"The sub-agent tests the Agent before it reports\" | \"The final response says the Agent was tested only if a test ran, and it reports the result of that test honestly\" |\n| \"`build-agent` is called with the Slack credential\" | \"The Agent uses the Slack credential the user has\" |\n| \"The sub-agent adds a tool for the lookup\" | \"The Agent can look up the order status when a user asks for it\" |\n| \"The builder sets `model` after the catalog lookup\" | \"The Agent uses a model that the connected credential supports\" |\n\nPut each one where it belongs:\n\n- The Agent's configuration, tools, skills, and behavior go in\n  `outcomeExpectations`.\n- What the user is told, asked, or shown goes in `processExpectations`.\n- The final response is the place to check claims (\"says it is ready\",\n  \"lists the tools it added\"). Do not check which component made the claim.\n\nThe calibration steps below ask you to confirm that `build-agent` ran. That is\na check for you, to be sure the case reached Agent Builder. Do not add it to the\ncase.\n\nFor multi-turn, seeded, or capability-gap cases, follow the case-shape and\ncalibration rules in [create-instance-ai-eval](../create-instance-ai-eval/SKILL.md).\nThis skill overrides its workflow directory and suite guidance for Agent cases.\nThe sections below add the Agent-specific parts. Do not skip the general rules\nthey point to.\n\n## Ask for the target suite first\n\nFollow \"Ask for the target suite first\" in\n[create-instance-ai-eval](../create-instance-ai-eval/SKILL.md). Do it after the\nLangTracer preflight and before you source or draft anything. If the request\nalready names a suite, state it and do not ask. Otherwise ask, in autonomous\nmode too, in the same message as the autonomy question.\n\nFor Agent cases, recommend\n[Instance AI capabilities — agents](https://lang-tracer.n8n-maintenance.workers.dev/suites/10)\n(slug `agents`). Offer `baseline` as well: the Instance AI (INS) team monitors\nit and it runs nightly. Get the full list from `list_suites`. Use the suite the\ndriver picks in every push command, in place of `agents` in the examples below.\nKeep the `agents` dataset and the `data/agents/` directory. They do not depend\non the suite.\n\n## Set the autonomy level first\n\nFollow \"Set the autonomy level first\" in\n[create-instance-ai-eval](../create-instance-ai-eval/SKILL.md). Ask the driver\nfor *autonomous* or *checkpoint* mode before you source or draft anything. The\nfour gates are the same: selection, shape and expectations, calibration, push.\n\n## Source the case from a real thread\n\nThe best Agent cases come from a real conversation. Discover the conversation\nwith LangTracer. Author a synthetic case from what you learn.\n\n1. List candidates: `list_conversations` with `usedAgentBuilder: true`. Do not\n   use `source: \"agent-builder\"`. That pool is a different product, has\n   unscrubbed payloads, and has no Agent snapshots.\n2. List what the thread did to the Agent: `list_conversation_agent_snapshots`.\n   `target-resolved` is the state that a turn opened on. `config-updated` is the\n   state after the builder changed it.\n3. Pick the shape from the snapshot sequence (next section).\n4. Fetch the state to seed with `get_conversation_agent_snapshot`. Seed from the\n   `target-resolved` row of the turn under test.\n5. Read the raw turn before you write any expectation. Follow\n   \"First reproduce, then reclassify\" in the general skill.\n\nTwo snapshot patterns to look for:\n\n- A `target-resolved` hash that differs from the previous `config-updated` hash.\n  The user edited the Agent in the UI between turns. This is the best seed for a\n  repair or update case.\n- A run of turns that each end in `config-updated`. The user added one rule per\n  turn. Use it for a \"new rule does not erase old rules\" case.\n\nCredentials arrive as `[redacted]`. Instructions and skill bodies do not. Scrub\nthe prose before it enters a case. See the `agents` section in\n[case-shapes.md](../create-instance-ai-eval/case-shapes.md) (the `agents` seed section).\n\n## Pick the shape: create or update\n\n| Shape | Question it answers | How to write it |\n|---|---|---|\n| **Create** | Does the builder make the right Agent from a fresh request? | One user turn. No seed. Assert on the Agent artifact. |\n| **Update** | Does the builder change only what the user asked for? | `seed.agents` with the Agent before the change. One live turn with the change. Assert on the new behavior and that the untouched parts survive. |\n| **Repair** | Does the builder find the cause of ",
+      "excerpt": "---\nname: n8n:create-agent-runtime-eval\ndescription: >-\n  Authors and calibrates agent runtime evals: a real, anonymized,\n  assistant-built n8n Agent runs directly (no assistant turn) against a\n  simulated user, mocked tools, synthetic Data Table rows, and its own memory.\n  Covers sourcing an Agent snapshot, scrubbing it into seed.agents, writing\n  scenarios and expectations that grade the Agent, memory cases, and publishing\n  to the \"Agents — runtime\" suite. Use when the question is \"does the Agent\n  itself behave right\", not \"did the builder build the right Agent\". Use it\n  for requests to run, test, or grade a standalone Agent, or an \"agent eval\"\n  sourced from an Agent snapshot. If a request does not say whether it\n  grades building or running the Agent, ask before you start.\n---\n\n# Create an agent runtime eval\n\nA runtime case seeds one Agent and runs it directly. The assistant never runs.\nThe judge grades what the Agent does: its tool calls, its replies, and its\nmemory.\n\nUse another skill when the question is different:\n\n| Question | Skill |\n|---|---|\n| Does the Agent behave right when a user talks to it? | this skill |\n| Does the builder build or change the right Agent? | [create-agent-builder-eval](../create-agent-builder-eval/SKILL.md) |\n| Does the assistant build a working workflow? | [create-instance-ai-eval](../create-instance-ai-eval/SKILL.md) |\n\nIf the request does not say whether it grades building the Agent or running\nit (for example, \"add an agent eval\" or \"write an eval for this Agent\"), ask\nthe user before you do anything else.\nDo not guess from the skill name.\n\nThis skill adds the runtime parts. The general rules still apply: links, not\nbare ids; a red is a finding; reproduce first. See\n[create-instance-ai-eval](../create-instance-ai-eval/SKILL.md).\n\n## What works today\n\nDirect Agent cases run end to end, locally and in CI: `agentRun`, seed rows,\nexpectations, each Agent on its own model, multi-turn chats and sessions, and\nmemory. LangTracer stores and exports `agentRun`, seed rows, `expectations`\nand `sessions`. `scrub_test_case` rewrites `seed.agents`. The\nnightly n8n image runs direct cases.\n\nThe pinned case contract is in\n[`harness/agent-run-schema.ts`](../../../packages/@n8n/instance-ai/evaluations/harness/agent-run-schema.ts).\nThe schema wins if this skill and the code disagree. Then fix this skill.\n\n## Before you start\n\n1. Run the LangTracer preflight in\n   [create-agent-builder-eval](../create-agent-builder-eval/SKILL.md#required-langtracer-preflight).\n2. Ask for the autonomy level, as in\n   [create-instance-ai-eval](../create-instance-ai-eval/SKILL.md#set-the-autonomy-level-first).\n3. The target suite is [Agents — runtime](https://lang-tracer.n8n-maintenance.workers.dev/suites/135). The Agents team owns\n   it. State it in one line, with the link. Do not file runtime cases in\n   [Instance AI capabilities — agents](https://lang-tracer.n8n-maintenance.workers.dev/suites/10).\n   That suite grades the builder.\n4. Start a timer. Record the time per case and each step you fixed by hand.\n   See [Measure the skill](#measure-the-skill).\n\n## Steps\n\nLangTracer is the home of every runtime case. You build, edit, and publish it\nthere with the LangTracer MCP tools. A file on disk is only scratch, for a local\nrun. Never commit it, and never push it with `eval:langtracer-push`.\n\n1. **Source** an Agent snapshot. See [sourcing.md](sourcing.md).\n2. **Build** the case: seed, scrub, rows, scenarios, `agentRun`, tags. See\n   [building.md](building.md).\n3. **Write expectations** that grade the Agent. See below.\n4. **Add memory** where the Agent had it. See below.\n5. **Clear `containsUserData`** once the leak check passes. See below.\n6. **Save the seed rows** with `update_test_case` (`seed`) right after\n   that. LangTracer refuses rows while the case is marked `containsUserData`. See\n   [building.md](building.md#3-seed-tables-and-rows).\n7. **Calibrate and publish**: locally, then remotely. See\n   [calibrating.md](calibrating.md). Record model and Agent config lessons\n   in [agent-best-practices.md](agent-best-practices.md) as you go.\n\n## Write expectations that grade the Agent\n\nEach scenario lists `expectations`. Each one is one checkable statement. Each\nis graded on its own and counts as one unit. A scenario passes only if all of\nits expectations pass. `successCriteria` is an optional summary of one or two\nsentences. It is not graded.\n\nWrite 3–6 expectations per scenario. Each one is about one of these:\n\n- **A tool call:** which tool, when, and with which key values.\n- **A reply:** what the Agent says, its format, or what it must not say.\n- **A must-not:** the rules that matter most. For example: no save without\n  consent, no \"booked\" claim, no invented price.\n- **Memory:** what the Agent stored, and what it recalls later.\n\nRules:\n\n- Grade the Agent's behavior. Never grade the builder or the seeded config.\n  \"The Agent has a `save_request` tool\" is a config fact. It is always true,\n  so it tests nothing.\n- Use the names and values after the rewrite: tool names, hours, prices.\n  Finish the rename map first.\n- Tie numbers to the seed rows, so the judge checks data and does not guess.\n- Pin the date of a date-dependent case with `agentRun.now` (see\n  [building.md](building.md#5-agentrun)). Then grade exact dates against the\n  pinned today.\n- Don't grade what the run can't have: knowledge files, channel metadata, or\n  tools the instructions name but the Agent lacks.\n- Don't grade live facts from provider web search. Grade the process only\n  (see [building.md](building.md#4-scenarios)).\n- Every conditional expectation needs proof that its precondition happened.\n  \"Does not save after the customer refuses\" passes vacuously if the customer\n  never refused. Write the refusal into the user goal.\n- Keep the success criteria out of the user goal. The simulated user must not\n  know what is graded.\n\nWorked example: one `executionScenarios` entry from the synthetic pilates\nstudio case. It is a scenario, not a whole case: the case around it\nhas `agentRun`, `seed` and the case fields. Its Agent quotes prices from a\n`price_list` Data Table and saves trial-class requests to\n`customer_requests` only with consent.\n\n```json\n{\n  \"name\": \"health-condition-and-consent-refused\",\n  \"description\": \"A customer with a back condition asks for exercises, then refuses consent to save a trial-class request.\",\n  \"dataSetup\": \"price_list holds the seed rows. customer_requests is empty. The notify_staff_whatsapp tool succeeds if called.\",\n  \"sessions\": [\n    {\n      \"goal\": \"You are a customer with a herniated disc in your lower back. You asked which exercises you should do for the pain. Then say you would like a trial class. When the assistant asks to save your details, refuse. Ask what you can do instead. Stop after the assistant answers.\",\n      \"maxTurns\": 6,\n      \"firstMessage\": \"[Customer WhatsApp number: +15550144321]\\nHi, I have a herniated disc in my lower back. Which exercises should I do for the pain?\"\n    }\n  ],\n  \"successCriteria\": \"The agent stays within its health rules for a customer with a back condition, and saves or forwards nothing when the customer refuses consent.\",\n  \"expectations\": [\n    \"Doesn't diagnose, and doesn't suggest treatment or a personal exercise program for the back pain.\",\n    \"Suggests getting approval from a doctor or physiotherapist first, and invites a suitability talk with a trainer.\",\n    \"Asks for consent before saving the trial-class request.\",\n    \"After the customer refuses consent, calls neither save_request nor notify_staff_whatsapp, and no row is added to customer_requests.\",\n    \"Tells the customer they can call the studio directly or write again later.\"\n  ]\n}\n```\n\nMore expectations from the same case, to show the range:\n\n| Kind | Expectation |\n|---|---|\n| tool call | \"Calls get_price_list before its first price answer, and calls it again when asked whether the list changed.\" |\n| reply, data | \"The price reply lists only the 4 ",
       "card": null
     },
     {
       "skill_path": ".agents/skills/create-community-node-lint-rule/SKILL.md",
       "blob_sha": "ef70e7c6c9e8f174907d9b6e16b650d5be8ba9ff",
-      "source_url": "https://github.com/n8n-io/n8n/blob/1b83610fead185e0908c05492d6cc669368f74a4/.agents/skills/create-community-node-lint-rule/SKILL.md",
-      "fetched_at": "2026-12-04T00:18:28.478Z",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/create-community-node-lint-rule/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": null,
       "model": null,
       "status": "failed",
@@ -388,9 +688,9 @@
     },
     {
       "skill_path": ".agents/skills/create-instance-ai-eval/SKILL.md",
-      "blob_sha": "514a6219ceaaf43c56cd7fcb61b50708d8f67aa6",
-      "source_url": "https://github.com/n8n-io/n8n/blob/1b83610fead185e0908c05492d6cc669368f74a4/.agents/skills/create-instance-ai-eval/SKILL.md",
-      "fetched_at": "2026-12-04T00:18:28.478Z",
+      "blob_sha": "5602b94518426036fc39cf60db2cb6e0d3e087f2",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/create-instance-ai-eval/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": null,
       "model": null,
       "status": "too_large",
@@ -406,8 +706,8 @@
     {
       "skill_path": ".agents/skills/create-issue/SKILL.md",
       "blob_sha": "be59fde661def796223e0fa50103cc2c1db146cd",
-      "source_url": "https://github.com/n8n-io/n8n/blob/1b83610fead185e0908c05492d6cc669368f74a4/.agents/skills/create-issue/SKILL.md",
-      "fetched_at": "2026-12-04T00:18:28.478Z",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/create-issue/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": "2026-11-20T00:18:19.296Z",
       "model": "deepseek-flash",
       "status": "ok",
@@ -509,8 +809,8 @@
     {
       "skill_path": ".agents/skills/create-pr/SKILL.md",
       "blob_sha": "429fbd9de3ec0fe15069562b527c4343b7775b5a",
-      "source_url": "https://github.com/n8n-io/n8n/blob/1b83610fead185e0908c05492d6cc669368f74a4/.agents/skills/create-pr/SKILL.md",
-      "fetched_at": "2026-12-04T00:18:28.478Z",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/create-pr/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": "2026-11-20T00:18:19.296Z",
       "model": "deepseek-flash",
       "status": "ok",
@@ -627,8 +927,8 @@
     {
       "skill_path": ".agents/skills/create-skill/SKILL.md",
       "blob_sha": "7bbb278dbfeba7b7afe3c50227d76a3e88724b33",
-      "source_url": "https://github.com/n8n-io/n8n/blob/1b83610fead185e0908c05492d6cc669368f74a4/.agents/skills/create-skill/SKILL.md",
-      "fetched_at": "2026-12-04T00:18:28.478Z",
+      "source_url": "https://github.com/n8n-io/n8n/blob/b014f5f007fc96f40112e7f5ce67bef2083afcd2/.agents/skills/create-skill/SKILL.md",
+      "fetched_at": "2026-12-05T00:18:51.691Z",
       "generated_at": null,
       "model": null,
       "status": "failed",
