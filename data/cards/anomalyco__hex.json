@@ -1,14 +1,163 @@
 {
   "schema": 1,
   "repo": "anomalyco/hex",
-  "tree_sha": "62b557b5ffab055610d419802154f6c3558d35be",
+  "tree_sha": "f180c1302ed5d4b20a0d1c4bcb2841f6040c690f",
   "truncated_paths": 0,
   "skills": [
     {
+      "skill_path": "skills/hex-annotate/SKILL.md",
+      "blob_sha": "26faf587eada1a74012b359b841d83d559d84c38",
+      "source_url": "https://github.com/anomalyco/hex/blob/5ffef9b05baa280f980381860735b916d7093a4e/skills/hex-annotate/SKILL.md",
+      "fetched_at": "2026-12-07T00:18:19.817Z",
+      "generated_at": "2026-12-07T00:18:19.817Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "hex-annotate",
+        "description": "Read Hex Annotate screen captures, where someone recorded their screen while talking, clicking, and drawing red marks on it. Use whenever a message names or attaches a .hexannotation or legacy .scrawl bundle, a capture’s summary.md, contact-sheet.png, or frames/, when the user says \"look at my capture\" or refers to something they just recorded or drew, or when you need `hex annotate` to inspect a capture, list its marks, zoom into a moment, or pull frames. It also applies when a message starts w"
+      },
+      "excerpt": "---\nname: hex-annotate\ndescription: Read Hex Annotate screen captures, where someone recorded their screen while talking, clicking, and drawing red marks on it. Use whenever a message names or attaches a .hexannotation or legacy .scrawl bundle, a capture’s summary.md, contact-sheet.png, or frames/, when the user says \"look at my capture\" or refers to something they just recorded or drew, or when you need `hex annotate` to inspect a capture, list its marks, zoom into a moment, or pull frames. It also applies when a message starts with a `[hex-annotate …]` header, or the older `[scrawl …]` header from earlier versions.\nlicense: MIT\n---\n\n# Hex captures\n\nHex's Annotate records someone's screen, their voice, clicks, and red ink, and\npacks the result into a `.hexannotation` package (or an older `.scrawl` bundle). They sent it to show you a\nproblem instead of describing it, so the capture is the bug report. Read it\nclosely before you answer, and don't ask them to explain again what the capture\nalready shows. If something is unclear, look closer with `hex annotate zoom` first.\n\n## The Labs switch\n\n`hex annotate inspect`, `zoom`, `frames`, and `skill` are behind **Labs › Agent\ntools for captures** (`labs.annotate_agent_tools`), off by default. While it is\noff they refuse and say how to turn it on. Turn it on with:\n\n```sh\nhex labs on annotate-agent-tools\n```\n\nor in Settings › Labs, under Annotate (\"Agent tools for captures\"). It writes\n`settings.json`, so a running Hex takes it at once.\n\n## Finding hex\n\n`command -v hex` finds it when it is on PATH. On macOS, if PATH has none, run\n`/Applications/Hex.app/Contents/MacOS/hex` (or the same path under\n`~/Applications`), or symlink it into `~/.local/bin`. These four commands\nwork with Hex closed: they read the bundle, decode its video, and write only\ninto its `zoom/` folder.\n\n## Read the bundle first\n\n1. `contact-sheet.png` shows every keyframe in time order, left to right and\n   top to bottom, each with its number `N` in a small chip in a corner (the\n   `#N` in `summary.md`). Open it, or the individual images in `frames/`\n   (`frame-03.png` is #3), before changing anything: the marks and words only\n   make sense on the images, and an image often shows the problem itself.\n2. `summary.md` names what was recorded, its length, and one line per\n   keyframe: `#3 (0:10) [clicked \"New tab\"] \"…\"`. `⚑` marks a moment the\n   person flagged on purpose, and `⟨Name⟩` a new screen an app reported.\n3. `annotation.json` (`{\"formatVersion\":1,\"annotation\":{…}}`, or `scrawl.json` in older bundles) is the full manifest: keyframes, `marks` with shape and box,\n   `events`, `transcript.words` with times, the app `context`, and `autocrop`.\n   Speech recognition mishears names and code terms, so trust the screen when\n   the two disagree.\n4. `recording.mp4` or `recording.mov`, and `audio.wav`, are the source media.\n   A `.media-pending` file means the video is still being copied from another\n   Mac.\n\nMarkers at a glance: red strokes, circles, underlines, and arrows are the\nperson's marks and point at the problem; a ripple is a click, a finger trail a\nswipe, and a tapering red trail the laser pointer. Coordinates in `summary.md`\nare fractions of the captured area from the top left (x 0.51 is just right of\ncentre). When several marks sit on one screen the text numbers them in drawing\norder (`✎① 0:06 …`, `✎② 0:09 …`); the image shows only the ink, so use\n`zoom --mark` to see which ink is which.\n\nAnswer with the moments named the way the summary names them, as in\n\"#3 (0:10)\", so the person can find them.\n\n## hex annotate\n\n`inspect`, `zoom`, and `frames` take the bundle as their first argument: a\nbundle name (`1792933491953-….hexannotation` or `1792933491953.scrawl`, extension optional), a path, or `latest`\n(the default) for the newest capture in Hex's annotations folder. `skill` takes\nno argument.\n\n```sh\nhex annotate inspect <capture>             # summary.md\nhex annotate inspect <capture> --marks     # one line per mark\nhex annotate inspect <capture> --json      # annotation.json (or scrawl.json), pretty\nhex annotate zoom <capture> --at 0:21      # a sheet of frames around a moment\nhex annotate zoom <capture> --at \"the width changes\"   # …or a phrase from it\nhex annotate zoom <capture> --mark 2       # …or one mark, drawn whole\nhex annotate zoom <capture> --mark 1 --frame 4         # ✎① of keyframe #4\nhex annotate frames <capture> --from 0:04 --to 0:06 --fps 4\nhex annotate zoom <capture> --at 0:21 --json             # zoom or frames as JSON\nhex annotate skill                         # this guide, from the installed Hex\n```\n\n### inspect --marks\n\nLists every mark as `#2 ✎② 0:09 marked (2 strokes) · m2`: the keyframe, the\nnumber the summary shows, the time, the shape and what it was drawn on, and the\nmark's id. `--marks --json` gives the same as JSON, for picking one out\nyourself. Use it before `zoom --mark` when the summary's numbering is\nambiguous.\n\n### zoom\n\nUse `zoom` when the problem is motion (an animation, a jump, a flicker) or\nhappens between keyframes, or when you can't tell what a mark points at. It\nwrites a dense contact sheet of frames around the moment into\n`<bundle>/zoom/zoom-<from>-<to>.png` and prints:\n\n```text\n…/captures/1792933491953.scrawl/zoom/zoom-9500-11500.png\n0:09.500 → 0:11.500, 12 frames: #1 0:09.500, #2 0:09.681, #3 0:09.863, …\nSaid: “but the width changes when the panel opens”\n```\n\n`--mark` prints the mark's line first, then the same:\n\n```text\n#1 ✎② 0:01 marked “the width” · m2\n…/captures/1792933491953.scrawl/zoom/zoom-300-2300.png\n0:00.300 → 0:02.300, 12 frames: #1 0:00.300, #2 0:00.481, #3 0:00.663, …\nSaid: “it blue”\n```\n\nOpen that PNG and look at it before you act on the feedback. The cells are\nnumbered from #1 within the sheet, so they are not keyframe numbers.\n`--span` is the seconds the sheet covers (default 2, a quarter of it before\nthe moment and the rest after; for a mark, at least the whole mark, centred),\n`--frames` the number of cells (default 12, at most 48), and `--full` shows\nthe whole screen instead of the bundle's auto-crop. `--at` takes a time\n(`0:21`, `21.5`, `21`) or a phrase from the narration; `--mark` takes a\nmark's number from the summary or its id (`m2`), and `--frame` says which\nkeyframe's `✎①` the number counts when several have one.\n\n`--json` prints the same as one JSON object instead: `path`, `from_ms`,\n`to_ms`, `cells` (`index`, `time_ms`, `time`), `said` (empty when nothing\nwas said), and `mark` (the mark as `inspect --marks --json` gives it, or\n`null` for `--at`).\n\n### frames\n\nExtracts one plain PNG per frame across a time range, at `--fps` frames a\nsecond (default 4, 1 to 240), into\n`<bundle>/zoom/range-<from>-<to>/frame-001.png` and so on, and prints each\npath. Use it when you need stills at exact times, or when a zoom sheet's cells\nare too small to read. The range must not end before it starts, `--to` is\nclamped to the recording's length, and one call writes at most 240 frames;\nnarrow the range or lower `--fps`. Without a video, or over an empty range, it\nprints the bundle's existing keyframe PNGs in `frames/` that fall in the range\ninstead. `--json` prints `{\"from_ms\", \"to_ms\", \"fps\", \"paths\"}` instead, with\nthe range after clamping.\n\n### Leaving the bundle as it is\n\n`zoom` and `frames` write only into `<bundle>/zoom/`; repeating a command\nthere replaces the frames it generated. Leave every other file and folder in\nthe bundle alone: Hex and Scrawl manage them, and retention removes the video\nand audio after a while.\n\n## When the CLI isn't there\n\nIf `hex` is missing, is an older build without these commands, or the Labs\nswitch can't be turned on, read the bundle directly: `contact-sheet.png`,\n`frames/frame-NN.png`, `summary.md`, and `scrawl.json`. That covers every\nkeyframe at full size; only `zoom` and `frames` add anything, and they need\nthe video. After retention has removed `recording.mp4` and `audio.wav`, those\ntwo commands can't decode anything, but the sheet, keyframes, and man",
+      "card": {
+        "title_zh": "Hex 录屏标注解读",
+        "purpose_zh": "读取 Hex Annotate 录制的屏幕捕获包（.hexannotation 或旧版 .scrawl），通过查看关键帧、摘要、标注清单和视频帧，理解用户用语音、点击和红色标记表达的问题，避免让用户重复解释。",
+        "does": [
+          "读取捕获包中的 contact-sheet.png、frames/ 关键帧、summary.md 和 annotation.json/scrawl.json 清单",
+          "用 hex annotate inspect 查看摘要、逐条列出标记或输出 JSON",
+          "用 hex annotate zoom 围绕某个时刻、某句话或某个标记生成密集帧拼图",
+          "用 hex annotate frames 按时间范围和帧率抽取单帧 PNG",
+          "用 hex annotate skill 输出内置指南",
+          "在 CLI 不可用时直接读取包内文件"
+        ],
+        "inputs": [
+          "捕获包名称、路径或 latest",
+          "时间点（如 0:21）或旁白中的短语",
+          "标记编号或标记 id",
+          "时间范围与帧率参数",
+          "--json、--full、--span、--frames 等选项"
+        ],
+        "outputs": [
+          "summary.md 内容或标记列表",
+          "annotation.json 格式化 JSON",
+          "zoom/ 下的帧拼图 PNG 及路径、时间范围、旁白文本",
+          "zoom/range-*/frame-001.png 等单帧图片",
+          "JSON 对象（path、from_ms、to_ms、cells、said、mark 等）"
+        ],
+        "scenarios": [
+          "用户发来录屏标注包并说“看看我的捕获”",
+          "需要定位某个时刻或某条红色标记指向的问题",
+          "问题涉及动画、跳变、闪烁等关键帧之间的运动",
+          "需要按精确时间抽取静帧细看",
+          "消息以 [hex-annotate …] 或 [scrawl …] 开头"
+        ],
+        "prerequisites": [
+          "已安装 Hex，且 hex 在 PATH 中或使用 macOS 应用内路径",
+          "inspect、zoom、frames、skill 需开启 Labs › Agent tools for captures（labs.annotate_agent_tools）",
+          "zoom 与 frames 需要包内存在视频文件"
+        ],
+        "limits": [
+          "相关命令默认关闭，未开启时会拒绝执行",
+          "zoom 和 frames 只能写入包的 zoom/ 目录",
+          "frames 单次最多写 240 帧，帧率范围 1 到 240",
+          "zoom 拼图最多 48 格，默认 12 格",
+          "保留策略删除视频和音频后，zoom 与 frames 无法解码",
+          "语音识别可能听错名称和代码术语，应以屏幕为准"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "调研",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Hex's Annotate records someone's screen, their voice, clicks, and red ink, and packs the result into a `.hexannotation` package (or an older `.scrawl` bundle)."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "They sent it to show you a problem instead of describing it, so the capture is the bug report."
+          },
+          {
+            "field": "does",
+            "quote": "`contact-sheet.png` shows every keyframe in time order, left to right and top to bottom"
+          },
+          {
+            "field": "does",
+            "quote": "`summary.md` names what was recorded, its length, and one line per keyframe"
+          },
+          {
+            "field": "does",
+            "quote": "`annotation.json` (`{\"formatVersion\":1,\"annotation\":{…}}`, or `scrawl.json` in older bundles) is the full manifest"
+          },
+          {
+            "field": "does",
+            "quote": "hex annotate inspect <capture> --marks     # one line per mark"
+          },
+          {
+            "field": "does",
+            "quote": "hex annotate zoom <capture> --at 0:21      # a sheet of frames around a moment"
+          },
+          {
+            "field": "does",
+            "quote": "hex annotate frames <capture> --from 0:04 --to 0:06 --fps 4"
+          },
+          {
+            "field": "does",
+            "quote": "If `hex` is missing, is an older build without these commands, or the Labs switch can't be turned on, read the bundle directly"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`hex annotate inspect`, `zoom`, `frames`, and `skill` are behind **Labs › Agent tools for captures** (`labs.annotate_agent_tools`), off by default."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`command -v hex` finds it when it is on PATH."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "After retention has removed `recording.mp4` and `audio.wav`, those two commands can't decode anything"
+          },
+          {
+            "field": "limits",
+            "quote": "While it is off they refuse and say how to turn it on."
+          },
+          {
+            "field": "limits",
+            "quote": "`zoom` and `frames` write only into `<bundle>/zoom/`"
+          },
+          {
+            "field": "limits",
+            "quote": "one call writes at most 240 frames"
+          },
+          {
+            "field": "limits",
+            "quote": "`--frames` the number of cells (default 12, at most 48)"
+          },
+          {
+            "field": "limits",
+            "quote": "Speech recognition mishears names and code terms, so trust the screen when the two disagree."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "hex labs on annotate-agent-tools"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
       "skill_path": "skills/hex-personal-commands/SKILL.md",
       "blob_sha": "f4f70d4160d6a5a8f5b86551c5db1e8413f24742",
-      "source_url": "https://github.com/anomalyco/hex/blob/7e1b579afbc8dd5a0b105481bfa424a1c8371080/skills/hex-personal-commands/SKILL.md",
-      "fetched_at": "2026-11-14T00:18:33.358Z",
+      "source_url": "https://github.com/anomalyco/hex/blob/5ffef9b05baa280f980381860735b916d7093a4e/skills/hex-personal-commands/SKILL.md",
+      "fetched_at": "2026-12-07T00:18:19.817Z",
       "generated_at": "2026-11-13T10:31:07.365Z",
       "model": "deepseek-flash",
       "status": "ok",
