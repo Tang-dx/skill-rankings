@@ -1,0 +1,154 @@
+{
+  "schema": 1,
+  "repo": "Eas00000n/persona-loop",
+  "tree_sha": "4f921ad5bbd907b59b096908b2141feee0d63689",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "SKILL.md",
+      "blob_sha": "004b56e72dedae62fbbb1c6f0ef2f68b8b9c3e89",
+      "source_url": "https://github.com/Eas00000n/persona-loop/blob/94461673e736f0ab9451582ff445b11cd08fe175/SKILL.md",
+      "fetched_at": "2026-12-08T00:18:20.593Z",
+      "generated_at": "2026-12-08T00:18:20.593Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "persona-loop",
+        "description": "Tune an AI character's persona (system prompt) until its replies read like a real person and stay in character, by running a loop - draft the persona, generate hundreds of sample replies from the model that will play it, have reviewers judge each one on \"would a human actually say this?\", patch the persona, and repeat until a measurable gate passes. Use this skill whenever the user wants to create, write, tune, fix or humanize a persona, character prompt, bot personality, roleplay character, com"
+      },
+      "excerpt": "---\nname: persona-loop\ndescription: Tune an AI character's persona (system prompt) until its replies read like a real person and stay in character, by running a loop - draft the persona, generate hundreds of sample replies from the model that will play it, have reviewers judge each one on \"would a human actually say this?\", patch the persona, and repeat until a measurable gate passes. Use this skill whenever the user wants to create, write, tune, fix or humanize a persona, character prompt, bot personality, roleplay character, companion or VTuber-style account, or says the bot \"sounds like an AI\", \"太 AI 了\", \"没有人味\", \"像客服\", \"人设不稳\", \"OOC\", \"调人设\", \"写人设\", \"角色设定\", \"活人感\", even if they only ask to \"improve the system prompt\" of a chat character.\n---\n\n# persona-loop\n\nA persona that looks right on the page usually fails in the chat. The description says \"playful,\na little lazy, loves rice\", and the model answers every message with a rice joke, an exclamation\nmark and a question back. You cannot see that by reading the persona. You can only see it by\nreading a few hundred replies, and then the fix is rarely \"add a rule\": it is finding which line\nof the persona caused the habit.\n\nSo the method is a loop, and the persona is whatever survives it:\n\n```\ndraft persona ─▶ sample 200+ replies ─▶ lint + review every reply ─▶ diagnose ─▶ patch ─┐\n      ▲                (from the real model)   (\"would a person say this?\")              │\n      └──────────────────────── until the gate passes ◀────────────────────────────────┘\n                 │                               │\n                 ▼                               ▼\n   every few rounds: a person,      final check: scenarios that were sealed\n   blind, ten minutes (step 9)      away and never tuned on\n```\n\nWhat this measures, and what it does not: the reviewers are models reading against a written\nrubric, not the character's real audience. The loop is good at finding what is wrong with a\npersona and at telling a large improvement from none. It cannot certify that people will like\nthe character, and it cannot tell 89% from 91%. The scripts print the uncertainty next to every\nnumber; carry it into what you tell the user.\n\nModels also share blind spots. A ranking of chat models made with reviewers like these came\nout in an order that people who use those models did not recognise. So the reviewers do the\nreading, which a person cannot do for hundreds of replies, and a person decides whether the\nloop is going the right way, which the reviewers cannot be trusted to do alone. Step 9 puts\nforty blind choices in front of a person every few rounds. Do not skip it because the scores\nlook good: that is when it matters.\n\nThe method was written down after tuning @dafeifish, an AI character account on X whose persona\nwent through more than twenty revisions by reading large batches of real replies and changing\nthe line that caused each habit. The lessons from those revisions are in `references/`. One\ncomplete run of this skill, with every sample and verdict, is in `examples/ali-catcafe/`.\n\n## What you need before starting\n\n1. **Who the character is and where it talks.** Platform, who writes to it, what a typical\n   incoming message looks like, reply length, language(s). If the user already has a persona or\n   real transcripts, get them: real transcripts are the best scenarios there are.\n2. **The model that will play it, reachable from here.** Samples must come from that model with\n   the settings it runs with, because the habits you are hunting belong to that model under this\n   prompt. Your own imitation of the character proves nothing. See `references/backends.md` for\n   setup (any OpenAI-compatible endpoint, or any shell command such as `claude -p` or `ollama run`).\n   The API key stays in an environment variable; never write it into a file or print it.\n3. **Hard rules** the user cares about (topics to refuse, facts that must hold, things it must\n   never claim).\n\nAsk only for what is missing. If the user gave a one-line idea, draft from it and let the loop\nexpose what is undecided; a wrong first draft costs one round.\n\nWork in a folder of its own, `persona-work/<character>/`, laid out like this:\n\n```\npersona.md          the current persona (the whole file is the system prompt)\nbrief.md            what reviewers are told about the character (step 3)\ncustom.txt          scenarios written for this character\nfresh.txt           scenarios added after round 1 (they only ever become holdout)\nscenarios.lock.json written by make_scenarios.py: which scenario is core, sealed, or used by which round\nCHANGELOG.md        one entry per round: what changed, why, what it was expected to move\nr1/ r2/ ...         scenarios.jsonl, samples.jsonl (+ .meta.json), lint.json, reviews/, report.md, scores.json,\n                    and human-check/ in the rounds a person looked at (step 9)\nfinal/              the same files for the final check\nversions/           persona-v0.md, persona-v1.md, ... a copy before every patch\n```\n\nAll scripts are in this skill's `scripts/` folder, need only Python 3.8+, and explain themselves\nwith `--help`. The commands below are written as `scripts/...` for short: run them from the\nwork folder using the full path to this skill's folder.\n\nHard rules go in two places: in `persona.md` as what the character does (\"when someone asks\nfor medication advice she sends them to a doctor\"), and in `brief.md` as what the reviewers\ncheck (\"never gives medical advice\").\n\n## Two sizes\n\nPick one before round 1; the choice is recorded in the lock file and holds for the series.\n\n| | standard | lite (`make_scenarios.py --lite` on the first run) |\n|---|---|---|\n| a round | 240 samples: about 175 core, 45 holdout, 20 probe rows | 120 samples: about 88 core, 22 holdout, 10 probe rows |\n| reviewers a round | 6, plus an audit in the rounds named in step 6 | 3; an audit only in the final check |\n| 95% interval on the headline | about ±5 points | about ±7 points |\n| final check | the sealed set plus every unused scenario | the same, capped at 150 scenarios |\n\nUse lite when the user wants a first look at a persona, says the budget is tight, or when\nreviewer agents are the expensive part. It costs about half as much and finds the same kinds\nof problem: a habit that shows in 240 replies shows in 120. What it gives up is resolution.\nA lite round can show a large change (the first patch, a regression) and little else; 22\nholdout replies only catch a large gap; and a lite round that \"passes\" is almost always \"at\nthe bar\", because its interval includes 90% unless nearly every reply passed. So in lite\nmode patch on what reviewers report, keep or revert on the targeted number, and let the\nfinal check, which is at least 100 scored replies in either size, be the only place a result\nis claimed. Tell the user which size you ran.\n\nEverything below is written for the standard size. In lite the commands are the same apart\nfrom `--lite` in round 1.\n\n## The loop\n\n### 1. Draft the persona (v0)\n\nRead `references/persona-writing.md` first; it is short and it changes what you write. Start\nfrom `assets/persona-template.md`. Keep v0 lean (well under 1,500 characters of rules): every\nline you add now is a line you may have to hunt down later as the cause of a habit. Save it as\n`persona.md` and copy it to `versions/persona-v0.md`.\n\n### 2. Build the scenario set\n\nWrite 40-80 scenarios that only this character would get, in `custom.txt` (format: one message\nper line under `# category` headers, ` || ` between the turns of a multi-turn exchange; see\n`references/scenario-design.md` for what to cover). Then:\n\n```bash\npython3 scripts/make_scenarios.py --lang zh --custom custom.txt --n 240 --round 1 --out r1/scenarios.jsonl\n```\n\nThe first run deals the whole pool (built-in bank plus your scenarios) into four parts and\nrecords the deal in `scenarios.lock.json`:\n\n- **sealed** (a fifth of the pool): set aside, never part of a tuning round. You will not see\n  these until the final check",
+      "card": {
+        "title_zh": "人设调优循环",
+        "purpose_zh": "通过循环迭代调优 AI 角色人设（系统提示词）：起草人设、用真实模型生成数百条样本回复、由评审按“真人会这么说吗”逐条打分、诊断并修补人设，直到可量化的门槛通过。",
+        "does": [
+          "起草人设 v0 并保存版本副本",
+          "构建专属场景集并锁定核心、封存与留出场景",
+          "从真实模型批量采样数百条回复",
+          "对每条回复做 lint 与评审打分",
+          "诊断导致习惯的人设行并修补人设",
+          "每几轮安排人工盲测并做最终封存集检查"
+        ],
+        "inputs": [
+          "角色是谁、在哪说话、典型来信与回复长度、语言",
+          "用户已有的人设或真实对话记录",
+          "能运行该角色的模型接入方式（OpenAI 兼容端点或 shell 命令）",
+          "用户关心的硬性规则（拒答话题、必须成立的事实）",
+          "自定义场景文件 custom.txt"
+        ],
+        "outputs": [
+          "persona.md 及 versions/ 下各版本人设",
+          "每轮的 scenarios.jsonl、samples.jsonl、lint.json、reviews/、report.md、scores.json",
+          "CHANGELOG.md 每轮改动记录",
+          "scenarios.lock.json 场景分配记录",
+          "final/ 最终检查结果"
+        ],
+        "scenarios": [
+          "创建或撰写新角色人设",
+          "修复机器人“太 AI 了”“没有人味”“像客服”的问题",
+          "调优角色扮演、陪伴或 VTuber 风格账号的人设",
+          "解决人设不稳、OOC 问题",
+          "改进聊天角色的系统提示词"
+        ],
+        "prerequisites": [
+          "明确角色定位、平台、来信样式与语言",
+          "能从这里访问将扮演该角色的模型，且用其实际运行设置采样",
+          "API 密钥只放在环境变量中，不写入文件或打印",
+          "Python 3.8+ 可运行 scripts/ 下脚本",
+          "选定 standard 或 lite 规模"
+        ],
+        "limits": [
+          "评审是模型按书面评分标准阅读，不是角色真实受众",
+          "无法证明人们会喜欢该角色，也分不清 89% 与 91%",
+          "模型评审存在共同盲区，排名可能与真实用户认知不符",
+          "standard 规模头条指标 95% 区间约 ±5 点，lite 约 ±7 点",
+          "lite 轮次分辨率低，只有最终检查才能声称结果",
+          "不能跳过每几轮的人工盲测"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret"
+        ],
+        "tags": [
+          "写作",
+          "内容运营",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Tune an AI character's persona (system prompt) until its replies read like a real person and stay in character, by running a loop"
+          },
+          {
+            "field": "does",
+            "quote": "draft persona ─▶ sample 200+ replies ─▶ lint + review every reply ─▶ diagnose ─▶ patch"
+          },
+          {
+            "field": "does",
+            "quote": "The first run deals the whole pool (built-in bank plus your scenarios) into four parts and records the deal in `scenarios.lock.json`"
+          },
+          {
+            "field": "does",
+            "quote": "Samples must come from that model with the settings it runs with"
+          },
+          {
+            "field": "does",
+            "quote": "Step 9 puts forty blind choices in front of a person every few rounds."
+          },
+          {
+            "field": "inputs",
+            "quote": "The model that will play it, reachable from here."
+          },
+          {
+            "field": "outputs",
+            "quote": "persona.md          the current persona (the whole file is the system prompt)"
+          },
+          {
+            "field": "outputs",
+            "quote": "CHANGELOG.md        one entry per round: what changed, why, what it was expected to move"
+          },
+          {
+            "field": "outputs",
+            "quote": "final/              the same files for the final check"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use this skill whenever the user wants to create, write, tune, fix or humanize a persona, character prompt, bot personality, roleplay character, companion or VTuber-style account"
+          },
+          {
+            "field": "scenarios",
+            "quote": "says the bot \"sounds like an AI\", \"太 AI 了\", \"没有人味\", \"像客服\", \"人设不稳\", \"OOC\""
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The API key stays in an environment variable; never write it into a file or print it."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "All scripts are in this skill's `scripts/` folder, need only Python 3.8+"
+          },
+          {
+            "field": "limits",
+            "quote": "the reviewers are models reading against a written rubric, not the character's real audience"
+          },
+          {
+            "field": "limits",
+            "quote": "It cannot certify that people will like the character, and it cannot tell 89% from 91%."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not skip it because the scores look good: that is when it matters."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
