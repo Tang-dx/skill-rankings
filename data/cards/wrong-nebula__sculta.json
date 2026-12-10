@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "repo": "wrong-nebula/sculta",
+  "tree_sha": "13b901730372b372e5a5a3d88ce91fb8cd35646e",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "SKILL.md",
+      "blob_sha": "fc3375341422929c7028fe3516d8c66fff5fbcab",
+      "source_url": "https://github.com/wrong-nebula/sculta/blob/00e82449f6bc806a746f0d839e329c84250fed1c/SKILL.md",
+      "fetched_at": "2026-12-10T16:55:23.319Z",
+      "generated_at": "2026-12-10T16:55:23.319Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "sculta",
+        "description": "Create, modify, inspect, render, and export watertight 3D polyhedral models in milliseconds using Sculta (a ~1.7 MB native / ~0.8 MB WASM pure-Rust headless 3D modeling engine). Use whenever a task involves 3D mesh/CAD generation, mechanical parts, gears, enclosures, brackets, threads, lofts, pipes, booleans, .glb/analytic B-Rep .step/.3mf/.stl/.obj/.blend export, 4-view .png studio previews, or dimensioned .svg engineering blueprints."
+      },
+      "excerpt": "---\nname: sculta\ndescription: Create, modify, inspect, render, and export watertight 3D polyhedral models in milliseconds using Sculta (a ~1.7 MB native / ~0.8 MB WASM pure-Rust headless 3D modeling engine). Use whenever a task involves 3D mesh/CAD generation, mechanical parts, gears, enclosures, brackets, threads, lofts, pipes, booleans, .glb/analytic B-Rep .step/.3mf/.stl/.obj/.blend export, 4-view .png studio previews, or dimensioned .svg engineering blueprints.\n---\n\n# Sculta — Headless 3D Modeling Skill\n\nSculta is a lightweight pure-Rust headless 3D modeling engine (~1.7 MB native / ~0.8 MB WASM) built for AI agents. It evaluates a compact declarative pipe language (`Sculta-Pipe`) into strict, watertight polyhedral solid geometry in ~5–17 ms with zero GPU required.\n\n## Cross-engine goal planner\n\nFor a standalone CAD operation, use Sculta directly or define a Sculta product. For cross-engine work, request named outputs through `achieve`; a render can consume the Sculta mesh directly. [Goal planner guide](https://github.com/wrong-nebula/sculta/blob/main/examples/goal-planner/README.md)\n\n## 1. Choose Your Interface\n\n### Option A — MCP Server (preferred for iterative modeling)\nConnect `sculta-mcp` (native binary) or `npx -y -p sculta-3d sculta-mcp` (zero-install WASM via npm):\n```json\n{\n  \"mcpServers\": {\n    \"sculta\": {\n      \"command\": \"npx\",\n      \"args\": [\"-y\", \"-p\", \"sculta-3d\", \"sculta-mcp\"]\n    }\n  }\n}\n```\nExposed tools (4 tools, 900 `o200k` tokens total, Native = WASM parity; optional `--log <path>` JSONL session journal):\n- `eval` — Run transactional `Sculta-Pipe` code (`strict: true` auto-rolls back any non-manifold result) and return a delta-first spatial diff (`WT`, `NM`, `g`, `vol`, `bbox`, `size`, tags; collapses unchanged healthy parts on >2-part edits and reports `sync:` staleness when prior renders/exports are outdated). Pass `out: [\"preview.png\", \"scene.glb\"]` (plus `scene`, `size`, `view`) to build, render, and export in **1 turn**.\n- `inspect` — Read scene invariants without mutating state, drill into one part (`part: \"name\"`), run deterministic craftsmanship lint + pairwise contact graph (`lint: true`), or load domain specs (`topic: \"deform\"|\"curves\"|\"uv\"|\"remesh\"|\"scene\"`).\n- `tx` — Instant copy-on-write state control: `checkpoint`, `rollback`, `undo`, `reset`.\n- `export` — Export to `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, `.png` (~2.8 ms studio render), or `.blend` (via local Blender bridge); supports `paths: [...]` batching, `scene: true` multi-part export/render, and `view: \"quad|front|back|right|left|top|iso\"`.\n\n### Option B — CLI (single-shot Unix pipes)\nUse either the compiled native binary (`sculta`) or the cross-platform npm CLI (`npx -y sculta-3d`):\n```bash\nsculta spec                                       # Print ~485-token core language reference\nsculta spec --topic deform                        # Load advanced topic: deform | curves | uv | remesh | scene\nsculta spec --gbnf                                # Print GBNF grammar for constrained decoding\nsculta lint --json script.sculta                   # Deterministic Layer A lint + contact graph\n\n# Multi-part export/render: ALWAYS pass --scene to include ALL named parts!\n# (Omitting --scene exports ONLY the last-modified part.)\n# --out: .glb, .blend, .obj, .3mf, .stl, or .step\n# --render: --view quad|front|back|right|left|top|iso\nsculta eval --strict --critique --scene \\\n  --out scene.glb \\\n  --render preview.png \\\n  --draw blueprint.svg <<'EOF'\n...Sculta-Pipe script...\nEOF\n```\n\n---\n\n## 2. Token-Efficient Modeling Workflow\n\nMinimize round-trips and output tokens by treating `Sculta-Pipe` as a parametric script rather than stepping one primitive per turn:\n\n1. **Batch the whole part or assembly into 1–2 `eval` calls.** Define shared parameters as scalars (which persist across MCP `eval` calls), reuse geometry with `def name(p1, p2=default) = expr` macros and `[expr for i in range(n)]` comprehensions, and prefix temporary cutters/helpers with `_` (`_tmp = ...`) so they stay local and never pollute `scene.parts` or `scene: true` exports.\n2. **Set coordinates (Z-up) and unit upfront.** Numbers default to meters; for mm/in parts, start with `units(\"mm\")` (or `sculta eval --unit mm`) so `.3mf`/`.step` open at the right size (`.glb` scales to metres; `.stl`/`.obj` keep model units). Primitives center at `(0, 0, 0)` unless placed with `at=(x,y,z)` or `z0=Z` (`z0=` overrides Z if both are given).\n3. **Skip routine checkpoints.** `eval` with `strict: true` (default) already auto-rolls back on any error or watertightness failure (`WT!=ok`, `NM>0`). Only call `tx(action=\"checkpoint\", tag=\"...\")` before genuinely risky or exploratory edits you may want to discard even if they succeed.\n4. **Verify from the returned diff, then preview once.** Check `WT=ok NM=0`, `bbox`/`size`, `vol`, `genus`, and geometric queries (`clearance(a, b)`, `section(part, z)`) directly in the `eval` output. Preview the full assembly with `export({ path: \"preview.png\", scene: true })` (MCP) or `sculta eval --scene --render preview.png ...` (CLI) — **never boolean-merge (`add`) separate scene parts just to export or preview them together**; `--scene` / `scene: true` exports all named parts with their materials intact.\n5. **Clean up & export.** Remove unwanted parts with `del(\"name\")`, then export with `--scene` (CLI) or `scene: true` (MCP) for multi-part assemblies (`.glb`, `.blend`, `.obj`, `.3mf`, `.stl`, `.step`, `.png`, `.svg`). Without `--scene` / `scene: true`, only the last-modified part exports.\n\n---\n\n## 3. Sculta-Pipe Language Reference\n\n- **Syntax:** `name = expr | op | op` (multi-line `|` supported).\n- **Parametric helpers:**\n  - Persistent scalars across MCP `eval` calls (`m = 2.0`, `h = 8.0`; rolled back by `tx`).\n  - Macros: `def name(p1, p2=default) = expr`\n  - List comprehensions: `[expr for i in range(n)]` (`range(stop)`, `range(start, stop)`, `range(start, stop, step)`).\n  - A list of meshes acts as its boolean union wherever a mesh is expected: `[cyl(0.1, 1, at=(i, 0, 0)) for i in range(5)] | flat()`, `union([a, b, c])`, `plate | cut(_holes)` with `_holes` a list of different cutters.\n  - Local mesh helpers: `_tmp = ...` stays local to the script and is excluded from `scene.parts` and `scene: true` exports.\n  - Delete named part: `del(\"name\")`.\n- **Math:** `+ - * / % sqrt sin cos tan asin acos atan atan2 abs pi floor ceil round min max clamp pow rand(i, seed=0)`; `%` is floored as in Python (`-1 % 3` is `2`) and `rand` is a seeded hash in `[0, 1)` of whole numbers (loop index, literal seed), so `at=[(i % 3, floor(i / 3), 0) for i in range(12)]` is a grid and `at=[(rand(i, 1), rand(i, 2), 0) for i in range(n)]` a repeatable scatter.\n- **Common primitive kwargs:** `at=(x,y,z)` or `at=[(x,y,z), ...]` (batch), `z0=Z`, `rot=(rx,ry,rz)`.\n\n### Primitives\n| Primitive | Notes |\n|---|---|\n| `box(sx, sy, sz, at=, z0=)` | Axis-aligned box |\n| `cyl(r, h, segs=32, axis=x\\|y\\|z, at=, z0=)` | Cylinder (`axis=x`, `y`, or `z` unquoted, default `z`; `segs=6` gives hex vertices at `k*60°`) |\n| `cone(r0, r1, h)` | Frustum / cone |\n| `sphere(r, segs=32, rings=)` | UV sphere (`rings` = latitude bands, default `max(segs/2, 12)`; set both low for a faceted ball) |\n| `torus(R, r, segs=32, rings=)` | Major radius `R`, tube radius `r` (`segs` around the ring, `rings` around the tube, default `max(segs/2, 12)`; `segs=6, rings=4` is a low-poly ring) |\n| `pipe(ro, ri, h)` | Hollow cylindrical tube (`segs=32`, 3..128) |\n| `gear(teeth, module=1.0, h=1.0, pressure_angle=20, bore=0)` | Involute spur gear (tooth 0 on `+X`; mesh pair at center distance `m*(z1+z2)/2` with gear 2 rotated `180/z2` deg if `z2` is even, `0` deg if `z2` is odd) |\n| `extrude2d([(x,y), ...], z0, z1, holes=)` | Extrude closed 2D polygon with optional inner holes |\n| `revolve([(r,z), ...], segs=32)` | Lathe profile around Z (auto-closes at `r=0`; `segs` 3..128, so `segs=5` is a five-sided solid) |\n| `loft([(z, [(x,y), ...]), ...], segs=24)` | Mu",
+      "card": {
+        "title_zh": "Sculta无头3D建模",
+        "purpose_zh": "用Sculta纯Rust无头3D建模引擎，通过声明式Sculta-Pipe语言生成、修改、检查、渲染并导出水密多面体3D模型，支持机械零件、齿轮、外壳、支架、螺纹、放样、管道与布尔运算。",
+        "does": [
+          "通过MCP服务器或CLI执行Sculta-Pipe脚本，生成水密多面体实体几何",
+          "提供eval、inspect、tx、export四个MCP工具，支持事务回滚与状态检查",
+          "支持box、cyl、cone、sphere、torus、pipe、gear、extrude2d、revolve、loft等图元与布尔运算",
+          "导出.glb、.step、.3mf、.stl、.obj、.svg、.png、.blend格式",
+          "渲染四视图PNG工作室预览与带尺寸SVG工程蓝图",
+          "提供确定性lint与零件接触图检查"
+        ],
+        "inputs": [
+          "Sculta-Pipe声明式脚本",
+          "MCP工具调用参数（如out、scene、size、view、part、lint、topic）",
+          "CLI参数（如--strict、--critique、--scene、--out、--render、--draw、--unit）",
+          "2D多边形点列、旋转轮廓、放样截面等几何数据"
+        ],
+        "outputs": [
+          "水密多面体网格与空间差异报告（WT、NM、g、vol、bbox、size、tags）",
+          "3D模型文件：.glb、.step、.3mf、.stl、.obj、.blend",
+          "预览图.png与工程蓝图.svg",
+          "lint结果与接触图",
+          "语言参考、GBNF语法文本"
+        ],
+        "scenarios": [
+          "AI代理生成机械零件、齿轮、外壳、支架等CAD模型",
+          "批量参数化建模并导出多格式3D文件",
+          "生成四视图预览图与带尺寸工程蓝图",
+          "对已有场景做检查、lint与接触图分析",
+          "跨引擎工作中通过achieve请求命名输出供渲染消费"
+        ],
+        "prerequisites": [
+          "需连接sculta-mcp原生二进制或通过npx安装sculta-3d WASM",
+          "CLI需使用编译好的sculta原生二进制或npx -y sculta-3d",
+          "导出.blend需本地Blender桥接"
+        ],
+        "limits": [
+          "几何为多面体实体，非解析B-Rep曲面",
+          "strict模式下非流形结果会自动回滚",
+          "省略--scene或scene:true时仅导出最后修改的零件",
+          "数字默认单位为米，毫米/英寸零件需先设units",
+          "渲染约2.8ms、求值约5–17ms为原文所述性能，未实测"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "设计/UI",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Create, modify, inspect, render, and export watertight 3D polyhedral models in milliseconds using Sculta"
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Sculta is a lightweight pure-Rust headless 3D modeling engine (~1.7 MB native / ~0.8 MB WASM) built for AI agents."
+          },
+          {
+            "field": "does",
+            "quote": "`eval` — Run transactional `Sculta-Pipe` code (`strict: true` auto-rolls back any non-manifold result) and return a delta-first spatial diff"
+          },
+          {
+            "field": "does",
+            "quote": "`export` — Export to `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, `.png` (~2.8 ms studio render), or `.blend` (via local Blender bridge)"
+          },
+          {
+            "field": "does",
+            "quote": "`inspect` — Read scene invariants without mutating state, drill into one part (`part: \"name\"`), run deterministic craftsmanship lint + pairwise contact graph (`lint: true`)"
+          },
+          {
+            "field": "does",
+            "quote": "`tx` — Instant copy-on-write state control: `checkpoint`, `rollback`, `undo`, `reset`."
+          },
+          {
+            "field": "does",
+            "quote": "| `gear(teeth, module=1.0, h=1.0, pressure_angle=20, bore=0)` | Involute spur gear"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Connect `sculta-mcp` (native binary) or `npx -y -p sculta-3d sculta-mcp` (zero-install WASM via npm)"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use either the compiled native binary (`sculta`) or the cross-platform npm CLI (`npx -y sculta-3d`)"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`.blend` (via local Blender bridge)"
+          },
+          {
+            "field": "limits",
+            "quote": "Without `--scene` / `scene: true`, only the last-modified part exports."
+          },
+          {
+            "field": "limits",
+            "quote": "Numbers default to meters; for mm/in parts, start with `units(\"mm\")`"
+          },
+          {
+            "field": "limits",
+            "quote": "`eval` with `strict: true` (default) already auto-rolls back on any error or watertightness failure"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "npx -y -p sculta-3d sculta-mcp"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "sculta eval --strict --critique --scene \\\n  --out scene.glb \\\n  --render preview.png \\\n  --draw blueprint.svg <<'EOF'"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "optional `--log <path>` JSONL session journal"
+          },
+          {
+            "field": "hosts",
+            "quote": "### Option A — MCP Server (preferred for iterative modeling)"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

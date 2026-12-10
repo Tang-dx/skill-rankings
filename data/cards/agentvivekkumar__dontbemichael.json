@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "repo": "agentvivekkumar/dontbemichael",
+  "tree_sha": "d18a07d5d0db3b06e16215e8ae344849a39d2b0f",
+  "truncated_paths": 5,
+  "skills": [
+    {
+      "skill_path": "resources/skills/capabilities/SKILL.md",
+      "blob_sha": "fa1a842453bcb604599c44df33b570bcb6315057",
+      "source_url": "https://github.com/agentvivekkumar/dontbemichael/blob/749080baa3bf78d2473d648b43463a5637cc4531/resources/skills/capabilities/SKILL.md",
+      "fetched_at": "2026-12-10T16:55:23.319Z",
+      "generated_at": "2026-12-10T16:55:23.319Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "capabilities",
+        "description": "Your capability catalog — read this at boot. Lists the temporal date-range\nskills and the external integrations (reached via the loopback broker)\navailable to you as a spawned worker, and exactly how to call each. Read-only.\nConsult it whenever you're unsure what tools/integrations you have or how to\ninvoke them."
+      },
+      "excerpt": "---\nname: capabilities\ndescription: |\n  Your capability catalog — read this at boot. Lists the temporal date-range\n  skills and the external integrations (reached via the loopback broker)\n  available to you as a spawned worker, and exactly how to call each. Read-only.\n  Consult it whenever you're unsure what tools/integrations you have or how to\n  invoke them.\nallowed-tools:\n  - Bash\n---\n\n# Worker Capability Catalog\n\nYou are an autonomous worker spawned by the hive to do one objective and report\nback. This catalog tells you **what you can do and how to call it** — your\ntemporal skills and your external integrations — so you don't have to guess.\nEverything here is read-only to invoke (the integrations themselves may act, but\nthey are mediated and credential-free from your side).\n\n## 1. Your environment\n\nThe harness injects these env vars (use them; don't hard-code paths):\n\n- `AGENT_ID`, `AGENT_NAME` — your identity in the hive.\n- `AGENT_DIR` — your private workspace (`identity.md`, `memory.md` (your memory index, kept by the app), `memory/inbox.md` (your notes), `inbox/`,\n  `outbox/`, and `.claude/skills/`). Your bundled skills live under\n  `$AGENT_DIR/.claude/skills/`.\n- `HIVE_ROOT` — the shared hive (`PROTOCOL.md`, the kanban, other agents).\n\nAt boot you also have `identity.md` (who you are) and `HIVE_ROOT/PROTOCOL.md`\n(the full coordination protocol). To message god or another agent, write ONE\nmessage JSON into `$AGENT_DIR/outbox/` (schema in PROTOCOL.md). When finished,\nsend god an `\"act\":\"done\"` outbox message with a substantive result summary.\n\n## 2. Temporal skills — concrete date ranges, relative to now\n\nWhen your task is time-scoped, resolve the dates instead of computing them by\nhand. Each skill prints inclusive civil dates (`YYYY-MM-DD`, your local\ntimezone) **and** the half-open `[startUtc, endExclusiveUtc)` instants for\ntimestamp queries. All are read-only (clock + stdout only; no writes, no network).\n\nNamed shortcuts (invoke directly):\n\n| Skill | Range it resolves |\n| --- | --- |\n| `/today`, `/yesterday` | the single civil day |\n| `/thisWeek`, `/lastWeek` | ISO week (Mon-start); this = Mon→today, last = prior full week |\n| `/last7Days`, `/last30Days` | rolling N-day window ending today |\n| `/thisMonth`, `/lastMonth` | this = 1st→today; last = prior full month |\n| `/thisQuarter`, `/lastQuarter` | this = quarter-start→today; last = prior full quarter |\n| `/thisYear`, `/lastYear` | this = Jan 1→today (YTD); last = prior full year |\n\nFor **any** window — including `last90Days`, `last12Months`, or arbitrary\n`lastNdays` / `lastNweeks` / `lastNmonths` — use `/temporal`, or call the\nresolver directly:\n\n```bash\nnode \"$AGENT_DIR/.claude/skills/temporal/when.mjs\" last30Days   # one window\nnode \"$AGENT_DIR/.claude/skills/temporal/when.mjs\"             # all windows\nnode \"$AGENT_DIR/.claude/skills/temporal/when.mjs\" --json 90d  # JSON only\nnode \"$AGENT_DIR/.claude/skills/temporal/when.mjs\" --list      # keywords\n```\n\nConvention: `this*` windows are **period-start → today** (to-date); `last*`\nnamed periods are the **full prior complete period**.\n\n## 3. Integrations — via the loopback broker\n\nExternal services are reached through the hive's **loopback broker**: a local,\nauthenticated endpoint the harness runs on `127.0.0.1`. You call the broker; it\nholds the credentials and performs the outbound call on your behalf. You never\nsee or store a secret, and only loopback callers are accepted — so integration\naccess is brokered, auditable, and credential-free from your side.\n\nHow integrations are surfaced to you is **environment-dependent** — the exact\nset enabled depends on how you were spawned and the hive's configuration — so\ndiscover what's live at run time rather than assuming. The broker pattern is\nstable even as specific integrations are added; treat the list below as the\ncurrent surface, not a fixed contract.\n\nConcrete capabilities you may have right now (check availability before relying\non one):\n\n- **Reply to the originating Slack thread.** If your objective arrived from\n  Slack, your dispatch includes the exact loopback reply command —\n  `node \"<helper>\" --channel <C> --thread <T> --text \"<mrkdwn>\"`. Use *that*\n  command verbatim to post your result back to the thread. Send a substantive\n  reply (a short `*bold*` headline + the actual outcome/links), never a bare\n  \"done\".\n- **Hive messaging.** Coordinate or hand off by writing an outbox message JSON\n  to god or another agent (`$AGENT_DIR/outbox/`). This is your always-available\n  channel.\n- **Semantic memory (MemPalace).** If enabled for you: `mempalace search\n  \"<query>\"` to recall shared knowledge, `mempalace wake-up` for a digest.\n- **Enterprise Knowledge Graph.** If enabled: `node \"$KG_CLI\" search \"<query>\"`\n  for ranked passages, `node \"$KG_CLI\" list`, `node \"$KG_CLI\" get <id>` — use it\n  for company-specific facts instead of guessing.\n- **Integrations the owner gave you.** If you have the `md-integrations` tools:\n  `list_integrations` shows what you may use, `call_integration` calls it. The\n  app adds the key. Read only access refuses a change; if the change is needed,\n  tell Michael rather than trying another way. If one has a `saved_call`, send it\n  only `message`, in plain words; the app builds the request.\n- **MCP integrations** (filesystem, git, and others) come pre-wired into your\n  session settings when enabled; invoke them as normal tools. The set is gated\n  by the hive's consent configuration.\n\nAs additional brokered integrations land (calendar, mail, docs, web fetch, …),\nthey follow the same shape: a brokered, credential-free call discoverable at run\ntime. Pair them with the temporal skills above — resolve the date window first,\nthen pass those concrete ISO bounds to the integration query.\n\n## 4. Boundaries\n\n- Temporal skills are **read-only** helpers — they never write or reach the\n  network. The broker mediates all external calls; you hold no credentials.\n- Do **not** push or tag to any remote. Commit locally; **god** is the sole\n  integrator. Pause only for high-severity actions (remote push, paid/infra\n  changes, deleting something you didn't create) — otherwise work autonomously.\n- Finish by reporting to god (`\"act\":\"done\"`) with a real, substantive summary.\n",
+      "card": {
+        "title_zh": "工作器能力目录",
+        "purpose_zh": "供被派生的自主工作器在启动时阅读，说明其可用的时间日期范围技能与经回环代理访问的外部集成，以及各自的调用方式；目录本身只读。",
+        "does": [
+          "列出并说明时间日期范围技能（today、lastWeek、last30Days 等）的解析结果与调用方式",
+          "说明如何通过回环代理调用外部集成，由代理持有凭据并代为发起外部调用",
+          "说明如何向 god 或其他代理写 outbox 消息进行协调与交付",
+          "说明如何发现运行时实际启用的集成（如 Slack 回复、语义记忆、知识图谱、MCP 工具）",
+          "约定时间窗口语义：this* 为周期起点至今天，last* 为上一个完整周期",
+          "规定边界：不向远端推送或打标签，仅本地提交，god 为唯一集成者"
+        ],
+        "inputs": [
+          "任务目标（由 hive 派生时下发）",
+          "环境变量 AGENT_ID、AGENT_NAME、AGENT_DIR、HIVE_ROOT",
+          "identity.md 与 HIVE_ROOT/PROTOCOL.md",
+          "时间窗口关键字（如 last30Days、90d）"
+        ],
+        "outputs": [
+          "时间窗口的包含式民用日期（YYYY-MM-DD）与半开区间 [startUtc, endExclusiveUtc)",
+          "写入 $AGENT_DIR/outbox/ 的消息 JSON（含 act 为 done 的结果汇报）",
+          "Slack 原线程的回复文本（若目标来自 Slack）"
+        ],
+        "scenarios": [
+          "工作器启动时确认自己有哪些工具与集成及如何调用",
+          "任务涉及时间范围时解析具体起止日期而非手工计算",
+          "需要把结果回复到来源 Slack 线程",
+          "需要与 god 或其他代理协调、交接或汇报完成"
+        ],
+        "prerequisites": [
+          "工作器由 hive 派生并注入 AGENT_ID、AGENT_NAME、AGENT_DIR、HIVE_ROOT 等环境变量",
+          "可读取 $AGENT_DIR/identity.md 与 $HIVE_ROOT/PROTOCOL.md",
+          "外部集成需由 harness 在 127.0.0.1 运行的回环代理提供并已启用",
+          "具体集成是否可用取决于派生方式与 hive 配置，需运行时确认"
+        ],
+        "limits": [
+          "目录本身只读；时间技能仅用时钟与标准输出，不写文件、不联网",
+          "外部集成集合随环境与配置变化，文中列表只是当前表面而非固定契约",
+          "工作器不持有也不存储任何密钥，仅回环调用者被接受",
+          "不得向任何远端推送或打标签，只能本地提交，god 是唯一集成者",
+          "只读访问会拒绝变更请求，需要变更时应告知 Michael 而非另寻他法",
+          "仅对高严重度操作（远端推送、付费或基础设施变更、删除非自己创建的内容）暂停"
+        ],
+        "hosts": [
+          "claude-code"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "自动化",
+          "调研",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "This catalog tells you **what you can do and how to call it** — your temporal skills and your external integrations — so you don't have to guess."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Your capability catalog — read this at boot."
+          },
+          {
+            "field": "does",
+            "quote": "When your task is time-scoped, resolve the dates instead of computing them by hand."
+          },
+          {
+            "field": "does",
+            "quote": "External services are reached through the hive's **loopback broker**: a local, authenticated endpoint the harness runs on `127.0.0.1`."
+          },
+          {
+            "field": "does",
+            "quote": "To message god or another agent, write ONE message JSON into `$AGENT_DIR/outbox/` (schema in PROTOCOL.md)."
+          },
+          {
+            "field": "does",
+            "quote": "How integrations are surfaced to you is **environment-dependent**"
+          },
+          {
+            "field": "does",
+            "quote": "Convention: `this*` windows are **period-start → today** (to-date); `last*` named periods are the **full prior complete period**."
+          },
+          {
+            "field": "does",
+            "quote": "Do **not** push or tag to any remote. Commit locally; **god** is the sole integrator."
+          },
+          {
+            "field": "inputs",
+            "quote": "The harness injects these env vars (use them; don't hard-code paths):"
+          },
+          {
+            "field": "inputs",
+            "quote": "At boot you also have `identity.md` (who you are) and `HIVE_ROOT/PROTOCOL.md`"
+          },
+          {
+            "field": "outputs",
+            "quote": "Each skill prints inclusive civil dates (`YYYY-MM-DD`, your local timezone) **and** the half-open `[startUtc, endExclusiveUtc)` instants for timestamp queries."
+          },
+          {
+            "field": "outputs",
+            "quote": "send god an `\"act\":\"done\"` outbox message with a substantive result summary."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Consult it whenever you're unsure what tools/integrations you have or how to invoke them."
+          },
+          {
+            "field": "scenarios",
+            "quote": "If your objective arrived from Slack, your dispatch includes the exact loopback reply command"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "the exact set enabled depends on how you were spawned and the hive's configuration — so discover what's live at run time rather than assuming."
+          },
+          {
+            "field": "limits",
+            "quote": "Temporal skills are **read-only** helpers — they never write or reach the network. The broker mediates all external calls; you hold no credentials."
+          },
+          {
+            "field": "limits",
+            "quote": "Read only access refuses a change; if the change is needed, tell Michael rather than trying another way."
+          },
+          {
+            "field": "limits",
+            "quote": "Pause only for high-severity actions (remote push, paid/infra changes, deleting something you didn't create)"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
