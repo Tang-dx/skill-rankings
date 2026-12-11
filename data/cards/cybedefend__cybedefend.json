@@ -1,0 +1,294 @@
+{
+  "schema": 1,
+  "repo": "CybeDefend/cybedefend",
+  "tree_sha": "bc798fb1ca3e5e9dceaa2440b4159c1ed9b2b3f5",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/cybedefend-setup/SKILL.md",
+      "blob_sha": "9e538b1088dd3c9fb315d95b8e1bd36be911a130",
+      "source_url": "https://github.com/CybeDefend/cybedefend/blob/ffa25ee190c208440c519d31b32dd8172930f9ed/skills/cybedefend-setup/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "cybedefend-setup",
+        "description": "Install and configure a self-hosted CybeDefend AppSec Community Edition with Docker Compose, on a server, behind HTTPS or with scans on a Kubernetes cluster. Takes a default for each choice (import only, the MCP server on, this machine), asks only what it cannot decide (scans on a cluster it found, the domain of a server), confirms once, then writes the settings, connects the cluster and starts the stack. Use when someone wants to self-host the instance, put it on a server, connect a cluster or "
+      },
+      "excerpt": "---\nname: cybedefend-setup\ndescription: Install and configure a self-hosted CybeDefend AppSec Community Edition with Docker Compose, on a server, behind HTTPS or with scans on a Kubernetes cluster. Takes a default for each choice (import only, the MCP server on, this machine), asks only what it cannot decide (scans on a cluster it found, the domain of a server), confirms once, then writes the settings, connects the cluster and starts the stack. Use when someone wants to self-host the instance, put it on a server, connect a cluster or change its settings. To audit a repository on this machine, the cybedefend skill sets up a local instance by itself.\n---\n\n# CybeDefend AppSec Community Edition: guided setup\n\nYou install the Community Edition for the operator, from a clone of\n`https://github.com/CybeDefend/cybedefend`, with Docker Compose. The reference\nfor every step is `deploy/community/README.md` in that clone: read the section\nnamed in each step before you act, and follow it where it differs from this\nfile.\n\nTo audit a repository on this machine, the `cybedefend` skill of the same\nrepository (`/cybedefend`) runs this setup by itself with the defaults of step\n2 and asks nothing. This skill is for the rest: a server, HTTPS, scans on a\nKubernetes cluster, the MCP server off.\n\n## Rules\n\n- **Ask only what you cannot decide.** Step 2 gives a default for each choice.\n  Ask a question only where it says so, one decision at a time, with the\n  choices you detected, and the multiple-choice question tool of your client\n  when it has one. Then one confirmation before anything is written.\n- **Never overwrite what the operator already has**: `secret-key`, `.env`,\n  `cluster/kubeconfig`, `docker-compose.override.yml`. If one exists, read the\n  settings it holds (not the secret values) and change only the lines this\n  setup needs, after saying which ones.\n- **Never print a secret**: the master key, the setup token, a ServiceAccount\n  token. Write them to their file directly; tell the operator where to read\n  them.\n- **Name the kubectl context in every cluster command** (`--context <name>`),\n  so nothing is applied to another cluster than the one the operator chose. Ask\n  again before you apply anything to a cluster that is not on this machine.\n- Run every command from `deploy/community` unless a step says otherwise.\n\n## 1. Check the machine\n\n- The clone: if the current directory is not a clone of the repository (no\n  `deploy/community/docker-compose.yml`), ask where to clone it, then\n  `git clone https://github.com/CybeDefend/cybedefend <dir>`.\n- Docker with Docker Compose 2.24.4 or later: `docker compose version`. If\n  Docker is missing or not running, stop and say how to install or start it.\n- About 4 GB of RAM free for the containers, and `openssl`. On Windows\n  without it, Node gives the same 32 random bytes:\n  `node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\"`.\n- `kubectl` and its contexts: `kubectl config get-contexts`. Note each context\n  and whether its cluster runs on this machine: OrbStack (`orbstack`), Docker\n  Desktop (`docker-desktop`), kind (`kind-…`), minikube, k3d, or a server\n  elsewhere.\n\n## 2. Decide, then confirm once\n\nTake the default of each choice unless the operator already said otherwise.\nAsk only question 1, and only when step 1 found a Kubernetes context; ask\nquestion 3 only when the operator wants a server.\n\n1. **Results: import only, or scans on a Kubernetes cluster?** Default: import\n   only. Ask only when step 1 found a context.\n   - *Import only*: any scanner's SARIF (and a CycloneDX SBOM with an SCA\n     import) is sent to the API. No cluster needed.\n   - *Scans on a cluster*: offer each context found in step 1, local ones\n     first. The instance then starts one pod per scanner, in a namespace of\n     its own, and imports keep working. If no context was found, say so and\n     offer import only (a cluster can be connected later by running this\n     setup again).\n2. **The MCP server for coding agents**: on (the default: it starts with the\n   stack) or off. Do not ask: off only when the operator says so.\n3. **Where users open the instance** (`CYBEDEFEND_PUBLIC_URL`). Default: this\n   machine. Ask for the domain only when the operator wants a server:\n   - this machine only: `http://localhost:8080`;\n   - this machine, with scans on a local cluster: `http://host.docker.internal:8080`\n     (the scan pods cannot reach `localhost`, see step 4);\n   - a server: its HTTPS address, behind a TLS proxy (README section\n     « HTTPS »). Ask for the domain.\n\nRepeat the choices back in one short list and wait for one yes.\n\n## 3. Write the master key and the settings\n\nREADME sections: « Quick start », « The secret key ».\n\n- `secret-key`, only if it does not exist:\n  `(umask 077 && openssl rand -base64 32 > secret-key)`. Tell the operator to\n  back it up and never change it: it encrypts every credential of the\n  instance.\n- `.env`, only if it does not exist: `cp .env.example .env`. Then set:\n  - `CYBEDEFEND_SETUP_TOKEN` to a fresh `openssl rand -base64 32`, written\n    straight into the file;\n  - `CYBEDEFEND_PUBLIC_URL` to the address of question 3;\n  - with a public URL on `host.docker.internal`: also\n    `CYBEDEFEND_STORAGE_PUBLIC_URL=http://host.docker.internal:9000` and\n    `AUTH_COOKIE_INSECURE_LOCALHOST=true`;\n  - on a server: `CYBEDEFEND_STORAGE_PUBLIC_URL` to the storage's HTTPS\n    address, and the proxy of the README section « HTTPS ».\n\n## 4. Connect the cluster (scans only)\n\nREADME sections: « Run scans on a Kubernetes cluster » and, for OrbStack,\n« A local cluster (OrbStack) ». `<ctx>` is the context the operator chose.\n\n1. **Addresses.** The scan pods download the archive from\n   `CYBEDEFEND_STORAGE_PUBLIC_URL` and send their results to\n   `CYBEDEFEND_PUBLIC_URL`: both must be addresses the pods reach, never\n   `localhost`.\n   - A local cluster that shares the machine's Docker (OrbStack, Docker\n     Desktop): `host.docker.internal`, set in step 3. The browser on this\n     machine must resolve it too: if `/etc/hosts` has no\n     `host.docker.internal` line, ask before adding\n     `127.0.0.1 host.docker.internal` (it needs sudo).\n   - A cluster elsewhere: the server's public addresses.\n2. **Namespace and ServiceAccount.** `cybedefend-namespace.yaml` and\n   `cybedefend-scanner.yaml`, next to the compose file, create the namespace\n   `cybedefend-scans` (restricted Pod Security Standard), a ServiceAccount\n   allowed to manage pods and Secrets there only, and its token. For another\n   namespace, replace `cybedefend-scans` in both files. Apply:\n\n   ```bash\n   kubectl --context <ctx> apply -f cybedefend-namespace.yaml\n   kubectl --context <ctx> apply -f cybedefend-scanner.yaml\n   ```\n\n3. **The API server's address, as the containers see it.** Read it with\n   `kubectl config view --minify --context <ctx> -o jsonpath='{.clusters[0].cluster.server}'`.\n   An address on `127.0.0.1` or `localhost` is the container itself inside\n   `security-scanning`: OrbStack's is `https://k8s.orb.local:26443`. For\n   another local cluster, find a name the containers resolve that its\n   certificate covers (the README section « 2. Write the kubeconfig »); if\n   there is none, say so and stop this step.\n4. **The kubeconfig**, only if `cluster/kubeconfig` does not exist. It holds\n   the ServiceAccount's token, never the operator's own credentials. Write it\n   without printing the token:\n\n   ```bash\n   NS=cybedefend-scans KC=cluster/kubeconfig\n   kubectl --context <ctx> -n \"$NS\" get secret cybedefend-scanner-token -o jsonpath='{.data.ca\\.crt}' | base64 -d > cluster/ca.crt\n   TOKEN=$(kubectl --context <ctx> -n \"$NS\" get secret cybedefend-scanner-token -o jsonpath='{.data.token}' | base64 -d)\n   kubectl config --kubeconfig \"$KC\" set-cluster scans --server=<server of item 3> --certificate-authority=cluster/ca.crt --embed-certs=true\n   kubectl config --kubeconfig \"$KC\" set-credentials cybedefend-scanner --token=\"$TOKEN\"\n   kubectl config --kubeconfig",
+      "card": {
+        "title_zh": "CybeDefend自托管部署",
+        "purpose_zh": "引导操作者从仓库克隆出发，用Docker Compose安装并配置自托管CybeDefend AppSec社区版，可选择仅导入结果或在Kubernetes集群上扫描，并写入密钥与设置后启动服务栈。",
+        "does": [
+          "检查克隆目录、Docker Compose版本、内存与openssl、kubectl上下文",
+          "按默认值决定结果模式、MCP服务器开关与公开地址，并一次性确认",
+          "生成并写入secret-key与.env中的设置令牌和公开地址",
+          "为集群扫描创建命名空间、ServiceAccount并生成kubeconfig",
+          "连接所选Kubernetes上下文并启动Docker Compose栈"
+        ],
+        "inputs": [
+          "仓库克隆目录或克隆目标路径",
+          "操作者对结果模式、MCP服务器、公开地址的选择",
+          "Kubernetes上下文名称",
+          "服务器域名（选择服务器部署时）"
+        ],
+        "outputs": [
+          "secret-key文件",
+          ".env配置文件",
+          "cluster/kubeconfig与cluster/ca.crt",
+          "已创建的命名空间与ServiceAccount",
+          "已启动的Docker Compose服务栈"
+        ],
+        "scenarios": [
+          "在服务器上以HTTPS自托管实例",
+          "在Kubernetes集群上运行扫描",
+          "仅导入SARIF或SBOM结果",
+          "为编码代理启用MCP服务器",
+          "修改已有实例的设置"
+        ],
+        "prerequisites": [
+          "克隆https://github.com/CybeDefend/cybedefend仓库",
+          "Docker与Docker Compose 2.24.4或更高版本",
+          "约4GB可用内存与openssl（Windows可用Node替代）",
+          "集群扫描需要kubectl及其上下文"
+        ],
+        "limits": [
+          "仅覆盖社区版自托管安装，不涉及其他版本",
+          "集群扫描需地址可被扫描Pod访问，不能使用localhost",
+          "本地集群若需host.docker.internal解析，修改/etc/hosts需sudo",
+          "无法为本地集群找到容器可解析且证书覆盖的名称时停止该步骤",
+          "不覆盖已有secret-key、.env、cluster/kubeconfig、docker-compose.override.yml"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret",
+          "installs_packages"
+        ],
+        "tags": [
+          "运维部署",
+          "安全",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Install and configure a self-hosted CybeDefend AppSec Community Edition with Docker Compose, on a server, behind HTTPS or with scans on a Kubernetes cluster."
+          },
+          {
+            "field": "does",
+            "quote": "confirms once, then writes the settings, connects the cluster and starts the stack."
+          },
+          {
+            "field": "does",
+            "quote": "Docker with Docker Compose 2.24.4 or later: `docker compose version`."
+          },
+          {
+            "field": "does",
+            "quote": "`secret-key`, only if it does not exist:"
+          },
+          {
+            "field": "inputs",
+            "quote": "Ask for the domain only when the operator wants a server:"
+          },
+          {
+            "field": "inputs",
+            "quote": "`<ctx>` is the context the operator chose."
+          },
+          {
+            "field": "outputs",
+            "quote": "`CYBEDEFEND_SETUP_TOKEN` to a fresh `openssl rand -base64 32`, written straight into the file;"
+          },
+          {
+            "field": "outputs",
+            "quote": "**The kubeconfig**, only if `cluster/kubeconfig` does not exist."
+          },
+          {
+            "field": "scenarios",
+            "quote": "This skill is for the rest: a server, HTTPS, scans on a Kubernetes cluster, the MCP server off."
+          },
+          {
+            "field": "scenarios",
+            "quote": "*Import only*: any scanner's SARIF (and a CycloneDX SBOM with an SCA import) is sent to the API."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`https://github.com/CybeDefend/cybedefend`, with Docker Compose."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "About 4 GB of RAM free for the containers, and `openssl`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`kubectl` and its contexts: `kubectl config get-contexts`."
+          },
+          {
+            "field": "limits",
+            "quote": "both must be addresses the pods reach, never `localhost`."
+          },
+          {
+            "field": "limits",
+            "quote": "if there is none, say so and stop this step."
+          },
+          {
+            "field": "limits",
+            "quote": "**Never overwrite what the operator already has**"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`git clone https://github.com/CybeDefend/cybedefend <dir>`"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/cybedefend/SKILL.md",
+      "blob_sha": "e8b4449c072014f864c010999d81bf70eb8682ad",
+      "source_url": "https://github.com/CybeDefend/cybedefend/blob/ffa25ee190c208440c519d31b32dd8172930f9ed/skills/cybedefend/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "cybedefend",
+        "description": "Full security audit of the repository you are working in, in one command, before each deploy. The first run sets everything up by itself and asks nothing (the open source CybeDefend dashboard on this machine, its token, the project, the MCP server, a default policy). The open source scanners that fit the stack run, then the AI scanner, which is you, the coding agent, following CybeDefend's method, reviewing every entry point for the flaws static scanners cannot see (business logic, rights betwee"
+      },
+      "excerpt": "---\nname: cybedefend\ndescription: Full security audit of the repository you are working in, in one command, before each deploy. The first run sets everything up by itself and asks nothing (the open source CybeDefend dashboard on this machine, its token, the project, the MCP server, a default policy). The open source scanners that fit the stack run, then the AI scanner, which is you, the coding agent, following CybeDefend's method, reviewing every entry point for the flaws static scanners cannot see (business logic, rights between users, flaws that only show when the code runs) and proving each with an exploit written as a test. Every scanner finding is judged against the code. Everything goes to the dashboard, the team's policies give the verdict, and the audit opens as one page. /cybedefend deep reviews every function, with several agents. Use when the user types /cybedefend, asks for a security check, a security review or an audit of their code, or asks \"can I ship this\"; also when they ask whether a piece of this code is safe.\n---\n\n# CybeDefend\n\n**A question, not a run.** When the user asks whether a piece of this code is safe (this route, this upload, this permission check) and did not ask for the audit, answer from the families of [audit.md](audit.md), on the code they point at, with file and line. Then offer `/cybedefend` in one line: the whole repository, each flaw proven by a test. Run no script and send no opening block for a question. Everything below is the run.\n\n**Your first message, before any tool call.** Send the user this block, exactly as it is, in one code block, with no word before it. Write it as text in your reply: a block you only think about never reaches their screen. Do not list a folder, read a file or run a command first: this page holds everything you need to start. Whoever is or is not at the screen, the run opens with it:\n\n```\n ████ █   █ ████  █████ ████  █████ █████ █████ █   █ ████\n█      █ █  █   █ █     █   █ █     █     █     ██  █ █   █\n█       █   ████  ████  █   █ ████  ████  ████  █ █ █ █   █\n█       █   █   █ █     █   █ █     █     █     █  ██ █   █\n ████   █   ████  █████ ████  █████ █     █████ █   █ ████\nOne skill. A full security audit.\n\n1. Scanners    the open source scanners that fit this repository\n2. AI scanner  every entry point, each flaw proven by a test\n3. Triage      every scanner finding judged against this code\n4. Dashboard   everything sent, the team's policies decide\n5. Report      what blocks, and the fix for each\n```\n\nYour first command comes right after it: `node <skill>/scripts/start.mjs` (step 1 below).\n\n`/cybedefend` is a full audit of the repository open in this session, in one command. The user types nothing else: no token to copy, no file to edit, no server to start. It answers **SHIP**, **SHIP, N to fix** (it can ship, and here is what to fix: what the team's policies list, the flaws proven below high), or **NOT YET** (a flaw proven by an exploit test at high or critical severity), with the fix for each. A secret found in the code is always reported with its file, line and kind, and counts in what to fix. Two layers feed it, and the second is why this skill exists.\n\n1. **The AppSec scanners, open source.** Open source tools, run and sent to the dashboard through [`CybeDefend/cybedefend-scanners`](https://github.com/CybeDefend/cybedefend-scanners), the integration layer: code, dependencies, secrets, infrastructure as code, CI/CD, containers. They find the known patterns, fast.\n2. **The AI scanner, run by you, the coding agent.** You follow CybeDefend's method ([audit.md](audit.md)) with the scanners' results and a map of every entry point. You read what the code is meant to do (who may see what, who may do what, which step must come first) and hunt what breaks it. Each flaw is proven by an exploit written as a test in the repository. No other model and no API key: the AI is you.\n\n**`<skill>`** below is the folder that holds this file (for example `.claude/skills/cybedefend`). Run every command from the repository, with that folder in front of the script: `node <skill>/scripts/setup.mjs`. Every script is Node, so the commands are the same on macOS, Linux, Windows (PowerShell, cmd or Git Bash) and WSL, forward slashes included. Write each command out in full every time, `node` and the path as two words. Never keep them in a shell variable or an alias, and never put quotes around the whole command: zsh, the default shell on macOS, then takes `node <skill>/scripts/...` as the name of one file and the command fails with exit 127. Read the pages of this skill with your file tool, or with one `cat` per page: a separator between two of them such as `echo ======` fails there too, because zsh looks up a word that starts with `=` as a command.\n\n## Show the work\n\nThe user watches this command. What they must see at every moment: the plan, where the run is in it, and what it has found so far. A minute with nothing on the screen reads as a command that hangs.\n\n- **Open with the name and the plan.** The block at the top of this page is your first message, before any command: the name, then the five steps. Say each step as it starts and as it ends. When a task or plan tool is in your own tool list for this session, the steps go there too, so the user watches them tick. Look at that list before you call one: a tool this session does not have fails in red on the user's screen, and the run needs none.\n- **The run is live in the browser.** `start.mjs` opens a page on this machine (`.cybedefend/out/watch.html`): each scanner as it runs, the count of the AI scanner, each flaw the moment its test proves it, then the verdict. The scripts feed it: you write nothing in it. Its output has a line `live view:` that says where the page is and whether it opened in the browser: tell the user in one line, in the words of that line, and never say a browser shows it when that line does not. With nobody at the screen, `start.mjs --no-open`.\n- **The scan, tool by tool.** `start.mjs` ends on the scan tool by tool (`THE SCAN, TOOL BY TOOL`: which tools ran, on what, what each found and in how long, and why the others stayed out), then on its line `START: ...`, which gives one message for the user, in quotes: the same scan as a sentence, then what the triage does in this run. Write that message as text in your reply as soon as the command returns. The user's screen folds a command's output, and what you only think never reaches it: what you do not write in a message, they never read. The report gives the scan again, tool by tool.\n- **The count of the AI scanner.** `node <skill>/scripts/cybedefend.mjs progress` ([audit.md](audit.md), \"Say where you are\") prints one line with a bar (`AI scanner  ██████████░░░░░░░░░░  14/28 entry points, 3 flaws proven, 1 lead`). Run it after the map, after each file and at each proof, and show its line as it is each time.\n- **Say what you find when you find it.** One short line as each thing happens, never a summary held for the end: \"26 entry points to review\", \"12 of 26 reviewed, 3 flaws so far\", \"proof written, it fails for the reason: bob deleted alice's task\", \"triage: 284 advisories judged, 31 true positives on 9 packages, 253 set aside\". A flaw is news: say it in the words of the person it hurts.\n- **In `/cybedefend audit` and `/cybedefend deep`, the review is checked by agents that did not write it.** `/cybedefend` itself starts neither check: it is the quick command. There, when the review ends, two sub-agents start at once: one looks for what it missed (entry points with no row, checks named nowhere), one tries to break each proof. Say it in one line when they start, and their result in one line each when they return (\"coverage check: 2 entry points added\", \"second agent: 6 of 6 proofs hold\"). [audit.md](audit.md) has their briefs.\n- **Split the work, and say so.** When your harness can run a sub-agent in the background, the triage always goes to one, started right after the scan",
+      "card": {
+        "title_zh": "CybeDefend 安全审计",
+        "purpose_zh": "对当前仓库做一次完整安全审计：运行开源扫描器，由编码代理按 CybeDefend 方法审查每个入口点并用测试证明漏洞，结果送入本机仪表盘，按团队策略给出 SHIP / NOT YET 结论与修复建议。",
+        "does": [
+          "首次运行自动完成环境搭建：本机开源仪表盘、令牌、项目、MCP 服务器与默认策略",
+          "运行适配当前技术栈的开源扫描器，覆盖代码、依赖、密钥、IaC、CI/CD、容器",
+          "由编码代理作为 AI 扫描器审查每个入口点，查找静态扫描器看不到的业务逻辑、越权与运行时缺陷",
+          "为每个已证实漏洞在仓库中编写利用测试作为证明",
+          "对每条扫描器发现结合代码进行判定（triage）",
+          "把结果送入仪表盘并生成单页审计报告，给出阻断项与修复方案"
+        ],
+        "inputs": [
+          "用户输入 `/cybedefend` 或提出安全检查、安全审查、代码审计、能否上线等请求",
+          "当前会话中打开的仓库",
+          "技能目录路径（用于执行 `node [skill]/scripts/...` 命令）",
+          "可选 `/cybedefend deep` 对每个函数做多代理深度审查"
+        ],
+        "outputs": [
+          "SHIP、SHIP, N to fix 或 NOT YET 结论及每项修复建议",
+          "本机实时页面 `.cybedefend/out/watch.html`（扫描器进度、AI 扫描计数、漏洞证明与结论）",
+          "逐工具扫描结果（THE SCAN, TOOL BY TOOL）与 `START: ...` 消息",
+          "AI 扫描进度行（入口点、已证明漏洞、线索计数）",
+          "单页审计报告",
+          "仓库中的漏洞利用测试文件"
+        ],
+        "scenarios": [
+          "部署前对仓库做一次完整安全审计",
+          "用户询问某段代码（路由、上传、权限检查）是否安全",
+          "用户问“这个能上线吗”",
+          "用 `/cybedefend deep` 对每个函数做多代理深度审查"
+        ],
+        "prerequisites": [
+          "本机安装 Node（所有脚本均为 Node 脚本）",
+          "在仓库目录下执行命令，并以技能所在文件夹作为脚本路径前缀",
+          "首次运行需能自动搭建本机开源 CybeDefend 仪表盘、令牌、项目、MCP 服务器与默认策略",
+          "需要能访问 `CybeDefend/cybedefend-scanners` 集成层以运行开源扫描器"
+        ],
+        "limits": [
+          "`/cybedefend` 是快速命令，本身不启动覆盖检查与证明复核子代理，这两项只在 audit 与 deep 中运行",
+          "AI 扫描器由当前编码代理担任，不使用其他模型或 API 密钥",
+          "命令须完整写出，不可放入 shell 变量或别名，也不可整体加引号，否则 zsh 下会以退出码 127 失败",
+          "读取技能页面时不可用 `echo ======` 之类以 `=` 开头的分隔符，zsh 会当作命令查找",
+          "无人在屏幕前时需用 `start.mjs --no-open`",
+          "仅当输出行含 `live view:` 时才可称浏览器已展示页面"
+        ],
+        "hosts": [
+          "claude-code"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "安全",
+          "代码审查",
+          "测试",
+          "自动化",
+          "运维部署"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Full security audit of the repository you are working in, in one command, before each deploy."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "The open source scanners that fit the stack run, then the AI scanner, which is you, the coding agent, following CybeDefend's method"
+          },
+          {
+            "field": "does",
+            "quote": "The first run sets everything up by itself and asks nothing (the open source CybeDefend dashboard on this machine, its token, the project, the MCP server, a default policy)."
+          },
+          {
+            "field": "does",
+            "quote": "reviewing every entry point for the flaws static scanners cannot see (business logic, rights between users, flaws that only show when the code runs) and proving each with an exploit written as a test."
+          },
+          {
+            "field": "does",
+            "quote": "Every scanner finding is judged against the code."
+          },
+          {
+            "field": "does",
+            "quote": "Everything goes to the dashboard, the team's policies give the verdict, and the audit opens as one page."
+          },
+          {
+            "field": "inputs",
+            "quote": "Use when the user types /cybedefend, asks for a security check, a security review or an audit of their code, or asks \"can I ship this\""
+          },
+          {
+            "field": "inputs",
+            "quote": "`/cybedefend` is a full audit of the repository open in this session, in one command."
+          },
+          {
+            "field": "outputs",
+            "quote": "`start.mjs` opens a page on this machine (`.cybedefend/out/watch.html`)"
+          },
+          {
+            "field": "scenarios",
+            "quote": "/cybedefend deep reviews every function, with several agents."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Every script is Node, so the commands are the same on macOS, Linux, Windows (PowerShell, cmd or Git Bash) and WSL, forward slashes included."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Run every command from the repository, with that folder in front of the script: `node <skill>/scripts/setup.mjs`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Open source tools, run and sent to the dashboard through [`CybeDefend/cybedefend-scanners`](https://github.com/CybeDefend/cybedefend-scanners), the integration layer"
+          },
+          {
+            "field": "limits",
+            "quote": "`/cybedefend` itself starts neither check: it is the quick command."
+          },
+          {
+            "field": "limits",
+            "quote": "With nobody at the screen, `start.mjs --no-open`."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

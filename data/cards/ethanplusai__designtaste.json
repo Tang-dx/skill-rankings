@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "repo": "ethanplusai/designtaste",
+  "tree_sha": "00bdb41e12e63d2452302b159a464612ef9353d4",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/design-taste/SKILL.md",
+      "blob_sha": "9b34e2bbc9c513bd800a5304b0dadd97669c19f7",
+      "source_url": "https://github.com/ethanplusai/designtaste/blob/0b262c777c625125e2030b3c36334064ff8be240/skills/design-taste/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "design-taste",
+        "description": "Inspiration-led design. Every font, color, size, theme and layout decision comes from real reference sites, never from the agent's own defaults. Use whenever you design, redesign or restyle anything visual (a website, landing page, app screen, component, portfolio, email or deck), when the person shares an inspiration link or says \"make it look like X\", \"I like the hero from this\" or \"in the style of X\", when they want it \"better\" or \"impressive\", or give you creative control. Covers finding ref"
+      },
+      "excerpt": "---\nname: design-taste\ndescription: Inspiration-led design. Every font, color, size, theme and layout decision comes from real reference sites, never from the agent's own defaults. Use whenever you design, redesign or restyle anything visual (a website, landing page, app screen, component, portfolio, email or deck), when the person shares an inspiration link or says \"make it look like X\", \"I like the hero from this\" or \"in the style of X\", when they want it \"better\" or \"impressive\", or give you creative control. Covers finding references through the DesignTaste MCP, extracting a live site's real styles with a script, cloning a whole page or just one piece of it, turning the clone into a page about their actual product, and writing the brand standard (BRAND.md) the rest of the work follows.\n---\n\n# Design taste\n\nAgents design generic things because they design from memory, an average of everything they have seen. Designers with taste start from work they admire, get very close to it, and then make it about their own product.\n\n**The rule: every design decision comes from a reference.** That covers light or dark theme, fonts, colors, type sizes, spacing, radii, buttons, imagery and layout. Each one comes from a reference the person chose or approved, or from their own brand. If you can't point to where a value came from, don't use it. Your own taste in fonts and colors is exactly the average this skill exists to avoid.\n\nPick the job:\n\n- **A whole page or site** (new or redesign): do every step below.\n- **A piece** (\"I like the hero from this\", \"their pricing table\", \"that nav\"): see [Pieces](#pieces).\n- **A small change to an existing design:** the existing site is the reference. Extract its system (step 2) and match it.\n\n## 1. Find the inspiration, and check in\n\n**Start from what they gave you:** links, a site they named, a `dt_...` DesignTaste moodboard (`get_saved_list`), or what they said about their current site. For a redesign, run the extractor on their current site too (step 2). Note what must survive (logo, product names, content, features) and what they dislike. Their current look is not a source unless they say they like it.\n\n**Otherwise find references with the DesignTaste MCP** (`https://designtaste.wtf/api/mcp/`):\n\n- `search_sites` and `find_similar_sites` in the category that matches their product: AI tools, developer tools, SaaS, product and so on. Then `get_site` with `include_image: true` on the best, reading the `observation`, `lesson` and `caution` notes.\n- Look at what the best sites of their kind do and follow the majority. Are they dark or light? Serif or sans? Product UI or photography in the hero? That is how you decide the theme and the feel, not by preference.\n\nSee [references/designtaste-mcp.md](references/designtaste-mcp.md) for search recipes.\n\n**Pick the system anchor.** One reference supplies the whole system: type, color, spacing, components. Others can each supply one named piece (a hero layout, a pricing table), rebuilt in the anchor's system. If the person gave several references, decide which one should drive the system and say which piece you'll take from each.\n\n**Check in.** For a new design or a redesign, show 3 to 6 candidates or your plan for the ones they gave, as a moodboard (`create_saved_list`). Say which you'd use as the anchor and what you'd take from each. Then end your turn and wait. If they're away or said not to ask, decide, say what you decided at the top of your report, and carry on.\n\n## 2. Extract the design system\n\nRead the real values from the live site. Don't guess them from a screenshot.\n\n```bash\nnode <skill-dir>/scripts/extract-style.mjs https://anchor.example --out refs/anchor\n```\n\nIt writes `style.md` and `style.json`:\n\n- fonts, with their weights, files and whether each is free;\n- the full type scale;\n- colors by share of the visible page;\n- buttons, radii, shadows and content width;\n- CSS variables;\n- a numbered table of sections.\n\nIt also saves `full.png`, one-screen crops and `phone.png`. Add `--section N` or `--select <css>` to extract one part. The script needs Playwright. See [references/recreating-a-design.md](references/recreating-a-design.md) for reading the output, the routes without the script, and font matching.\n\nLook at every crop, then write the spec:\n\n```\nAnchor: <site>; pieces: <piece from site, piece from site>\nTheme: <light or dark, and which references set it>\nFonts: <family and weights per role> (original, or the free match and why)\nType scale: <each role: size / weight / line height / tracking / case>\nColors: <hex per role: page, surface, ink, muted, border, accent, button>\nLayout: <content width, margins, grid, section spacing, radii, shadows>\nComponents: <nav, buttons, cards, inputs, tags: exact styles>\nImagery: <kind, size, crop, share of each screen>\nMotion: <what moves, how, when>\n```\n\nEvery line names its source. Use the anchor's fonts when they're free or licensed; otherwise use the closest free match, chosen by comparing them side by side.\n\n## 3. Clone it\n\nRebuild the anchor's page with the person's content: same section order, same layout inside each section, exact type scale, colors, spacing and components, set up as CSS variables first. Build each borrowed piece from its own extraction, in the anchor's system.\n\nThen make sure you got it right. Run the extractor on your page and compare:\n\n```bash\nnode <skill-dir>/scripts/extract-style.mjs index.html --out refs/build\nnode <skill-dir>/scripts/extract-style.mjs --compare refs/anchor/style.json refs/build/style.json\n```\n\nFix the gaps it lists, then put your screens next to the anchor's crops and fix what still differs by eye. The clone is done when someone who knows the anchor would say it's built on the same system.\n\nNever copy the anchor's logo, wordmark, written copy, photos, illustrations or font files you have no license for.\n\n## 4. Make it theirs\n\nFor a whole page or site, the clone is scaffolding, not the deliverable. Keep the system and rebuild the page around what their product actually is:\n\n- **Story.** Re-plan the sections around what their visitor needs to understand and do, in order. Keep the anchor's sections that serve that, drop the ones that don't, and add what's missing, built from the anchor's components.\n- **Their product as the imagery.** Real screenshots, real product shots or their photography, presented the way the anchor presents its own. For software, build the real interface at the anchor's fidelity. Otherwise generate images (for example with the `generate-image` skill) or use labeled stock.\n- **One signature moment from their product.** Something only this product could have, built in the anchor's language.\n- **Their brand.** Their logo and name. Their color replaces the anchor's accent only if they have one, in the same places and amounts.\n\nCheck: put the page next to the anchor. The system should read as the same family, but nobody should mistake one for the other with the names swapped. If they would, it isn't theirs yet.\n\n**Check in before a big change** that drops something they had or changes their brand.\n\n## 5. Write the brand standard\n\nFor a whole page or site, this step is required. Write `BRAND.md` at the project root: the system you built, written for the agents and people who'll touch it next. Include:\n\n- who it's for and the idea in one line;\n- voice;\n- color tokens with hex and use;\n- type;\n- layout;\n- the signature element;\n- components;\n- motion;\n- imagery;\n- accessibility;\n- a checklist;\n- where each thing lives in the code;\n- the references it came from.\n\nFor a website, also serve the file at `/brand.md` and add a `/brand` page that draws it: swatches, the type specimen and live components. Add one line to `AGENTS.md` or `CLAUDE.md`: read `BRAND.md` before you design, build or write anything. See [references/brand-standard.md](references/brand-standard.md) for the outline and what makes a good one.\n\n## 6. Show it, then go further\n\n- Lead with the anchor and pieces you",
+      "card": {
+        "title_zh": "设计品味参考驱动",
+        "purpose_zh": "让每个字体、颜色、尺寸、主题与布局决策都来自真实参考站点或用户品牌，而非代理默认审美；覆盖找参考、提取线上站点样式、克隆页面或局部、改造成用户产品页面并撰写 BRAND.md。",
+        "does": [
+          "通过 DesignTaste MCP 搜索并筛选参考站点，建立情绪板并与用户确认锚点",
+          "用脚本从线上站点提取字体、字号、颜色、组件、间距等真实设计系统",
+          "按锚点系统克隆整页或单个部件，并用对比脚本校验还原度",
+          "把克隆脚手架改造成用户产品页面，替换故事、图像与品牌",
+          "撰写 BRAND.md 品牌标准，并在网站提供 /brand.md 与 /brand 页面",
+          "对现有设计做小改动时，先提取其系统再匹配"
+        ],
+        "inputs": [
+          "用户提供的灵感链接、站点名或 dt_ 情绪板",
+          "用户对现有站点的描述与必须保留的内容",
+          "锚点站点 URL 或本地 HTML 文件",
+          "DesignTaste MCP 接口地址",
+          "用户品牌资产（logo、名称、颜色）与真实产品截图"
+        ],
+        "outputs": [
+          "style.md 与 style.json 设计系统提取结果",
+          "页面截图 full.png、单屏裁切图与 phone.png",
+          "克隆并改造后的页面或部件",
+          "对比报告（锚点与构建的样式差异）",
+          "项目根目录的 BRAND.md",
+          "网站上的 /brand.md 与 /brand 展示页"
+        ],
+        "scenarios": [
+          "设计或重做网站、落地页、应用界面、组件、作品集、邮件或演示文稿",
+          "用户分享灵感链接或说“做成 X 那样”“我喜欢这个 hero”",
+          "用户要求“更好看”“更惊艳”或交出创意控制权",
+          "对现有设计做局部小改动并保持系统一致",
+          "需要为后续代理与人员建立品牌规范文档"
+        ],
+        "prerequisites": [
+          "运行提取脚本需要 Playwright",
+          "访问 DesignTaste MCP 需网络连接",
+          "用户提供或确认参考站点与锚点",
+          "拥有可用的产品内容、截图或图像生成手段"
+        ],
+        "limits": [
+          "不得复制锚点的 logo、文字、照片、插画或无授权字体文件",
+          "无法指出出处的设计值不得使用",
+          "克隆只是脚手架，不是最终交付物",
+          "字体非免费或无授权时只能用最接近的免费替代",
+          "大改动或涉及品牌变更前需先与用户确认"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "设计/UI",
+          "前端",
+          "调研",
+          "文档",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "The rule: every design decision comes from a reference."
+          },
+          {
+            "field": "does",
+            "quote": "Read the real values from the live site. Don't guess them from a screenshot."
+          },
+          {
+            "field": "does",
+            "quote": "Rebuild the anchor's page with the person's content: same section order, same layout inside each section, exact type scale, colors, spacing and components, set up as CSS variables first."
+          },
+          {
+            "field": "does",
+            "quote": "Write `BRAND.md` at the project root: the system you built, written for the agents and people who'll touch it next."
+          },
+          {
+            "field": "does",
+            "quote": "For a website, also serve the file at `/brand.md` and add a `/brand` page that draws it: swatches, the type specimen and live components."
+          },
+          {
+            "field": "does",
+            "quote": "**A small change to an existing design:** the existing site is the reference. Extract its system (step 2) and match it."
+          },
+          {
+            "field": "inputs",
+            "quote": "**Start from what they gave you:** links, a site they named, a `dt_...` DesignTaste moodboard (`get_saved_list`), or what they said about their current site."
+          },
+          {
+            "field": "inputs",
+            "quote": "node <skill-dir>/scripts/extract-style.mjs https://anchor.example --out refs/anchor"
+          },
+          {
+            "field": "outputs",
+            "quote": "It writes `style.md` and `style.json`:"
+          },
+          {
+            "field": "outputs",
+            "quote": "It also saves `full.png`, one-screen crops and `phone.png`."
+          },
+          {
+            "field": "outputs",
+            "quote": "node <skill-dir>/scripts/extract-style.mjs --compare refs/anchor/style.json refs/build/style.json"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use whenever you design, redesign or restyle anything visual (a website, landing page, app screen, component, portfolio, email or deck)"
+          },
+          {
+            "field": "scenarios",
+            "quote": "when the person shares an inspiration link or says \"make it look like X\", \"I like the hero from this\" or \"in the style of X\", when they want it \"better\" or \"impressive\", or give you creative control."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The script needs Playwright."
+          },
+          {
+            "field": "limits",
+            "quote": "Never copy the anchor's logo, wordmark, written copy, photos, illustrations or font files you have no license for."
+          },
+          {
+            "field": "limits",
+            "quote": "If you can't point to where a value came from, don't use it."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

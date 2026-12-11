@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "repo": "DrCintas/quantum-safe",
+  "tree_sha": "2245a7eb7e4dcada0eb1e1b8dcde56fbdddc6354",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/quantum-safe/SKILL.md",
+      "blob_sha": "621ea71801b3233b3af133420005152edbbb856d",
+      "source_url": "https://github.com/DrCintas/quantum-safe/blob/bd93c57fecb2bd0a4181de4b7aac7b51099eb0bc/skills/quantum-safe/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "quantum-safe",
+        "description": "Migrates an existing codebase to post-quantum cryptography, or sets up a new project quantum-safe from the start, without breaking it. Inventories RSA/ECDSA/ECDH/X25519/Ed25519/DH/DSA use in code, dependencies, TLS/SSH config, JWTs, signing and stored data, then moves key exchange to hybrid ML-KEM (FIPS 203), signatures to ML-DSA/SLH-DSA (FIPS 204/205), symmetric crypto to AES-256/ChaCha20, and puts everything behind one crypto-agile module. Use when the user asks to make an app quantum-safe, qu"
+      },
+      "excerpt": "---\nname: quantum-safe\ndescription: Migrates an existing codebase to post-quantum cryptography, or sets up a new project quantum-safe from the start, without breaking it. Inventories RSA/ECDSA/ECDH/X25519/Ed25519/DH/DSA use in code, dependencies, TLS/SSH config, JWTs, signing and stored data, then moves key exchange to hybrid ML-KEM (FIPS 203), signatures to ML-DSA/SLH-DSA (FIPS 204/205), symmetric crypto to AES-256/ChaCha20, and puts everything behind one crypto-agile module. Use when the user asks to make an app quantum-safe, quantum-resistant or post-quantum (PQC/PQ) ready, mentions ML-KEM, Kyber, ML-DSA, Dilithium, CNSA 2.0, NIST IR 8547, \"harvest now, decrypt later\", a crypto inventory/CBOM, or crypto agility, and when starting a new project that will use TLS, encryption, signing or tokens and the user wants it future-proof.\n---\n\n# Quantum-safe\n\nMake a codebase quantum-safe the way a careful senior security engineer would: inventory first, change the riskiest things first, never break the app, never touch live secrets, and leave a written record of what is done and what is not.\n\nThe threat in one line: a quantum computer breaks RSA, DH, ECDH, ECDSA, EdDSA and X25519 outright, but only weakens symmetric crypto and hashes. Attackers can record encrypted traffic today and decrypt it later (\"harvest now, decrypt later\"), so **key exchange and key wrapping are urgent; signatures are important but not retroactive.**\n\nCurrent context (December 2026): after frontier AI labs disclosed discoveries affecting some cryptography in use, the NSA advisory *Immediate Actions to Push Toward Post-Quantum* (PP-26-4956, 2 Dec 2026) told national-security-system owners to accelerate PQC. Its inventory step flags elliptic curves other than P-384/P-521 for ECDH, ECDSA and EdDSA, and it accepts hybrid key exchange (RFC 10024). The same-day ONCD/NSA/CISA joint statement says the advances are not an immediate, widespread threat, and nothing public shows RSA, ECC or ML-KEM broken. Treat this as a reason to move faster and to rank 256-bit-curve uses (X25519, P-256, Ed25519, secp256k1) above P-384 ones; don't tell users their crypto \"is broken\".\n\n## Non-negotiable rules\n\nFollow these on every change. If a rule conflicts with a user request, stop and say so.\n\n1. **Never implement cryptography.** No hand-written ML-KEM, ML-DSA, KDF combiners, padding, constant-time comparisons or \"simple XOR\" anything. Use, in this order of preference: the language's standard library, the platform TLS stack, a mature audited library (OpenSSL 3.5+, BoringSSL, AWS-LC, Go `crypto/*`, JDK, .NET, pyca/cryptography, rustls/aws-lc-rs, libsodium). **liboqs and oqs-provider are research/prototyping libraries; their own README says not to rely on them in production.** Use them only in tests or prototypes, and say so in the report.\n2. **Keep the app working.** Run the test suite before the first change (record the baseline, including tests that already fail) and after every change. A change that makes a passing test fail is reverted or fixed before moving on. Never \"fix\" a test by weakening it, disabling TLS verification or deleting assertions.\n3. **Never break existing data or peers.** Readers accept old and new formats; writers switch to the new format. Never remove a classical algorithm from a verifier or decryptor until every producer has migrated and old data is re-encrypted or expired. Classical fallback stays on for clients that don't support PQ yet.\n4. **Never touch live secrets.** Don't read, print, rotate, regenerate, commit or delete real keys, certificates, `.env` values, KMS keys or tokens. Don't open private-key files; report their path only. You may generate throwaway keys inside test fixtures. For real keys, write the rotation steps in the report instead.\n5. **Hybrid by default for key exchange.** Use classical + ML-KEM together (e.g. `X25519MLKEM768`), so security never drops below today's level if one half fails. Pure ML-KEM only where a policy (e.g. CNSA 2.0) requires it and both ends are controlled.\n6. **When the stack can't do PQ yet, don't fake it.** Leave a `TODO(pqc): <what> — blocked on <library/version/provider>` comment at the exact spot, keep the classical code working, and list it in the report. Never pull in an unvetted package to tick a box.\n7. **Don't churn what isn't broken.** Password hashing (argon2id, scrypt, bcrypt), HMAC-SHA-256, SHA-256 inside fixed protocols (git, AWS SigV4, webhook signatures, TLS suites), and non-security hashes (cache keys, ETags, dedup) are not quantum problems. Don't \"upgrade\" them to SHA-384 and break interop. See `references/algorithms.md` → \"What NOT to change\".\n8. **Small, reversible steps.** One concern per change (and per commit, if the user wants commits). Gate risky switches behind config so they can be rolled back without a deploy where possible. Don't push, deploy, open PRs or change cloud resources unless the user asked.\n\n## Workflow\n\nCopy this checklist into your task list and work through it in order:\n\n```\n- [ ] 0. Preflight: mode, stack, clean tree, baseline tests\n- [ ] 1. Inventory: scanner + manual review → findings table\n- [ ] 2. Plan: prioritize by data lifetime, decide per finding\n- [ ] 3. Crypto module + algorithm IDs (agility first)\n- [ ] 4. Key exchange: TLS / SSH / app-level KEM → hybrid ML-KEM\n- [ ] 5. Data at rest + key wrapping\n- [ ] 6. Symmetric & hash cleanup (MD5, SHA-1, 3DES, RC4, ECB, legacy TLS)\n- [ ] 7. Signatures & tokens (ML-DSA / SLH-DSA / hybrid)\n- [ ] 8. Verify: tests, handshake checks, size limits\n- [ ] 9. Lock in: rules in CLAUDE.md / AGENTS.md, optional CI scan\n- [ ] 10. Write QUANTUM_SAFE.md and report to the user\n```\n\n### 0. Preflight\n\n- **Mode.** If the folder has application code, it is an *existing app*: migrate. If it is empty or a fresh scaffold, it is a *new app*: build with the defaults in \"New projects\" below. If unsure, ask.\n- **Safety net.** Check `git status`. If there are uncommitted changes that aren't yours, tell the user and ask before proceeding. Suggest a dedicated branch (e.g. `pqc-migration`); create branches or commits only if the user wants them.\n- **Stack.** Identify languages, frameworks, crypto libraries and their versions, runtime versions (`go.mod` `go` line, `.nvmrc`/`engines`, `pyproject`, Java release, .NET TFM), the OpenSSL the runtime links against, web server / proxy / load balancer configs, Dockerfiles and base images, IaC (Terraform, Helm, CloudFormation).\n- **Baseline tests.** Find and run the test command (CI config is the best source of truth). Record pass/fail counts. If there are no tests, say so and write focused tests for every crypto path you touch before you change it.\n- **Load the stack reference** for each language present: `references/stacks/<lang>.md` (go, python, node, java, dotnet, rust, other). Version support is the #1 source of mistakes; check the installed versions against the table there.\n\n### 1. Inventory\n\nRun the bundled scanner from the project root (Python 3.9+, no dependencies, read-only, redacts secrets):\n\n```bash\npython3 <skill-dir>/scripts/pqc_scan.py . --format markdown\n```\n\n`<skill-dir>` is the folder containing this SKILL.md. Use `--format json` to process results, `--include-tests` to also scan test files. The scanner is a **starting point, not the answer**: it finds patterns, you confirm them. Then review manually, because grep can't see:\n\n- crypto done implicitly by frameworks (session cookies, CSRF tokens, OAuth/OIDC libraries, ORMs with encrypted fields, gRPC/HTTP clients relying on default TLS);\n- algorithms chosen by config or env (`JWT_ALG`, `ssl_ecdh_curve`, KMS key specs) and by infrastructure outside the repo (CDN, load balancer, managed DB, auth provider, cloud KMS, VPN, service mesh);\n- stored artifacts: encrypted columns/blobs, wrapped data keys, signed URLs, license keys, backups, archived signatures.\n\nClassify each finding with `references/inventory.md` (category, quantum risk, data lifetime, who controls it). Record th",
+      "card": {
+        "title_zh": "量子安全迁移",
+        "purpose_zh": "把现有代码库迁移到后量子密码，或让新项目从一开始就量子安全，同时不破坏应用、不触碰真实密钥，并留下书面记录。",
+        "does": [
+          "盘点代码、依赖、TLS/SSH 配置、JWT、签名与存储数据中的 RSA/ECDSA/ECDH/X25519/Ed25519/DH/DSA 使用",
+          "按数据寿命排优先级，先改风险最高的部分，再逐步迁移",
+          "把密钥交换迁到混合 ML-KEM，签名迁到 ML-DSA/SLH-DSA，对称加密迁到 AES-256/ChaCha20",
+          "建立统一的密码敏捷模块与算法标识，便于后续替换",
+          "清理 MD5、SHA-1、3DES、RC4、ECB、旧版 TLS 等遗留弱算法",
+          "运行测试与握手检查验证改动，并编写 QUANTUM_SAFE.md 报告"
+        ],
+        "inputs": [
+          "现有代码库或新项目脚手架",
+          "项目根目录（用于运行扫描脚本）",
+          "语言、框架、密码库与运行时版本信息",
+          "测试命令与基线测试结果",
+          "TLS/SSH、代理、容器与 IaC 配置"
+        ],
+        "outputs": [
+          "密码使用盘点结果表（findings table）",
+          "迁移计划与逐项处理决定",
+          "密码敏捷模块与算法标识",
+          "改动后的代码与配置",
+          "QUANTUM_SAFE.md 书面记录",
+          "给用户的迁移报告，含未完成项与密钥轮换步骤"
+        ],
+        "scenarios": [
+          "用户要求让应用具备量子安全或后量子（PQC）能力",
+          "用户提到 ML-KEM、Kyber、ML-DSA、Dilithium、CNSA 2.0、NIST IR 8547",
+          "用户担心“先存后解”攻击或需要密码清单/CBOM",
+          "用户希望提升密码敏捷性",
+          "新项目将使用 TLS、加密、签名或令牌，希望面向未来"
+        ],
+        "prerequisites": [
+          "Python 3.9+ 用于运行自带扫描脚本（无依赖、只读、会脱敏）",
+          "已确认项目模式：现有应用迁移或新项目",
+          "检查 git status，确认没有他人未提交改动",
+          "找到并运行测试命令，记录基线通过/失败数",
+          "按语言加载 references/stacks/[lang].md 并核对已安装版本"
+        ],
+        "limits": [
+          "禁止自行实现密码学，只能用标准库、平台 TLS 栈或成熟审计库",
+          "liboqs 与 oqs-provider 仅可用于测试或原型，不得用于生产",
+          "改动不得让已通过的测试失败，不得削弱测试或关闭 TLS 校验",
+          "在全部生产者迁移且旧数据重加密或过期前，不得移除经典算法",
+          "不得读取、打印、轮换、提交或删除真实密钥、证书、.env、KMS 密钥或令牌",
+          "栈尚不支持 PQC 时不得造假，只能留 TODO(pqc) 注释并列入报告",
+          "密码哈希、HMAC-SHA-256、固定协议内 SHA-256 及非安全哈希不应改动",
+          "未经用户要求不得推送、部署、开 PR 或更改云资源"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "安全",
+          "后端",
+          "运维部署",
+          "文档",
+          "调研"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Migrates an existing codebase to post-quantum cryptography, or sets up a new project quantum-safe from the start, without breaking it."
+          },
+          {
+            "field": "does",
+            "quote": "Inventories RSA/ECDSA/ECDH/X25519/Ed25519/DH/DSA use in code, dependencies, TLS/SSH config, JWTs, signing and stored data"
+          },
+          {
+            "field": "does",
+            "quote": "then moves key exchange to hybrid ML-KEM (FIPS 203), signatures to ML-DSA/SLH-DSA (FIPS 204/205), symmetric crypto to AES-256/ChaCha20, and puts everything behind one crypto-agile module."
+          },
+          {
+            "field": "does",
+            "quote": "inventory first, change the riskiest things first, never break the app, never touch live secrets, and leave a written record of what is done and what is not."
+          },
+          {
+            "field": "does",
+            "quote": "6. Symmetric & hash cleanup (MD5, SHA-1, 3DES, RC4, ECB, legacy TLS)"
+          },
+          {
+            "field": "does",
+            "quote": "10. Write QUANTUM_SAFE.md and report to the user"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Run the bundled scanner from the project root (Python 3.9+, no dependencies, read-only, redacts secrets):"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "**Baseline tests.** Find and run the test command (CI config is the best source of truth). Record pass/fail counts."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "**Load the stack reference** for each language present: `references/stacks/<lang>.md` (go, python, node, java, dotnet, rust, other)."
+          },
+          {
+            "field": "limits",
+            "quote": "**Never implement cryptography.** No hand-written ML-KEM, ML-DSA, KDF combiners, padding, constant-time comparisons or \"simple XOR\" anything."
+          },
+          {
+            "field": "limits",
+            "quote": "**liboqs and oqs-provider are research/prototyping libraries; their own README says not to rely on them in production.**"
+          },
+          {
+            "field": "limits",
+            "quote": "**Never touch live secrets.** Don't read, print, rotate, regenerate, commit or delete real keys, certificates, `.env` values, KMS keys or tokens."
+          },
+          {
+            "field": "limits",
+            "quote": "**When the stack can't do PQ yet, don't fake it.** Leave a `TODO(pqc): <what> — blocked on <library/version/provider>` comment at the exact spot"
+          },
+          {
+            "field": "limits",
+            "quote": "Don't \"upgrade\" them to SHA-384 and break interop."
+          },
+          {
+            "field": "limits",
+            "quote": "Don't push, deploy, open PRs or change cloud resources unless the user asked."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "python3 <skill-dir>/scripts/pqc_scan.py . --format markdown"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "**Small, reversible steps.** One concern per change (and per commit, if the user wants commits)."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use when the user asks to make an app quantum-safe, quantum-resistant or post-quantum (PQC/PQ) ready"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

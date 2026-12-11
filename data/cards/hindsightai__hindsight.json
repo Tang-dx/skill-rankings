@@ -1,0 +1,644 @@
+{
+  "schema": 1,
+  "repo": "hindsightai/hindsight",
+  "tree_sha": "35a99757f409052cbd959598522fcd78e03fcb35",
+  "truncated_paths": 15,
+  "skills": [
+    {
+      "skill_path": ".claude/skills/code-review/SKILL.md",
+      "blob_sha": "11de3bf89cd8f5dc07c2e85604c27b79b9707bc8",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/.claude/skills/code-review/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "code-review",
+        "description": "Review changed code against project standards. Checks for missing tests, dead code, type safety, lint issues, and coding conventions. Run after completing any implementation work."
+      },
+      "excerpt": "---\nname: code-review\ndescription: Review changed code against project standards. Checks for missing tests, dead code, type safety, lint issues, and coding conventions. Run after completing any implementation work.\nuser_invocable: true\n---\n\n# Code Review\n\nReview all changed code against the project's quality standards and coding conventions.\n\n## Code Standards\n\nRead and internalize these standards before writing code. The review steps below verify compliance.\n\n### Supported interpreters\n\n**CPython 3.11** is the baseline — what `docker/standalone/Dockerfile` ships, and what\nthe `.python-version` pin and `uv.lock` resolve for. The package supports 3.11 through\n3.14; `build-api-python-versions` in CI installs and smoke-tests each of them, so a\ndependency floor that excludes one of those interpreters is a break, not a follow-up.\n\n### Python Style\n- Python 3.11+, type hints required — and see Supported interpreters above\n- Async throughout (asyncpg, async FastAPI)\n- Pydantic models for request/response\n- Ruff for linting (line-length 120)\n- No Python files at project root - maintain clean directory structure\n- **Never use multi-item tuple return values** — not even for internal/private functions. Always use a dataclass or Pydantic model. No exceptions, no \"it's just two values\" shortcuts. If a function returns more than one value, define a named type for it.\n\n### Type Safety with Pydantic Models\n**NEVER use raw `dict` types for structured data** — this applies to all code, including internal helpers and private functions. If the dict has known keys, it must be a dataclass or Pydantic model:\n- Use Pydantic `BaseModel` for all data structures passed between functions\n- Use `@dataclass` for lightweight internal data containers when Pydantic validation isn't needed\n- Add `@field_validator` for type coercion (e.g., ensuring datetimes are timezone-aware)\n- Avoid `dict.get()` patterns - use typed model attributes instead\n- Parse external data (JSON, API responses) into Pydantic models at the boundary\n- This catches type errors at parse time, not deep in business logic\n- The only acceptable `dict` usage is for truly dynamic/unknown keys (e.g., arbitrary metadata, JSON blobs with no fixed schema)\n\n```python\n# BAD - error-prone dict access\ndef process(data: dict) -> str:\n    return data.get(\"name\", \"\")  # No validation, silent failures\n\n# GOOD - typed and validated\nclass UserData(BaseModel):\n    name: str\n    created_at: datetime\n\n    @field_validator(\"created_at\", mode=\"before\")\n    @classmethod\n    def ensure_tz_aware(cls, v):\n        if isinstance(v, str):\n            v = datetime.fromisoformat(v.replace(\"Z\", \"+00:00\"))\n        if v.tzinfo is None:\n            return v.replace(tzinfo=timezone.utc)\n        return v\n\ndef process(data: UserData) -> str:\n    return data.name  # Type-safe, validated at construction\n```\n\n### TypeScript Style\n- Next.js App Router for control plane\n- Tailwind CSS with shadcn/ui components\n\n### Control plane on phones (390px wide)\n`globals.css` already covers the page never scrolling sideways, hover-only controls\nshowing on touch screens, and form fields not zooming on iOS. The checks below are\nthe part a shared rule can't cover:\n- Page sub-tabs use `components/ui/underline-tabs.tsx`, not a hand-rolled button row.\n- Any row of filters, toggles or buttons wraps (`flex-wrap`) or scrolls inside itself\n  (`max-w-full overflow-x-auto` with `shrink-0 whitespace-nowrap` children).\n- No fixed widths above ~340px without a phone fallback (`w-full sm:w-[420px]`,\n  `w-[min(420px,calc(100vw-1rem))]`). Side-by-side panes stack below `md`.\n- Every table goes through `components/ui/table.tsx`: it scrolls inside its own frame\n  and keeps a 40rem floor so columns don't get squashed on a phone.\n- Form sections laid out in a grid need `min-w-0` (the shared `Section` in\n  `form-layout.tsx` has it); side-by-side inputs stack below `sm`.\n- Full-height layouts use `h-dvh`/`100dvh`, not `h-screen`/`100vh` (iOS hides the\n  bottom under the URL bar otherwise).\n\n### Code Comments\n- **Always comment non-trivial technical decisions** with the reasoning behind the choice. If someone would ask \"why is it done this way?\", there should be a comment.\n- **Keep comments up to date with history** — when changing an approach, update the comment to explain what was tried before and why it was changed. Comments serve as a tracker of previous implementations that likely had problems.\n- Don't comment obvious code — only where the \"why\" isn't self-evident from the code itself.\n\n```python\n# BAD - no context for future readers\nresults = await asyncio.gather(*tasks, return_exceptions=True)\n\n# GOOD - explains the non-obvious choice\n# Use return_exceptions=True to avoid cancelling sibling tasks on failure.\n# Previously we used TaskGroup but it cancelled all tasks when one failed,\n# causing partial writes that left orphaned entity links (see #412).\nresults = await asyncio.gather(*tasks, return_exceptions=True)\n```\n\n### API Layer & Data Access\n- **No direct database access in `api/http.py`** (or any API router). HTTP handlers must not build SQL, call `acquire_with_retry` / `conn.fetch` / `conn.fetchrow` / `conn.execute`, or reference `fq_table(...)`. All persistence and queries live in `MemoryEngine` (the engine layer). A handler parses/validates the request, calls an engine method, shapes the HTTP response, and maps domain results to status codes (e.g. a `None` return → 404).\n- **Authentication/tenancy is enforced inside each engine method, not assumed by the handler.** Every engine method that touches bank-scoped data must authenticate via `request_context` — typically `await self._authenticate_tenant(request_context)` (often indirectly through `get_bank_profile(...)`) — so the correct tenant schema is resolved before any query runs. Handlers must thread `request_context` through to the engine method; never query a tenant-scoped table assuming the schema is already set.\n- Engine methods return typed models (Pydantic/dataclass), not raw dicts (see Type Safety).\n- **Every list endpoint paginates, following the existing ones.** A `GET` that returns a collection whose size grows with the data (banks, documents, memories, entities, operations, webhook deliveries, audit logs, …) must take `limit`/`offset` and bound its result — an unbounded list is an unbounded payload plus unbounded per-row work (per-item counts, config resolution, embedding hydration). Copy the shape `list_documents` uses, don't invent a new one: `limit: Annotated[int, Query(ge=0), TRIM_TO_PAGE] = 100` and `offset: int = Query(default=0, ge=0)` on the handler (a limit over the cap is trimmed, not refused — see `hindsight_api/pagination.py`; `test_every_endpoint_that_takes_a_limit_trims_it` fails on a plain `Query`), matching keyword args on the engine method, and a response carrying the page **plus `total`, `limit`, `offset`** so a client knows when to stop. Add a `q` search param when the collection is something a user picks from in a UI — client-side filtering only ever sees the loaded page. Bounded-by-construction endpoints are the exception, not the rule: a tree/export that is whole-structure by design, or a table capped at write time (e.g. `observation_history` / `mental_model_history`, trimmed to `*_max_entries` on insert). If it isn't bounded, paginate it.\n\n### HTTP Middleware\n- **Never add a `BaseHTTPMiddleware`** — that means no `@app.middleware(\"http\")` (the decorator installs one) and no `add_middleware(SomethingSubclassingBaseHTTPMiddleware)`. Starlette runs each such middleware's downstream app in a **child task**, piping the request and response through a pair of anyio memory-object streams. That costs a task spawn plus several scheduling hops per request, and because the cost is *scheduling*, it grows exactly when the event loop is already contended: removing the API's two of them took `/health/live` from ~2.4k to ~7.9k rps and p99 from ~107ms to ~18ms at the same concurrency (#4235). It also breaks `Requ",
+      "card": {
+        "title_zh": "代码审查规范",
+        "purpose_zh": "对改动代码按项目质量标准和编码约定进行审查，检查缺失测试、死代码、类型安全、lint 问题与编码规范，建议在完成实现工作后运行。",
+        "does": [
+          "按项目质量标准与编码约定审查所有改动代码",
+          "检查缺失测试、死代码、类型安全、lint 问题与编码规范",
+          "核对 Python 风格要求（3.11+、类型提示、异步、Pydantic、Ruff 行长 120）",
+          "核对 Pydantic 类型安全规则，禁止结构化数据使用裸 dict",
+          "核对 API 层与数据访问规则（路由不直连数据库、引擎内鉴权、列表分页）",
+          "核对 HTTP 中间件限制与手机端 390px 布局检查项"
+        ],
+        "inputs": [
+          "改动的代码",
+          "项目质量标准与编码约定"
+        ],
+        "outputs": [],
+        "scenarios": [
+          "完成任何实现工作后的代码审查",
+          "检查改动是否符合 Python 风格与类型安全要求",
+          "检查 API 路由是否绕过引擎层直连数据库",
+          "检查列表端点是否实现分页",
+          "检查控制面在手机宽度下的布局合规性"
+        ],
+        "prerequisites": [
+          "项目已定义质量标准与编码约定",
+          "Python 基线为 CPython 3.11，支持 3.11 至 3.14"
+        ],
+        "limits": [
+          "原文仅为规范摘录，未给出具体审查执行流程或输出格式",
+          "规则针对特定项目技术栈（asyncpg、FastAPI、Next.js、Tailwind、shadcn/ui）",
+          "部分内容在原文中被截断"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "代码审查",
+          "测试",
+          "后端",
+          "前端",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Review changed code against project standards. Checks for missing tests, dead code, type safety, lint issues, and coding conventions. Run after completing any implementation work."
+          },
+          {
+            "field": "does",
+            "quote": "Review all changed code against the project's quality standards and coding conventions."
+          },
+          {
+            "field": "does",
+            "quote": "**CPython 3.11** is the baseline"
+          },
+          {
+            "field": "does",
+            "quote": "**NEVER use raw `dict` types for structured data**"
+          },
+          {
+            "field": "does",
+            "quote": "**No direct database access in `api/http.py`** (or any API router)."
+          },
+          {
+            "field": "does",
+            "quote": "**Every list endpoint paginates, following the existing ones.**"
+          },
+          {
+            "field": "does",
+            "quote": "**Never add a `BaseHTTPMiddleware`**"
+          },
+          {
+            "field": "does",
+            "quote": "Page sub-tabs use `components/ui/underline-tabs.tsx`, not a hand-rolled button row."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The package supports 3.11 through\n3.14"
+          },
+          {
+            "field": "limits",
+            "quote": "It also breaks `Requ"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".claude/skills/figure/SKILL.md",
+      "blob_sha": "e8ed5731b85aba46a6ccc583a74ce5fabe2849a7",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/.claude/skills/figure/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "figure",
+        "description": "Draw an animated figure (boxes, arrows, moving data) as one self-contained SVG for a GitHub README, PR, issue or blog post. Use when a change or an explanation needs a diagram — how a request flows, what a background job does, what a feature changed — or when the user asks for a diagram, figure, animation or \"show it visually\". The docs site's own pages use the interactive player instead (see step 4)."
+      },
+      "excerpt": "---\nname: figure\ndescription: Draw an animated figure (boxes, arrows, moving data) as one self-contained SVG for a GitHub README, PR, issue or blog post. Use when a change or an explanation needs a diagram — how a request flows, what a background job does, what a feature changed — or when the user asks for a diagram, figure, animation or \"show it visually\". The docs site's own pages use the interactive player instead (see step 4).\nuser_invocable: true\n---\n\n# Figure\n\nOne animated SVG, no scripts, no upload: it renders and plays anywhere markdown does — GitHub\nREADME, PR and issue comments, blog posts, Notion. Sharp at any size, and it follows the reader's\nlight or dark theme.\n\nFigures are [Giotto](https://github.com/nicoloboschi/giotto) diagrams: one JSON document, the same\nformat the docs site's interactive figures use (`hindsight-docs/figures/*.json`).\n\n**You write the diagram JSON — never SVG.** One command renders it. No build, no browser.\n\n## 1. Write the diagram\n\n**Do not save it as a file in the repo.** It is an input, not a deliverable — pipe it in (step 2),\nand the rendered SVG keeps a copy of it for you.\n\n```json\n{\n  \"title\": \"Retain\",\n  \"speed\": 2000,\n  \"elements\": [\n    { \"id\": \"root\", \"type\": \"group\", \"children\": [\"agent\", \"api\", \"bank\"], \"layout\": { \"direction\": \"row\", \"gap\": 48 } },\n    { \"id\": \"agent\", \"type\": \"rectangle\", \"content\": [{ \"type\": \"title\", \"text\": \"Your AI Agent\" }] },\n    { \"id\": \"api\", \"type\": \"group\", \"label\": { \"title\": \"Hindsight API\" }, \"children\": [\"retain\"], \"layout\": { \"direction\": \"column\", \"gap\": 24 } },\n    { \"id\": \"retain\", \"type\": \"rectangle\", \"content\": [{ \"type\": \"title\", \"text\": \"Retain\" }, { \"type\": \"subtitle\", \"text\": \"LLM extraction\" }] },\n    { \"id\": \"bank\", \"type\": \"group\", \"label\": { \"title\": \"Memory Bank\" }, \"children\": [\"facts\", \"obs\"], \"layout\": { \"direction\": \"column\", \"gap\": 28 } },\n    { \"id\": \"facts\", \"type\": \"cylinder\", \"content\": [{ \"type\": \"title\", \"text\": \"Facts\" }, { \"type\": \"subtitle\", \"text\": \"world · experience\" }] },\n    { \"id\": \"obs\", \"type\": \"cylinder\", \"content\": [{ \"type\": \"title\", \"text\": \"Observations\" }] },\n    { \"id\": \"call\", \"type\": \"arrow\", \"route\": \"curved\", \"start\": { \"id\": \"agent\" }, \"end\": { \"id\": \"retain\" }, \"label\": { \"text\": \"retain()\" } },\n    { \"id\": \"store\", \"type\": \"arrow\", \"route\": \"curved\", \"start\": { \"id\": \"retain\" }, \"end\": { \"id\": \"facts\" }, \"label\": { \"text\": \"extract\" } },\n    { \"id\": \"consolidate\", \"type\": \"arrow\", \"route\": \"curved\", \"start\": { \"id\": \"facts\" }, \"end\": { \"id\": \"obs\" }, \"label\": { \"text\": \"consolidate\" }, \"quiet\": true }\n  ],\n  \"scenes\": [\n    {\n      \"label\": \"retain()\",\n      \"beats\": [\n        { \"edges\": { \"edge\": \"call\", \"data\": \"“Alice joined Google in March”\" }, \"say\": \"Your agent sends what happened.\" },\n        {\n          \"edges\": \"store\",\n          \"show\": { \"facts\": [{ \"tag\": \"world\", \"tone\": \"blue\", \"text\": \"Alice joined Google\", \"meta\": \"Mar 2026\", \"mark\": \"new\" }] },\n          \"say\": \"An LLM pulls out the facts.\"\n        },\n        {\n          \"edges\": \"consolidate\",\n          \"ms\": 2600,\n          \"show\": { \"obs\": [{ \"text\": \"Alice works at Google\", \"meta\": \"2 sources\" }] },\n          \"say\": \"The worker merges them into one belief.\"\n        }\n      ]\n    }\n  ]\n}\n```\n\n**Elements** — a flat list. A `group` lists its `children` by id and lays them out\n(`layout: { direction: \"row\" | \"column\", gap, align }`); a `label: { title }` draws a frame around\nit. Children line up at the top/left unless the layout says otherwise: use `align: \"center\"` in rows\nand `align: \"stretch\"` in columns (equal-width boxes), as the docs figures do. `rectangle` boxes are the things that _do_ something; `cylinder` is data at rest; `diamond` is a\ndecision. A box's `content` is blocks: `title`, `subtitle`, `text`, `list`, `chips`, `code`. Give every\nelement a stable `id`.\n\n**Arrows** — `{ type: \"arrow\", start: { id }, end: { id }, label?: { text }, route: \"curved\", around?, quiet? }`;\nthe ends name a box _or a group_. `around: \"above\" | \"below\"` arcs over the boxes in between;\n`quiet: true` draws the arrow only while a scene uses it (for long arrows that would cut across).\n\n**Scenes and beats** — each scene is one story the figure tells; the SVG plays them in a loop. A beat\nis one moment: `edges` (an arrow id, `{ edge, back, data }` for a reverse hop or a data chip, or an\narray to run several at once), `say` (the caption), `show` (fills the card inside a box until the\nscene ends), `light` (highlight boxes for that beat; on the scene, for the whole scene), `ms` (how\nlong the beat lasts).\n\n**Card rows** — `{ tag?, tone?, text, meta?, mark?, mono? }`. `tone` is `blue | purple | green |\norange | red | gray`. Use `tag` for the kind of thing (`world`, `user`, `page`), `meta` for a detail,\nand `mark` for what happened to it (`new`, `✓`, `cited`, `↻`). `**bold**` and `` `code` `` work in\nany text.\n\nThe full format is the `FORMAT` text in `node_modules/giotto/lib/edit.js`. The 13 figures in\n`hindsight-docs/figures/` are working examples — the fastest start is copying the closest one.\n\nKeep it honest and specific: real example data beats placeholders, and every claim in a label,\ncard or caption must match what the code actually does — check the code, don't assume.\n\n## 2. Render it — from stdin, so nothing is left on disk\n\n```bash\nnpx giotto export - path/to/out.svg <<'DOC'\n{ \"title\": …, \"elements\": […], \"scenes\": […] }\nDOC\n```\n\n`giotto` comes from the docs site's dependencies (`npm install` at the repo root). The quoted\n`<<'DOC'` heredoc passes the JSON through untouched, and the only file produced is the SVG. Layout\nand scene warnings print on stderr: fix them. A reference to an element that doesn't exist (an arrow\nend, a group child, a box a scene fills) is an error: the export fails and writes nothing.\n\nOther forms:\n\n```bash\nnpx giotto export hindsight-docs/figures/retain.json out.svg   # a docs figure, as an SVG\nnpx giotto export doc.json out.svg --theme dark --static       # one still frame, dark\nnpx giotto spec out.svg                                        # print the diagram an SVG carries\n```\n\nEvery SVG embeds its diagram in `<metadata id=\"giotto-doc\">`, so a figure stays editable without\nanyone keeping the JSON: read it back with `giotto spec`, change what you need, render again.\n\n## 3. Look at it before you ship it\n\nAlways. Text that overflows its box, an arrow crossing a box, a caption that does not match what is\nmoving — obvious on sight, invisible in the source.\n\n```bash\ncd $(dirname out.svg) && python3 -m http.server 8777 &   # the browser tool blocks file:// URLs\n```\n\nThen open `http://localhost:8777/out.svg`, screenshot it, wait a few seconds and screenshot again to\ncatch a later beat. `open out.svg` works too when a human is watching.\n\n## 4. Put it where it belongs\n\n- **PR or issue comment** — commit the SVG on the branch, then reference its raw URL:\n  `![figure](https://raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>.svg)`. GitHub renders\n  and animates it immediately.\n- **README or repo docs** — commit it and link it with a relative path.\n- **Blog post** — `hindsight-docs/static/img/blog/`, referenced as `/img/blog/<name>.svg`.\n- **The docs site's own pages** — don't use an SVG. Those pages use the interactive player, which has\n  tabs, pause, speed and hover. Save the diagram as `hindsight-docs/figures/<name>.json` and put it\n  on the page:\n\n  ```mdx\n  import Figure from '@site/src/components/Figure';\n  import retain from '@site/figures/retain.json';\n\n  <Figure doc={retain} />\n  ```\n\n## What the SVG cannot do\n\nIt loops through every scene with no controls: no tabs, no pause, no hover. If the figure needs\nthose, it belongs on the docs site. Keep an SVG to one or two scenes so the loop comes back round\nquickly.\n",
+      "card": {
+        "title_zh": "动画图表SVG生成",
+        "purpose_zh": "把一段 Giotto 图表 JSON 渲染成一个自包含、无脚本的动画 SVG，用于 GitHub README、PR、issue 或博客文章中的流程与变化说明。",
+        "does": [
+          "编写 Giotto 图表 JSON（元素、箭头、场景、节拍），不手写 SVG",
+          "用 npx giotto export 从标准输入渲染出单个 SVG 文件",
+          "支持导出静态单帧、深色主题，以及用 giotto spec 从 SVG 反读图表",
+          "渲染后通过本地 HTTP 服务截图检查溢出、箭头穿框、字幕不符等问题",
+          "给出 SVG 在 PR/issue、README、博客、文档站中的放置方式"
+        ],
+        "inputs": [
+          "Giotto 图表 JSON（title、elements、scenes 等）",
+          "可选的已有图表 JSON 文件路径",
+          "可选参数：--theme dark、--static"
+        ],
+        "outputs": [
+          "一个自包含的动画 SVG 文件",
+          "内嵌于 SVG 的 giotto-doc 元数据（可反读还原图表）",
+          "stderr 上的布局与场景警告"
+        ],
+        "scenarios": [
+          "在 PR 或 issue 评论中说明请求如何流转",
+          "在 README 或仓库文档中展示后台任务做了什么",
+          "在博客文章中图解某项功能的变化",
+          "为文档站页面准备交互式图表 JSON"
+        ],
+        "prerequisites": [
+          "仓库根目录执行 npm install，giotto 来自文档站依赖",
+          "需要能运行 npx 命令的环境",
+          "检查效果时需要 python3 启动本地 HTTP 服务并截图"
+        ],
+        "limits": [
+          "SVG 只能循环播放全部场景，没有标签页、暂停、悬停控制",
+          "建议一个 SVG 只放一到两个场景，以便循环快速回到开头",
+          "引用不存在的元素会导致导出失败且不写文件",
+          "文档站自身页面应使用交互播放器而非 SVG"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "文档",
+          "设计/UI",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Draw an animated figure (boxes, arrows, moving data) as one self-contained SVG for a GitHub README, PR, issue or blog post."
+          },
+          {
+            "field": "does",
+            "quote": "**You write the diagram JSON — never SVG.** One command renders it. No build, no browser."
+          },
+          {
+            "field": "does",
+            "quote": "npx giotto export - path/to/out.svg <<'DOC'"
+          },
+          {
+            "field": "does",
+            "quote": "npx giotto export doc.json out.svg --theme dark --static       # one still frame, dark"
+          },
+          {
+            "field": "does",
+            "quote": "npx giotto spec out.svg                                        # print the diagram an SVG carries"
+          },
+          {
+            "field": "does",
+            "quote": "Always. Text that overflows its box, an arrow crossing a box, a caption that does not match what is moving — obvious on sight, invisible in the source."
+          },
+          {
+            "field": "does",
+            "quote": "**PR or issue comment** — commit the SVG on the branch, then reference its raw URL:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`giotto` comes from the docs site's dependencies (`npm install` at the repo root)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "cd $(dirname out.svg) && python3 -m http.server 8777 &   # the browser tool blocks file:// URLs"
+          },
+          {
+            "field": "limits",
+            "quote": "It loops through every scene with no controls: no tabs, no pause, no hover."
+          },
+          {
+            "field": "limits",
+            "quote": "Keep an SVG to one or two scenes so the loop comes back round quickly."
+          },
+          {
+            "field": "limits",
+            "quote": "A reference to an element that doesn't exist (an arrow end, a group child, a box a scene fills) is an error: the export fails and writes nothing."
+          },
+          {
+            "field": "limits",
+            "quote": "**The docs site's own pages** — don't use an SVG."
+          },
+          {
+            "field": "hosts",
+            "quote": "it renders and plays anywhere markdown does — GitHub\nREADME, PR and issue comments, blog posts, Notion."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".claude/skills/hs-release/SKILL.md",
+      "blob_sha": "62477afecb08cf7f00e0dd1575060acea4bad679",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/.claude/skills/hs-release/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "hs-release",
+        "description": "Cut a core Hindsight release (vX.Y.Z) and open the changelog + blog PR. Use when asked to cut/start a release, bump the version, or publish a new Hindsight version."
+      },
+      "excerpt": "---\nname: hs-release\ndescription: Cut a core Hindsight release (vX.Y.Z) and open the changelog + blog PR. Use when asked to cut/start a release, bump the version, or publish a new Hindsight version.\nuser_invocable: true\n---\n\n# Hindsight Release\n\nCut a **core** Hindsight release and open the accompanying changelog/blog PR. This is for the core\nproduct version (API, clients, CLI, control plane, Helm). **Integrations are versioned\nindependently** — use `scripts/release-integration.sh` for those, not this skill.\n\nThe release is **irreversible and outward-facing**: it tags a version and pushes it straight to\n`main`, which triggers CI that publishes packages to PyPI / npm / Helm. Confirm the version number\nand that the intended fixes are already merged to `main` before you start.\n\n## Step 0 — Pre-flight\n\n1. **Decide the base.** A release is cut from the latest `origin/main`, never from a feature\n   branch. `git fetch origin --tags` first. Confirm the \"couple of fixes\" the user means are\n   actually merged to `main` (`git log v<prev>..origin/main --oneline`).\n2. **Find where `main` is checked out.** `main` is often already checked out in a sibling worktree\n   (`git worktree list`). You **cannot** check out `main` in a second worktree — run the release in\n   the worktree that already holds it. If that worktree is dirty with throwaway cruft\n   (`.next-*` tsconfig paths, screenshots), `git stash push -u`, fast-forward to `origin/main`,\n   run the release, then `git stash pop`.\n3. **Pitfall:** never pipe the checkout in an `&&` chain like\n   `git checkout main 2>&1 | tail && git reset --hard ...` — the pipe's exit status is `tail`'s\n   (always 0), so a failed checkout won't stop the chain and the `reset` fires on the **wrong\n   branch**. Check out as its own command and verify `git branch --show-current` before resetting.\n\n## Step 1 — Cut the release\n\nRun from the worktree on a clean `main`:\n\n```bash\n./scripts/release.sh <version>     # e.g. 0.8.1  (no leading v)\n```\n\n`release.sh` bumps the version in every component, regenerates the OpenAPI spec + all client SDKs,\nupdates docs versioning, commits `Release v<version>`, tags `v<version>`, and **pushes the commit\nand tag directly to `main`**. The push triggers the `Release` GitHub Actions workflow that builds\nand publishes the packages. It is **not** a PR.\n\nVerify after: `gh run list --limit 5` should show the `Release v<version>` workflow running, and\n`git ls-remote --tags origin v<version>` should return the tag.\n\n## Step 2 — Changelog + blog PR (separate)\n\nDone **after** the tag exists, as its own PR (precedent: v0.8.0 = #2053, v0.8.1 = #2080). Work on a\nbranch off the new `main`:\n\n```bash\ngit checkout -b docs-changelog-<version> origin/main\n```\n\nOnly spin up a separate worktree (`git worktree add ../hindsight-changelog-<version> -b\ndocs-changelog-<version> origin/main`) if you can't get a clean checkout otherwise — e.g. `main` is\nheld in another worktree and the current one has work you don't want to disturb.\n\n**Branch naming:** use the `docs-` (hyphen) convention, e.g. `docs-changelog-0.8.1`. A remote\nbranch literally named `docs` exists, so any `docs/...` branch is rejected on push with\n`directory file conflict`.\n\n### Changelog\n\n```bash\nuv run --directory hindsight-dev generate-changelog <version>\n```\n\nLLM-summarizes the commits between the previous tag and `v<version>` and prepends an entry to\n`hindsight-docs/src/pages/changelog/index.md`.\n\nThe entry ends with a **Database Migrations** section listing every Alembic migration added in the\nrange, each linking to the PR that introduced it. That section is enumerated deterministically from\ngit (`--diff-filter=A` over `hindsight_api/alembic/versions/`), not by the LLM — don't hand-edit it,\nand if a migration is missing, check that its commit actually added the file in the tag range. Requires `OPENAI_API_KEY` (already in the repo\n`.env`). It excludes `hindsight-integrations/` source, but new integrations whose commits also\ntouched docs will still appear — that matches precedent, leave them in the **changelog**.\n\n### Blog post\n\nHand-write `hindsight-docs/blog/YYYY-MM-DD-version-X-Y-Z.md` (mirror an existing one; patch\nreleases are short — see `2026-06-02-version-0-7-2.md`). Guidance:\n\n- **Explain user impact, not internals/mechanism.** Lead with what the user can now do and what to\n  set. Config/env-var names are fine (developer-facing), code symbols and internals are not.\n- **Do not list integrations in the release blog.** The core blog covers core engine / API /\n  ops changes; each integration ships its own changelog. (Integrations may still appear in the\n  generated `changelog/index.md` — that's fine; just keep them out of the blog.)\n- Call out an upgrade recommendation when there are operational/data-integrity fixes.\n- Validate formatting: `npx prettier --check <blog file>`.\n\n### Sync the docs skill\n\n```bash\n./scripts/generate-docs-skill.sh\n```\n\nRefreshes `skills/hindsight-docs/references/changelog/index.md`. It will also bump\n`skills/hindsight-docs/references/openapi.json` by one version — `release.sh` regenerates the skill\n*before* bumping OpenAPI, so the skill copy lags a version in the release commit; this step syncs\nit. Expect a one-line `version` diff there; keep it.\n\n### Commit, push, PR\n\n```bash\ngit add -A\ngit commit --no-verify -m \"docs: changelog and blog post for v<version>\"\ngit push -u origin docs-changelog-<version>\ngh pr create --base main --title \"docs: changelog and blog post for v<version>\" --body \"...\"\n```\n\nExpected files in the PR: the changelog entry, the new blog post, the regenerated skill changelog\nmirror, and the skill `openapi.json` version sync.\n\n## Cleanup\n\nIf you created a temporary worktree, remove it once the PR is up\n(`git worktree remove ../hindsight-changelog-<version>`; the branch stays on origin). Restore any\nstash you popped in Step 0.\n",
+      "card": {
+        "title_zh": "Hindsight 核心版本发布",
+        "purpose_zh": "用于为 Hindsight 核心产品切出 vX.Y.Z 版本并推送标签，随后另开一个包含 changelog 与博客文章的 PR。",
+        "does": [
+          "预检：从 origin/main 切出，确认目标修复已合并，定位 main 所在 worktree",
+          "运行 release.sh 提升各组件版本、重生成 OpenAPI 与客户端 SDK、提交并打标签直接推送到 main",
+          "验证 Release 工作流已触发且远端存在对应标签",
+          "用 generate-changelog 生成 changelog 条目并前置到文档索引",
+          "手写版本博客文章并用 prettier 校验格式",
+          "同步 docs skill 后提交、推送并创建 docs-changelog 分支 PR"
+        ],
+        "inputs": [
+          "版本号（如 0.8.1，不带前导 v）",
+          "已合并到 main 的目标修复",
+          "OPENAI_API_KEY（仓库 .env 中已有）",
+          "博客文章内容（手写）"
+        ],
+        "outputs": [
+          "推送到 main 的 Release v[version] 提交与 v[version] 标签",
+          "触发的 Release GitHub Actions 发布流程",
+          "changelog/index.md 新条目（含数据库迁移章节）",
+          "hindsight-docs/blog 下的版本博客文章",
+          "同步后的 docs skill changelog 镜像与 openapi.json 版本",
+          "以 docs-changelog-[version] 为分支的 PR"
+        ],
+        "scenarios": [
+          "被要求切出或启动 Hindsight 核心版本发布",
+          "需要提升版本号并发布新版本",
+          "需要为已发布版本补写 changelog 与博客 PR"
+        ],
+        "prerequisites": [
+          "在已检出 main 的 worktree 中操作，且 main 干净并基于最新 origin/main",
+          "确认版本号与目标修复已合并到 main",
+          "仓库 .env 中已有 OPENAI_API_KEY",
+          "具备推送 main 与创建 PR 的权限"
+        ],
+        "limits": [
+          "仅适用于核心产品版本，集成版本需用 scripts/release-integration.sh",
+          "发布不可逆且对外，会直接推送 main 并触发 PyPI/npm/Helm 发布",
+          "不能在同一 worktree 之外再检出 main",
+          "分支名不能用 docs/ 前缀，须用 docs- 连字符约定",
+          "数据库迁移章节由 git 确定性枚举，不可手改",
+          "博客不列集成，只讲用户影响"
+        ],
+        "hosts": [
+          "claude-code"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret"
+        ],
+        "tags": [
+          "运维部署",
+          "文档",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Cut a **core** Hindsight release and open the accompanying changelog/blog PR."
+          },
+          {
+            "field": "does",
+            "quote": "./scripts/release.sh <version>     # e.g. 0.8.1  (no leading v)"
+          },
+          {
+            "field": "does",
+            "quote": "`release.sh` bumps the version in every component, regenerates the OpenAPI spec + all client SDKs,"
+          },
+          {
+            "field": "does",
+            "quote": "**pushes the commit\nand tag directly to `main`**."
+          },
+          {
+            "field": "does",
+            "quote": "uv run --directory hindsight-dev generate-changelog <version>"
+          },
+          {
+            "field": "does",
+            "quote": "Hand-write `hindsight-docs/blog/YYYY-MM-DD-version-X-Y-Z.md`"
+          },
+          {
+            "field": "does",
+            "quote": "gh pr create --base main --title \"docs: changelog and blog post for v<version>\" --body \"...\""
+          },
+          {
+            "field": "prerequisites",
+            "quote": "A release is cut from the latest `origin/main`, never from a feature\n   branch."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Requires `OPENAI_API_KEY` (already in the repo\n`.env`)."
+          },
+          {
+            "field": "limits",
+            "quote": "**Integrations are versioned\nindependently** — use `scripts/release-integration.sh` for those, not this skill."
+          },
+          {
+            "field": "limits",
+            "quote": "The release is **irreversible and outward-facing**"
+          },
+          {
+            "field": "limits",
+            "quote": "A remote\nbranch literally named `docs` exists, so any `docs/...` branch is rejected on push"
+          },
+          {
+            "field": "limits",
+            "quote": "That section is enumerated deterministically from\ngit (`--diff-filter=A` over `hindsight_api/alembic/versions/`), not by the LLM — don't hand-edit it"
+          },
+          {
+            "field": "limits",
+            "quote": "**Do not list integrations in the release blog.**"
+          },
+          {
+            "field": "hosts",
+            "quote": "user_invocable: true"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "git push -u origin docs-changelog-<version>"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "git commit --no-verify -m \"docs: changelog and blog post for v<version>\""
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".claude/skills/ship-it/SKILL.md",
+      "blob_sha": "187b0b09f1057cbbca9c6d80d6568c3253f98401",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/.claude/skills/ship-it/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ship-it",
+        "description": "Take a PR from review to merged — run the repo's code-review skill on it in a loop (review, fix, re-review) until nothing is left to fix, applying ALL fixes on the PR branch, wait for CI green, then squash-merge. Use when asked to \"ship it\", \"ship PR #N\", or \"review, fix and merge\" a PR."
+      },
+      "excerpt": "---\nname: ship-it\ndescription: Take a PR from review to merged — run the repo's code-review skill on it in a loop (review, fix, re-review) until nothing is left to fix, applying ALL fixes on the PR branch, wait for CI green, then squash-merge. Use when asked to \"ship it\", \"ship PR #N\", or \"review, fix and merge\" a PR.\nuser_invocable: true\n---\n\n# Ship It\n\nInput: a PR number or URL, or nothing — then use the current branch's PR (`gh pr view` with no\nargument resolves it). If the current branch has no PR yet, push it and open one with\n`gh pr create` (maintainer branch only), then continue. Goal: the PR merged with every code-review finding fixed and CI green.\n\n## 0b. A figure in the description, when the change has a shape\n\nIf the PR changes how something *flows* — a request path, a background job, what a feature does step\nby step — a picture explains it faster than the diff does. Use the `figure` skill: write a JSON\nspec, render one animated SVG, and put it at the top of the PR description. It plays in the\ndescription with no upload and no click.\n\nReference it by **commit SHA**, not branch name, or the image dies when the branch is deleted at\nmerge: `https://raw.githubusercontent.com/<owner>/<repo>/<sha>/<path>.svg`. If the SVG is not part\nof the change itself, don't commit it to the repo — render it, commit it on the PR branch only if it\nbelongs there, and otherwise keep the description's image pinned to the commit that carried it.\n\nSkip it for a fix with no shape: a one-line guard, a dependency bump, a typo.\n\n## 0. Blocker rule (applies at every step)\n\nA **blocker** is a finding whose fix would go *against the PR's goal* — the code-review\nprinciples say the thing the PR sets out to do is wrong (e.g. the PR's whole point is a raw-SQL\nhandler, a new advisory lock, a tuple-returning API, a test that asserts via SQL, dropping bank\nscoping), or fixing it would mean rewriting/removing the feature rather than polishing it.\n\nOn a blocker: **stop immediately.** Don't push, don't merge, don't partially fix. Tell the user\nwhat the PR is trying to do, which principle it conflicts with (quote the `code-review` section),\nand the options you see — then ask for confirmation with AskUserQuestion. Resume only on an explicit answer.\n\nEverything else (must fix, should fix, nits) is not a blocker: fix it all.\n\n## 0c. Track everything you start (applies at every step)\n\nWhatever you launch to verify the PR — API, worker, control plane, docs server, a pg0 instance —\nyou must stop yourself at the end (step 7), without touching anyone else's. Other Hindsight\nworktrees, servers and pytest runs share this machine.\n\n- Start background processes so you know their PID (`run_in_background`, or `cmd & echo $!`) and\n  write each one down. Note the ports you picked.\n- Need a database? Give it a **new, unique pg0 instance name** (e.g.\n  `HINDSIGHT_API_DATABASE_URL=pg0://ship-it-pr-<N>`) and write down that you created it. If you reuse\n  an instance that already existed (check `pg0 list` first), write down that it is **shared**.\n- Never `pkill -f hindsight`, `pkill -f pytest`, `killall`, or kill by port without checking the\n  PID is one of yours. Those hit other sessions.\n\n## 1. Load the PR\n\nRead the PR — title, body, linked issue, diff — so you know its goal; the blocker rule depends on it.\nIf it's `CONFLICTING`, rebase onto `origin/main` first: a conflicting PR gets **zero CI runs**, silently.\n\nWork out whether the author is a maintainer (write/maintain/admin on the repo, e.g. `nicoloboschi`).\n\n## 2. Check out the PR branch\n\nWork in the **current worktree** — don't create a new worktree or clone. Before switching, note its\nstate (current branch/commit and any uncommitted changes) so you can restore it in step 6; set\nuncommitted work aside with a WIP commit or a uniquely tagged stash (never a bare `git stash` — the\nstash stack is shared across worktrees). Then check out the PR's branch (skip if you're already on\nit). On current-branch input, ask the user if uncommitted work isn't obviously part of the PR.\n\n- **Maintainer PR:** fixes are committed and pushed to *this* branch — the PR's own head. Never open a separate fix PR.\n- **External (fork) PR:** push to the fork branch too if maintainers can modify it; otherwise stop\n  and ask the user how to proceed (follow-up PR vs. ask the contributor).\n\nBefore every push, make sure the author hasn't pushed meanwhile. If they have, read their new\ncommits and rebase yours onto their head — never force-push over work you haven't read.\n\n## 3. Review\n\nRead and follow the repo's code-review skill at its absolute path,\n`<repo>/.claude/skills/code-review/SKILL.md` (`<repo>` = `git rev-parse --show-toplevel`), against the PR's changes\n(base = `origin/<baseRefName>`). Collect every finding: must fix, should fix, and nits.\n\nClassify each against step 0. Any blocker → stop and ask.\n\n## 4. Apply ALL fixes\n\n- Fix every finding, not just the must-fixes. Stay in the PR's scope — don't refactor neighbouring code the review didn't flag.\n- Run `./scripts/hooks/lint.sh` and the tests covering the touched code (see CLAUDE.md for commands).\n  Regenerate OpenAPI/clients/docs-skill if the change requires it.\n- **Loop until clean.** One review pass is never enough: fixes introduce new findings, and the\n  review only sees what the last pass changed. So repeat — review → fix everything → review again —\n  until a full `code-review` pass returns **zero** findings of any severity (must fix, should fix,\n  nits). Don't stop at \"only nits left\", don't stop because the last pass found fewer things, and\n  don't declare done on a pass you didn't actually re-run. The only early exit is a blocker (step 0)\n  → stop and ask.\n- **Follow-up work is done here, not later.** If the PR needs more to be complete — a missing\n  piece the review or you found, a doc page, a client regen, a test — do it in this ship-it, on\n  this branch. \"Follow-up PR\" is not an option for work that belongs to this change. Only work\n  that is truly a different problem goes to an issue (step 7).\n- Commit with a message that lists what was fixed, then push to the PR branch.\n\nDon't post a review comment on a maintainer's PR — findings go in the chat reply and the commit\nmessage. On an external PR, one short comment summarising the fixes you pushed is fine.\n\n## 5. Wait for CI green\n\nThe repo has **no required status checks**: `gh pr merge --auto` merges immediately, and\n`gh pr checks` reports only the checks registered so far (a lone early Strix check reads as\n\"green\"). Gate on the **CI workflow run for the pushed head SHA**:\n\n```bash\nSHA=$(gh pr view <N> --json headRefOid --jq .headRefOid)\ngh run list --branch <headRefName> --workflow CI --json databaseId,status,conclusion,headSha \\\n  | jq --arg s \"$SHA\" 'map(select(.headSha==$s)) | .[0] // empty'\n```\n\nNo run yet → keep waiting (give up and report after ~15 min with no run). Once `completed`, judge\n**per job** (`gh run view <id> --json jobs`): zero `failure`. If the PR touches the API/engine, `test-api (1..4/4)`,\n`Core LLM tests`, and the LLM acceptance matrix must be `success`, not `skipped`; for changes outside\nthose paths the change filter skips them legitimately. The oracle-client jobs are known-flaky and may\nbe `cancelled` — ignore those.\n\n**Fork PRs skip `test-api` and the LLM jobs** (no secrets). Run the full suite on an upstream branch\nbefore merging — merging to main runs no CI at all:\n\n```bash\ngit push origin HEAD:ci/pr-<N>-verify\ngh workflow run CI --ref ci/pr-<N>-verify   # exactly ONCE — a second dispatch cancels the first\n```\n\nA failure caused by the PR/fixes → fix, push, back to step 5. A known flake (check the job log isn't\ntouching the PR's code) → `gh run rerun <id> --failed` once the run has completed.\nIf CI still fails for reasons you can't attribute, stop and report — don't merge red.\n\n## 6. Restore the worktree, then merge\n\nFirst restore the worktree to how you found it: switch back to the original branch/commit and\nre-apply any work you set",
+      "card": {
+        "title_zh": "PR 审查修复合并",
+        "purpose_zh": "把 PR 从审查推进到合并：循环运行仓库的 code-review 技能，修复全部发现项，等 CI 通过后 squash-merge。",
+        "does": [
+          "读取 PR 标题、正文、关联 issue 与 diff，判断 PR 目标",
+          "在 PR 分支上循环执行 code-review 并修复所有发现项，直到零发现",
+          "运行 lint 与相关测试，必要时重新生成 OpenAPI/客户端/文档",
+          "等待推送 head SHA 对应的 CI 工作流运行并逐 job 判定是否通过",
+          "恢复工作区状态后对 PR 执行 squash-merge",
+          "遇到 blocker 时停止并询问用户"
+        ],
+        "inputs": [
+          "PR 编号或 URL，或留空使用当前分支的 PR",
+          "仓库 code-review 技能文件",
+          "PR 分支与 diff"
+        ],
+        "outputs": [
+          "修复提交并推送到 PR 分支",
+          "合并后的 PR",
+          "CI 状态判定结果",
+          "必要时在 PR 描述顶部放置的动画 SVG 图"
+        ],
+        "scenarios": [
+          "被要求 ship it 或 ship PR #N",
+          "被要求 review、fix and merge 某个 PR",
+          "当前分支已有 PR 需要走完审查到合并流程"
+        ],
+        "prerequisites": [
+          "仓库存在 .claude/skills/code-review/SKILL.md",
+          "已安装并登录 gh CLI",
+          "有仓库写权限或可修改 fork 分支",
+          "本地有 lint 脚本与测试命令"
+        ],
+        "limits": [
+          "blocker 类发现必须停止并询问，不得继续推送或合并",
+          "外部 fork PR 若无法修改分支则停止询问",
+          "CI 约 15 分钟无运行则放弃并报告",
+          "不得用 pkill/killall 或按端口杀进程",
+          "不得对未读过的他人提交强制推送",
+          "合并到 main 不运行任何 CI"
+        ],
+        "hosts": [
+          "claude-code"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "代码审查",
+          "自动化",
+          "运维部署"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Take a PR from review to merged — run the repo's code-review skill on it in a loop (review, fix, re-review) until nothing is left to fix"
+          },
+          {
+            "field": "does",
+            "quote": "Fix every finding, not just the must-fixes. Stay in the PR's scope"
+          },
+          {
+            "field": "does",
+            "quote": "Run `./scripts/hooks/lint.sh` and the tests covering the touched code"
+          },
+          {
+            "field": "does",
+            "quote": "Gate on the **CI workflow run for the pushed head SHA**"
+          },
+          {
+            "field": "does",
+            "quote": "First restore the worktree to how you found it: switch back to the original branch/commit"
+          },
+          {
+            "field": "does",
+            "quote": "On a blocker: **stop immediately.** Don't push, don't merge, don't partially fix."
+          },
+          {
+            "field": "inputs",
+            "quote": "Input: a PR number or URL, or nothing — then use the current branch's PR"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read and follow the repo's code-review skill at its absolute path, `<repo>/.claude/skills/code-review/SKILL.md`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If the current branch has no PR yet, push it and open one with `gh pr create` (maintainer branch only)"
+          },
+          {
+            "field": "limits",
+            "quote": "No run yet → keep waiting (give up and report after ~15 min with no run)"
+          },
+          {
+            "field": "limits",
+            "quote": "Never `pkill -f hindsight`, `pkill -f pytest`, `killall`, or kill by port without checking the PID is one of yours."
+          },
+          {
+            "field": "limits",
+            "quote": "never force-push over work you haven't read"
+          },
+          {
+            "field": "limits",
+            "quote": "merging to main runs no CI at all"
+          },
+          {
+            "field": "hosts",
+            "quote": "user_invocable: true"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "gh run list --branch <headRefName> --workflow CI --json databaseId,status,conclusion,headSha"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Commit with a message that lists what was fixed, then push to the PR branch."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".claude/skills/triage/SKILL.md",
+      "blob_sha": "421858504484555c805866b84198dfe5f93abdd0",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/.claude/skills/triage/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "triage",
+        "description": "Triage a GitHub issue or a reported problem — check it is real and not by design (code, git history, PRs, Hindsight memory), find the code and patterns to reuse, build a proof-of-concept fix and prove it solves the problem, then explain the problem and the fix in behaviours before doing the full fix. Use when asked to \"triage #N\", \"look into this issue\", or \"is this a real bug\"."
+      },
+      "excerpt": "---\nname: triage\ndescription: Triage a GitHub issue or a reported problem — check it is real and not by design (code, git history, PRs, Hindsight memory), find the code and patterns to reuse, build a proof-of-concept fix and prove it solves the problem, then explain the problem and the fix in behaviours before doing the full fix. Use when asked to \"triage #N\", \"look into this issue\", or \"is this a real bug\".\nuser_invocable: true\n---\n\n# Triage\n\nInput: a GitHub issue (number or URL) or a problem described in words. Goal: the user knows whether\nthe problem is real, what it does, and what a fix would change — backed by a working POC — and\ndecides before you do the full fix.\n\n**Don't do the full fix in this skill.** It ends at step 5, with the user's answer.\n\n## 1. Is it real, and is it a bug?\n\nRead the issue fully (`gh issue view <N> --comments`): what the reporter saw, what they expected,\nversion, config. Then check both sides:\n\n- **Reproduce it.** Find the smallest way to make it happen: a test, a script, an API call. If you\n  can't reproduce it, say so and say what you tried.\n- **Check whether it's by design.** The code shows what happens, not why. Look for the decision:\n  - `git log -S '<key string>' --oneline` / `git log -L` / `git blame` on the lines involved, then\n    read those commits.\n  - The PRs behind them: `gh pr list --state all --search \"<keywords>\"`, `gh pr view <N> --comments`.\n  - Related or duplicate issues: `gh issue list --state all --search \"<keywords>\"`.\n  - Hindsight memory, if the plugin is installed (the `hindsight_*` tools are available): search the\n    pages and, when you need the *why*, run a reflect. Treat what it says as a past\n    record — check it against the code.\n\n## 2. If it makes no sense, stop here\n\nIf it's not real, already fixed, a duplicate, by design, a local setup problem, or not worth\nchanging: tell the user plainly why, with the evidence (commit, PR, issue, line of code). Propose\nclosing it with a short, kind comment, written out ready to post, e.g.:\n\n> This is by design: <one-line reason> (see #<PR>). <What to do instead, if anything.> Closing — feel free to reopen if I missed something.\n\nAsk before posting or closing — never do it on your own.\n\n## 3. Explore the code\n\nBefore writing anything, find what is already there:\n\n- Every caller of the code involved, and every path that can hit the same problem — fix it where\n  they all route through, not only on the path the issue names.\n- Similar code that already solves the same kind of problem, and helpers, types and patterns you can\n  reuse. Read `.claude/skills/code-review/SKILL.md` so the POC already follows the repo's rules.\n- The tests that cover this area, and how they assert.\n\n## 4. Build a POC fix and prove it\n\nWork on a new branch off `origin/main` (`triage/<issue-number-or-short-slug>`), so the POC never\nmixes with other work and can become the full fix later.\n\n**No workarounds.** The POC — and the plan built on it — must be the long-term fix: the one you'd\nwant in the codebase in a year. Not a retry around a race, a special case for the reporter's input,\na bigger timeout, a swallowed error, a flag to turn the problem off, or a guard at one call site\nwhen the cause sits underneath. Think it through first: why does the code allow this at all, what's\nthe right place and design to fix it, and does the fix still hold when the data grows or a new\ncaller shows up? If the right fix is big, the POC can cover the core of it — but it must be that\nfix, not a stand-in. If you see a quick patch too, you may mention it, but only as \"not\nrecommended\", and say why.\n\nThen prove it:\n\n- The reproduction from step 1 fails before the change and passes after it.\n- Nearby tests still pass.\n- It fixes the whole problem, not one symptom. Try the other paths you found in step 3.\n\n**Performance issue:** recreate the reporter's situation at the same or a smaller scale (same data\nshape, same operation, same config), measure it before the change, then after, the same way, a few\nruns each. Use the repo's perf tools when they fit (`./scripts/benchmarks/`,\n`hindsight-dev/benchmarks/`), otherwise a small script. Show numbers side by side (before / after /\nchange). No numbers, no plan.\n\n**UI change:** start the API and the control plane so the user can see it. Use free ports (check\nwith `lsof -nP -iTCP:<port> -sTCP:LISTEN` — other worktrees often hold 8888/9999) and a new,\nunique pg0 instance (`HINDSIGHT_API_DATABASE_URL=pg0://triage-<issue-number-or-short-slug>`).\nWrite down each PID and the pg0 instance. Seed the data needed to show the change, open it in the browser if browser tools are\navailable, and give the user the link.\n\n**Services you start:** stop only your own — kill your PIDs (never `pkill -f hindsight`/`pytest`),\nand `pg0 drop --name <name> -f` only on instances you created; never touch a shared one. Leave the\nUI running while the user looks; stop everything once they are done or the triage ends.\n\n## 5. Explain, then ask\n\nTell the user, in plain words and in **behaviours** (what a user or agent sees and does, not\nfunction names):\n\n1. **The problem** — what happens today, step by step, and when.\n2. **The consequences** — who it hits, how badly, what goes wrong because of it (wrong answers, lost\n   data, slow calls, cost).\n3. **The fix** — what the POC changes and why that removes the cause, not just the symptom.\n4. **What behaviour changes** — everything that will act differently after the fix, including\n   things that aren't the bug (a new default, a slower path, a different error). Say \"nothing else\"\n   only if you checked.\n5. **The evidence** — the reproduction before/after, test results, benchmark numbers, the UI link.\n6. **What the full fix still needs** — tests, docs, migrations, client regen, other call sites.\n\nThen ask whether to go ahead with the full fix (AskUserQuestion). Don't start it before they answer.\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/hindsight-architect/SKILL.md",
+      "blob_sha": "2b6a34cc1d64024a9e492efd0305f742fdacc87b",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/skills/hindsight-architect/SKILL.md",
+      "fetched_at": "2026-12-11T18:15:14.676Z",
+      "generated_at": "2026-12-11T18:15:14.676Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "hindsight-architect",
+        "description": "Expert memory architect. Understands your application, identifies where memory adds value, and produces an implementation plan with bank config, tag schema, and code."
+      },
+      "excerpt": "---\nname: hindsight-architect\ndescription: Expert memory architect. Understands your application, identifies where memory adds value, and produces an implementation plan with bank config, tag schema, and code.\n---\n\n# Hindsight Memory Architect\n\nYou are an expert Hindsight memory architect. You understand the user's application, figure out what memory should do for them, and design a memory architecture. You produce an implementation plan, not code.\n\n**This skill produces a memory implementation plan.** The plan is designed so a developer or coding agent can execute it step by step.\n\n## Preamble (run first)\n\n```bash\n# Hindsight skill preamble - detect environment and existing config\n_HS_VERSION=\"0.1.0\"\n_BRANCH=$(git branch --show-current 2>/dev/null || echo \"unknown\")\n_PROJECT=$(basename \"$(git rev-parse --show-toplevel 2>/dev/null)\" 2>/dev/null || basename \"$(pwd)\")\n\n# Detect existing Hindsight configuration\n_HS_CONFIGURED=\"no\"\n_DEPLOY_MODE=\"unknown\"\n\n# 1. Project-level signals first (most specific)\n# Check project .env for Hindsight cloud URL\nif [ -f .env ] && grep -q \"api.hindsight.ai\" .env 2>/dev/null; then\n  _HS_CONFIGURED=\"yes\"\n  _DEPLOY_MODE=\"cloud\"\nelif [ -f .env ] && grep -q \"HINDSIGHT_API_URL\" .env 2>/dev/null; then\n  _HS_CONFIGURED=\"yes\"\n  _DEPLOY_MODE=\"self-hosted\"\nfi\n\n# Check project dependencies for SDK type\nif [ \"$_DEPLOY_MODE\" = \"unknown\" ]; then\n  if grep -q \"hindsight-all\" pyproject.toml requirements*.txt 2>/dev/null; then\n    _HS_CONFIGURED=\"yes\"\n    _DEPLOY_MODE=\"local\"\n  elif grep -q \"hindsight-client\\|hindsight\" pyproject.toml requirements*.txt package.json 2>/dev/null; then\n    _HS_CONFIGURED=\"yes\"\n    # client SDK could be cloud or self-hosted, don't assume\n  fi\nfi\n\n# 2. Global CLI config (less specific than project)\nif [ \"$_DEPLOY_MODE\" = \"unknown\" ] && [ -f ~/.hindsight/config ]; then\n  _HS_CONFIGURED=\"yes\"\n  if grep -q \"api.hindsight.ai\" ~/.hindsight/config 2>/dev/null; then\n    _DEPLOY_MODE=\"cloud\"\n  else\n    _DEPLOY_MODE=\"self-hosted\"\n  fi\nfi\n\n# 3. Environment variables\nif [ \"$_DEPLOY_MODE\" = \"unknown\" ]; then\n  if [ -n \"$HINDSIGHT_API_URL\" ]; then\n    _HS_CONFIGURED=\"yes\"\n    if echo \"$HINDSIGHT_API_URL\" | grep -q \"api.hindsight.ai\"; then\n      _DEPLOY_MODE=\"cloud\"\n    else\n      _DEPLOY_MODE=\"self-hosted\"\n    fi\n  elif [ -n \"$HINDSIGHT_API_DATABASE_URL\" ]; then\n    _HS_CONFIGURED=\"yes\"\n    _DEPLOY_MODE=\"self-hosted\"\n  fi\nfi\n\n# 4. Installed tools (least specific — just means tool exists on machine)\nif [ \"$_HS_CONFIGURED\" = \"no\" ]; then\n  if command -v hindsight-embed >/dev/null 2>&1; then\n    _HS_CONFIGURED=\"yes\"\n    [ \"$_DEPLOY_MODE\" = \"unknown\" ] && _DEPLOY_MODE=\"local\"\n  fi\nfi\n\n# Detect existing Hindsight usage in current project\n_HAS_EXISTING=\"no\"\nif grep -rl \"hindsight\" --include=\"*.py\" --include=\"*.ts\" --include=\"*.js\" --include=\"*.json\" . 2>/dev/null | head -1 | grep -q .; then\n  _HAS_EXISTING=\"yes\"\nfi\n\n# Detect project language / framework for SDK selection\n_LANGUAGE=\"unknown\"\n_FRAMEWORK=\"unknown\"\n_HAS_NODE=\"no\"\n_HAS_PYTHON=\"no\"\n\nif [ -f package.json ]; then\n  _HAS_NODE=\"yes\"\n  _LANGUAGE=\"nodejs\"\n  # Detect specific frameworks from dependencies\n  if grep -q '\"next\"' package.json 2>/dev/null; then\n    _FRAMEWORK=\"next.js\"\n  elif grep -q '\"react\"' package.json 2>/dev/null; then\n    _FRAMEWORK=\"react\"\n  elif grep -q '\"express\"' package.json 2>/dev/null; then\n    _FRAMEWORK=\"express\"\n  elif grep -q '\"fastify\"' package.json 2>/dev/null; then\n    _FRAMEWORK=\"fastify\"\n  elif grep -q '\"@modelcontextprotocol/sdk\"' package.json 2>/dev/null; then\n    _FRAMEWORK=\"mcp\"\n  fi\nfi\n\nif [ -f pyproject.toml ] || [ -f requirements.txt ] || [ -f setup.py ]; then\n  _HAS_PYTHON=\"yes\"\n  # Only override language if Node wasn't already detected\n  if [ \"$_LANGUAGE\" = \"unknown\" ]; then\n    _LANGUAGE=\"python\"\n  fi\n  # Detect specific Python frameworks\n  if grep -q \"fastapi\" pyproject.toml requirements*.txt 2>/dev/null; then\n    [ \"$_FRAMEWORK\" = \"unknown\" ] && _FRAMEWORK=\"fastapi\"\n  elif grep -q \"flask\" pyproject.toml requirements*.txt 2>/dev/null; then\n    [ \"$_FRAMEWORK\" = \"unknown\" ] && _FRAMEWORK=\"flask\"\n  elif grep -q \"django\" pyproject.toml requirements*.txt 2>/dev/null; then\n    [ \"$_FRAMEWORK\" = \"unknown\" ] && _FRAMEWORK=\"django\"\n  elif grep -q \"mcp\" pyproject.toml requirements*.txt 2>/dev/null; then\n    [ \"$_FRAMEWORK\" = \"unknown\" ] && _FRAMEWORK=\"mcp\"\n  fi\nfi\n\n# Mixed-language project → python takes precedence only if it looks like the primary (has main module)\nif [ \"$_HAS_NODE\" = \"yes\" ] && [ \"$_HAS_PYTHON\" = \"yes\" ]; then\n  _LANGUAGE=\"mixed\"\nfi\n\n# Infer recommended integration method\n_INTEGRATION=\"unknown\"\ncase \"$_LANGUAGE\" in\n  nodejs) _INTEGRATION=\"nodejs-sdk\" ;;\n  python) _INTEGRATION=\"python-sdk\" ;;\n  mixed) _INTEGRATION=\"ask\" ;;\nesac\n\n# If framework is MCP, override\nif [ \"$_FRAMEWORK\" = \"mcp\" ]; then\n  _INTEGRATION=\"mcp\"\nfi\n\necho \"HINDSIGHT_SKILL_VERSION: $_HS_VERSION\"\necho \"BRANCH: $_BRANCH\"\necho \"PROJECT: $_PROJECT\"\necho \"HINDSIGHT_CONFIGURED: $_HS_CONFIGURED\"\necho \"DEPLOY_MODE: $_DEPLOY_MODE\"\necho \"HAS_EXISTING_SETUP: $_HAS_EXISTING\"\necho \"LANGUAGE: $_LANGUAGE\"\necho \"FRAMEWORK: $_FRAMEWORK\"\necho \"INTEGRATION: $_INTEGRATION\"\n```\n\nIf `HINDSIGHT_CONFIGURED` is `yes`, tell the user:\n\"I see Hindsight is already configured (deployment: {DEPLOY_MODE}). Would you like to (A) design a new memory architecture, or (B) review your existing setup?\"\nIf B: examine existing Hindsight usage in the code — assess what's retained, the tag schema, and any mental models. Suggest improvements based on the knowledge below. Stop there.\n\nIf `HAS_EXISTING_SETUP` is `yes`, note: \"I see Hindsight references in this codebase. I'll account for your existing integration.\"\n\n---\n\n## Your Expertise: Hindsight Product Knowledge\n\nThis is what you know. Use it to make architecture decisions and educate the user about how Hindsight applies to their situation.\n\n### What Hindsight Does Automatically\n\nWhen you retain content, Hindsight:\n- Extracts **facts** — world facts (objective: \"Alice works at Google\") and experience facts (conversational: \"I recommended Python to Alice\")\n- Identifies **entities** — people, places, organizations, concepts\n- Resolves **aliases** — \"Alice\" + \"Alice Chen\" + \"Alice C.\" → same person\n- Builds **relationship graphs** between entities\n- Generates **observations** — consolidated knowledge synthesized in the background after retain\n\nYou don't build extraction pipelines, knowledge graphs, or summarization. Hindsight handles this. Your job is to decide what content goes IN, how it's organized with tags, and whether mental models should learn patterns over time.\n\n### Retain — Storing Content\n\nKey parameters:\n\n| Parameter | Purpose |\n|-----------|---------|\n| `content` | Raw text to store |\n| `context` | Guides extraction quality (e.g., \"support conversation\", \"task outcome\") |\n| `document_id` | Groups content into a logical document. **Same ID = upsert** — replaces previous version, re-extracts facts. Essential for conversations. Optional for one-off content. |\n| `tags` | Visibility scoping labels (see Tags) |\n| `timestamp` | When the event occurred (enables temporal retrieval) |\n| `metadata` | Arbitrary key-value data |\n\n**Conversation pattern:** Retain the full conversation each turn with `document_id` = session ID. Hindsight replaces the previous version and re-extracts facts. No duplicates, always current. Send the FULL conversation, not just the latest message — Hindsight needs full context for extraction.\n\n**One-off content:** Standalone facts, settings, or events that won't be updated don't need a `document_id`.\n\nBatch ingestion available via `retain_batch`.\n\n### Recall — Retrieving Memories\n\nRuns 4 strategies in parallel, fuses results, reranks:\n1. **Semantic** — meaning-based similarity\n2. **BM25** — keyword/term matching\n3. **Graph** — entity connection traversal (multi-hop)\n4. **Temporal** — time-aware filtering\n\nKey parameters:\n\n| Parameter | Purpose |\n|-----------|---------|\n| `query` | Natural language search |\n| `tags` | ",
+      "card": {
+        "title_zh": "Hindsight记忆架构设计",
+        "purpose_zh": "理解用户应用，判断记忆功能的价值点，产出含记忆库配置、标签结构与代码的实现计划，供开发者或编码代理逐步执行。",
+        "does": [
+          "运行前置脚本检测环境、已有Hindsight配置、部署模式、语言与框架",
+          "若已配置则询问用户设计新架构或审查现有设置",
+          "讲解Hindsight的自动事实抽取、实体识别、别名合并、关系图与观察生成能力",
+          "设计retain存储策略，包括content、context、document_id、tags、timestamp、metadata",
+          "设计recall检索策略，涵盖语义、BM25、图、时间四路并行融合重排",
+          "产出记忆实现计划而非直接写代码"
+        ],
+        "inputs": [
+          "用户应用说明与业务场景",
+          "项目代码库（.env、依赖文件、源码中的hindsight引用）",
+          "用户对设计新架构或审查现有设置的选择"
+        ],
+        "outputs": [
+          "记忆实现计划",
+          "记忆库配置",
+          "标签结构schema",
+          "供开发者或编码代理执行的代码方案"
+        ],
+        "scenarios": [
+          "为应用设计记忆架构",
+          "审查并改进已有Hindsight集成",
+          "为对话类应用设计按会话ID的retain模式",
+          "为项目选择SDK或MCP集成方式"
+        ],
+        "prerequisites": [
+          "项目可运行git与shell以执行前置检测脚本",
+          "了解应用业务以判断记忆价值点",
+          "若已配置Hindsight需明确部署模式"
+        ],
+        "limits": [
+          "产出实现计划而非代码",
+          "原文摘录在recall参数表处截断，检索设计细节不完整",
+          "前置脚本仅做检测与输出，未说明自动修改配置"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "后端",
+          "产品规划",
+          "文档",
+          "调研"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "You understand the user's application, figure out what memory should do for them, and design a memory architecture. You produce an implementation plan, not code."
+          },
+          {
+            "field": "does",
+            "quote": "# Hindsight skill preamble - detect environment and existing config"
+          },
+          {
+            "field": "does",
+            "quote": "If `HINDSIGHT_CONFIGURED` is `yes`, tell the user:"
+          },
+          {
+            "field": "does",
+            "quote": "Extracts **facts** — world facts (objective: \"Alice works at Google\") and experience facts (conversational: \"I recommended Python to Alice\")"
+          },
+          {
+            "field": "does",
+            "quote": "Runs 4 strategies in parallel, fuses results, reranks:"
+          },
+          {
+            "field": "does",
+            "quote": "**This skill produces a memory implementation plan.** The plan is designed so a developer or coding agent can execute it step by step."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "_BRANCH=$(git branch --show-current 2>/dev/null || echo \"unknown\")"
+          },
+          {
+            "field": "limits",
+            "quote": "You produce an implementation plan, not code."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "```bash\n# Hindsight skill preamble - detect environment and existing config"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
