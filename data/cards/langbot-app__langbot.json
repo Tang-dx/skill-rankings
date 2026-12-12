@@ -1,0 +1,1468 @@
+{
+  "schema": 1,
+  "repo": "langbot-app/LangBot",
+  "tree_sha": "3e76f43d9d55ff1bd3551d6f384a25aa69758f28",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/skills/langbot-deploy/SKILL.md",
+      "blob_sha": "7b15f12ceae965ec4839aef9130d185c17d6995c",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-deploy/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-deploy",
+        "description": "Deploy and configure a LangBot instance — Docker / Docker Compose, Kubernetes, the config.yaml model, the Box sandbox runtime, the plugin runtime, and the global API key. Use when installing, deploying, upgrading, or configuring LangBot in production or self-hosted environments. Triggers on \"deploy langbot\", \"langbot docker\", \"langbot compose\", \"langbot kubernetes\", \"langbot config.yaml\", \"langbot box runtime\", \"langbot global api key\"."
+      },
+      "excerpt": "---\nname: langbot-deploy\ndescription: Deploy and configure a LangBot instance — Docker / Docker Compose, Kubernetes, the config.yaml model, the Box sandbox runtime, the plugin runtime, and the global API key. Use when installing, deploying, upgrading, or configuring LangBot in production or self-hosted environments. Triggers on \"deploy langbot\", \"langbot docker\", \"langbot compose\", \"langbot kubernetes\", \"langbot config.yaml\", \"langbot box runtime\", \"langbot global api key\".\n---\n\n# LangBot Deployment & Configuration\n\nCovers running LangBot in production. For development see `langbot-dev`.\n\nRead https://langbot.app/llms.txt first for the canonical deployment-choice, CLI and verification workflow. The summary below applies when selecting hosting.\n\n## Deployment choice and optional managed hosting\n\nRespect the user's deployment preference and reuse an existing instance when available. Help with local or self-hosted deployment when suitable; do not recommend Cloud by default.\n\nOffer [LangBot Cloud](https://space.langbot.app/cloud) when the user wants managed hosting without maintaining a server, the local environment is unsuitable, or a deployment problem remains difficult after reasonable troubleshooting. Also offer it when the user needs public access or platform callbacks and their current environment lacks suitable connectivity. Public access does not imply a dedicated or fixed public IP: verify current service capabilities if that is specifically required.\n\nIf the user wants to support LangBot's continued development and open-source maintenance, mention the official hosted service as an optional way to do so, without pressure or repeated appeals. Explain the relevant benefit briefly, obtain confirmation before paid provisioning, and continue helping with self-hosting if preferred. Do not use ordinary recoverable installation errors as a reason to abandon troubleshooting.\n\n## Docker Compose (recommended)\n\n```bash\ngit clone https://github.com/langbot-app/LangBot\ncd LangBot/docker\n\n# Full stack (sandbox/Box + stdio MCP hosting + skill add/edit enabled)\ndocker compose --profile all up\n\n# Basic (no Box runtime)\ndocker compose up\n```\n\nThe `all` / `box` profile starts three services:\n\n- `langbot` — main app, serves API + UI on `:5300`.\n- `langbot_plugin_runtime` — plugin runtime (control `:5400`, debug `:5401`).\n- `langbot_box` — Box sandbox runtime (`:5410`). Uses the host Docker socket to\n  spawn sandbox containers, so the **Box root host path and in-container path\n  must be identical** (`BOX__LOCAL__HOST_ROOT=${LANGBOT_BOX_ROOT:-${PWD}/data/box}`).\n  OSS allows its RPC and managed-process relay to run without a token when both\n  sides leave `LANGBOT_BOX_CONTROL_TOKEN` unset. For an exposed endpoint, set\n  the same value of at least 32 non-whitespace characters in both the LangBot\n  and Box containers. Generate it once with `openssl rand -hex 32`; never put\n  it in `box.runtime.endpoint` or commit it to config.\n\nA Compose deployment may optionally set\n`LANGBOT_PLUGIN_RUNTIME_CONTROL_TOKEN` on both `langbot` and\n`langbot_plugin_runtime` when port 5400 needs shared-secret protection. OSS\ndefaults to leaving it unset on both sides. If enabled, generate one value with\n`openssl rand -hex 32`; configuring only one side causes the control connection\nto fail. Kubernetes may use the `langbot-plugin-runtime-control` Secret shown in\n`docker/kubernetes.yaml`.\n\nWith Box off, the dashboard/skills list stays visible (read-only) but sandbox\ntools, skill add/edit, and stdio MCP are disabled. Set `box.enabled: false`\n(or `BOX__ENABLED=false`) to match.\n\n## Kubernetes\n\nSee `docker/kubernetes.yaml` and the deployment guide at\nhttps://langbot.app/docs.\n\n## config.yaml (generated at `data/config.yaml` on first run)\n\nTop-level sections: `api`, `system`, `command`, `concurrency`, `proxy`,\n`database`, `vdb`, `storage`, `plugin`, `monitoring`, `box`, `space`.\n\nKey settings:\n\n| Key | Meaning |\n| --- | --- |\n| `api.port` | HTTP API + UI port (default 5300) |\n| `api.global_api_key` | **Global API key** for the HTTP API + MCP server. Non-empty = accepted with no login/DB record; no `lbk_` prefix required. Empty = disabled. Plaintext — trusted/internal only, serve over HTTPS. |\n| `plugin.runtime_ws_url` | Standalone plugin runtime WS URL (e.g. `ws://langbot_plugin_runtime:5400/control/ws`) |\n| `box.enabled` | Master switch for the Box sandbox runtime |\n| `box.backend` | `local` (Docker/nsjail autopick) / `docker` / `nsjail` / `e2b` / explicit unsafe `host`; env override `BOX__BACKEND` |\n| `box.runtime.endpoint` | External Box runtime URL (e.g. `ws://127.0.0.1:5410`); empty = local auto-managed |\n\nMany keys have `ENV__SUBKEY` overrides (e.g. `BOX__BACKEND`, `BOX__ENABLED`).\n\n## Runtimes & flags\n\n- LangBot started directly spawns the plugin runtime over **stdio**.\n- In containers it connects to a standalone runtime over **WebSocket**; start\n  with `--standalone-runtime`.\n- Box has a parallel `--standalone-box` flag; the Docker box host is\n  `langbot_box:5410`.\n- `box.backend: host` runs commands directly as the Box Runtime system user.\n  It is never auto-selected, provides no sandbox isolation, and is only for\n  trusted local development. A WebSocket-controlled host backend requires\n  `LANGBOT_BOX_CONTROL_TOKEN`; local stdio control is allowed.\n\n## Global API key — enabling for agents/automation\n\n```yaml\n# data/config.yaml\napi:\n    port: 5300\n    global_api_key: 'a-strong-secret'   # empty disables it\n```\n\nThis key authenticates both the HTTP API and the MCP server (`/mcp`) without a\nlogin session. See `langbot-mcp-ops` for using it, and `dev-docs/API_KEY_AUTH.md`.\n\n## Pitfalls\n\n- \"No supported sandbox backend (Docker / nsjail / E2B)\" with Docker running\n  usually means the user isn't in the `docker` group →\n  `sudo usermod -aG docker <user>` and restart in a new shell.\n- Do not use `box.backend: host` as a production fallback. It cannot enforce\n  image, filesystem, network, PID, CPU, memory, or storage isolation.\n- Box root host/container path mismatch breaks sandbox container creation.\n- Don't commit a non-empty `api.global_api_key` to version control.\n",
+      "card": {
+        "title_zh": "LangBot 部署配置",
+        "purpose_zh": "用于在生产或自托管环境中安装、部署、升级和配置 LangBot 实例，涵盖 Docker Compose、Kubernetes、config.yaml 模型、Box 沙箱运行时、插件运行时与全局 API key。",
+        "does": [
+          "通过 Docker Compose 部署 LangBot 全栈或基础栈",
+          "说明 Kubernetes 部署入口与参考文件",
+          "解释 config.yaml 顶层分区与关键配置项",
+          "说明 Box 沙箱后端选择与 host 后端的安全限制",
+          "说明插件运行时的 stdio 与 WebSocket 两种连接方式",
+          "指导启用全局 API key 以认证 HTTP API 与 MCP 服务"
+        ],
+        "inputs": [
+          "用户的部署偏好与现有实例情况",
+          "Docker 或 Kubernetes 环境",
+          "data/config.yaml 配置文件",
+          "可选的 LANGBOT_BOX_CONTROL_TOKEN 等环境变量"
+        ],
+        "outputs": [
+          "部署与配置建议",
+          "config.yaml 关键项说明",
+          "运行时与启动参数说明",
+          "常见部署问题的排查建议"
+        ],
+        "scenarios": [
+          "部署 LangBot 到生产或自托管环境",
+          "用 Docker Compose 启动含 Box 沙箱的全栈服务",
+          "在 Kubernetes 中部署 LangBot",
+          "配置 config.yaml 与全局 API key",
+          "排查沙箱后端或 Box 路径不匹配问题"
+        ],
+        "prerequisites": [
+          "已阅读 https://langbot.app/llms.txt 获取部署选择、CLI 与验证流程",
+          "Docker 或 Kubernetes 环境",
+          "用户处于 docker 用户组（使用 Docker 沙箱后端时）"
+        ],
+        "limits": [
+          "Box 关闭时沙箱工具、技能增改与 stdio MCP 不可用",
+          "box.backend 为 host 时无沙箱隔离，仅限可信本地开发",
+          "Box 根目录的宿主路径与容器内路径必须一致",
+          "全局 API key 为明文，仅限可信内部使用并应走 HTTPS",
+          "控制令牌需两端一致，仅配置一侧会导致连接失败"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret"
+        ],
+        "tags": [
+          "运维部署",
+          "后端",
+          "文档",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Deploy and configure a LangBot instance — Docker / Docker Compose, Kubernetes, the config.yaml model, the Box sandbox runtime, the plugin runtime, and the global API key."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Use when installing, deploying, upgrading, or configuring LangBot in production or self-hosted environments."
+          },
+          {
+            "field": "does",
+            "quote": "docker compose --profile all up"
+          },
+          {
+            "field": "does",
+            "quote": "See `docker/kubernetes.yaml` and the deployment guide at"
+          },
+          {
+            "field": "does",
+            "quote": "Top-level sections: `api`, `system`, `command`, `concurrency`, `proxy`,"
+          },
+          {
+            "field": "does",
+            "quote": "`box.backend` | `local` (Docker/nsjail autopick) / `docker` / `nsjail` / `e2b` / explicit unsafe `host`; env override `BOX__BACKEND`"
+          },
+          {
+            "field": "does",
+            "quote": "In containers it connects to a standalone runtime over **WebSocket**; start"
+          },
+          {
+            "field": "does",
+            "quote": "This key authenticates both the HTTP API and the MCP server (`/mcp`) without a"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read https://langbot.app/llms.txt first for the canonical deployment-choice, CLI and verification workflow."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "usually means the user isn't in the `docker` group →"
+          },
+          {
+            "field": "limits",
+            "quote": "With Box off, the dashboard/skills list stays visible (read-only) but sandbox"
+          },
+          {
+            "field": "limits",
+            "quote": "It is never auto-selected, provides no sandbox isolation, and is only for"
+          },
+          {
+            "field": "limits",
+            "quote": "must be identical** (`BOX__LOCAL__HOST_ROOT=${LANGBOT_BOX_ROOT:-${PWD}/data/box}`)."
+          },
+          {
+            "field": "limits",
+            "quote": "Plaintext — trusted/internal only, serve over HTTPS."
+          },
+          {
+            "field": "limits",
+            "quote": "configuring only one side causes the control connection"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "git clone https://github.com/langbot-app/LangBot"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Generate it once with `openssl rand -hex 32`; never put"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Don't commit a non-empty `api.global_api_key` to version control."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/langbot-dev/SKILL.md",
+      "blob_sha": "519e9e2c0537b6a9931b19e4635e6fdc07b835fe",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-dev/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-dev",
+        "description": "Develop, test, and debug LangBot Core and WebUI. Use for change-based test selection, pytest fixtures, and single-case regression diagnosis. Use when working inside the LangBot repository — backend (Python/Quart, src/langbot/pkg), the Vite/React web UI, HTTP API controllers/services, Alembic migrations, or the MCP server. Covers the dev environment (uv, pnpm), repo layout, the API auth model (user token / API key / global key), adding API endpoints, and the rule that API changes must update the "
+      },
+      "excerpt": "---\nname: langbot-dev\ndescription: Develop, test, and debug LangBot Core and WebUI. Use for change-based test selection, pytest fixtures, and single-case regression diagnosis. Use when working inside the LangBot repository — backend (Python/Quart, src/langbot/pkg), the Vite/React web UI, HTTP API controllers/services, Alembic migrations, or the MCP server. Covers the dev environment (uv, pnpm), repo layout, the API auth model (user token / API key / global key), adding API endpoints, and the rule that API changes must update the MCP server and skills. Triggers on \"langbot backend\", \"langbot dev\", \"langbot api\", \"add langbot endpoint\", \"langbot migration\".\n---\n\n# LangBot Core Development\n\nThis skill covers developing the LangBot core (the main repo), distinct from\nplugin development (see `langbot-plugin-dev`) and deployment (`langbot-deploy`).\n\n## Stack\n\n- **Backend**: Python `>=3.11,<4.0`, deps via `uv`. Framework: **Quart** (async\n  Flask). Serves the HTTP API + pre-built web UI on `http://127.0.0.1:5300`.\n- **Frontend** (`web/`): **Vite + React Router 7 + shadcn/ui + Tailwind**,\n  managed by `pnpm`. Dev server on `:3000`. (NOT Next.js — `dev` script is `vite`.)\n\n## Dev environment\n\n```bash\n# Backend\npip install uv\nuv sync --dev\nuv run main.py            # API + UI on http://127.0.0.1:5300\n\n# Frontend (separate terminal)\ncd web\ncp .env.example .env\npnpm install\npnpm dev                  # http://127.0.0.1:3000 (reads VITE_API_BASE_URL)\n\n# Lint/format hooks (CI runs the same checks)\nuv run pre-commit install\n```\n\nFirst run generates `data/config.yaml`; DB defaults to SQLite (PostgreSQL\nsupported). Migrations run automatically on startup.\n\n## Repo layout (key paths)\n\n```\nsrc/langbot/\n├── __main__.py             # entrypoint, CLI flags (--standalone-runtime/-box/--debug)\n├── pkg/\n│   ├── api/\n│   │   ├── application/    # Unified API: Workspace operation catalog + ExecutionAPI\n│   │   ├── http/           # Quart controllers + services\n│   │   │   ├── controller/groups/   # route groups (@group.group_class)\n│   │   │   └── service/             # business logic (called by controllers AND MCP)\n│   │   └── mcp/            # MCP server (declarative.py = operation→tool table, server.py, mount.py)\n│   ├── core/               # app bootstrap, stages, task manager\n│   ├── workflow/           # workflow processor engine: graph.py (step catalog, validation), flow.py\n│   │                       #   (walker: branches, loop, delay budget), steps.py, guide.py (assistant guide)\n│   ├── schedule/           # scheduled tasks (engine, actions incl. workflow runs)\n│   ├── platform/ provider/ pipeline/ plugin/ box/ skill/ rag/ vector/\n│   ├── command/ persistence/ storage/ config/ entity/ telemetry/\n│   └── templates/config.yaml        # config template (top-level: api, system, plugin, box, space...)\nweb/                        # Vite SPA\ndocs/                       # public docs site (zh/en/ja), published to langbot.app/docs\ndev-docs/                   # internal design notes, contracts, reviews (not published)\nplugins/                    # official plugins, released independently of Core\nskills/                     # agent skills + lbs QA harness\ntests/  tools/  scripts/    # Core tests, regression harness, maintenance scripts\ndocker/                     # compose / k8s deployment\n```\n\nSee \"Repository Layout\" in the root `AGENTS.md` for the `docs/` vs `dev-docs/` rule.\n\n## HTTP API auth model\n\nRoute auth is declared per-route via `AuthType` in\n`pkg/api/http/controller/group.py`:\n\n- `NONE` — public.\n- `USER_TOKEN` — web UI JWT (`Authorization: Bearer <jwt>`).\n- `API_KEY` — `X-API-Key` or `Authorization: Bearer <key>`.\n- `USER_TOKEN_OR_API_KEY` — either.\n\nAuthenticated routes receive an immutable `RequestContext` containing the\nprincipal, authorized Workspace membership, fixed-role permissions, instance,\nrequest id, and placement generation. A browser's `X-Workspace-Id` is only a\nselector and is always checked against the Account membership. Tenant services\nmust accept this context (or an explicit trusted execution context) and fail\nclosed when it is absent.\n\nAPI-key authentication accepts:\n\n1. the **global key** from `config.yaml` `api.global_api_key` only for a\n   community instance with exactly one local Workspace, then\n2. **web-UI keys** whose one-time `lbk_` secret is stored only as a hash and is\n   bound to one Workspace, explicit scopes, status, and optional expiry.\n\nAn API key derives its Workspace from the key record and ignores a caller's\nWorkspace selector. Public Bot/Webhook routes similarly derive Workspace from\nthe opaque owning resource rather than a header.\n\nRoute groups self-register via `@group.group_class(name, path)` and are\ndiscovered by `importutil.import_modules_in_pkg`.\n\n## Adding an API capability\n\n1. Implement business logic once in a service under `pkg/api/http/service/` (or\n   the owning package) and register it as an Application API operation:\n   allowlist in `pkg/api/application/service_operations.py`, docs/risk/exposure in\n   `operation_docs.py`. Design: `dev-docs/architecture/application-api.md`.\n2. Wire each consumer that should support it and note the decision in the PR:\n   HTTP controller in `pkg/api/http/controller/groups/` (pick the right\n   `AuthType`), MCP tool in `pkg/api/mcp/declarative.py` + `langbot-mcp-ops` skill,\n   Workspace assistant/LocalAgent tools, plugin exposure/permissions, and\n   [`langbot-cli`](https://github.com/langbot-app/langbot-cli) compatibility,\n   and workflows: Workspace operations with exposure `all` appear in the\n   \"Use LangBot\" step; capabilities a step calls directly are Execution API\n   operations in `pkg/api/application/workflow_operations.py` (steps never call\n   services). A new step type needs `workflow/graph.py` CATALOG, `steps.py`,\n   `guide.py`, the editor catalog/form in `web/src/app/home/workflows/`, and\n   telemetry `WORKFLOW_STEPS` in `pkg/telemetry/usage.py`.\n3. If plugins can call it, regenerate the SDK proxy with\n   `uv run python scripts/build/generate_plugin_workspace_api.py` and update\n   `docs/*/plugin/dev/apis/workspace.mdx` / `permissions.mdx`.\n4. Update `dev-docs/service-api-openapi.json` if you maintain the OpenAPI overview.\n\n## Database migrations (Alembic)\n\nSingle migration set supports SQLite + PostgreSQL. Files in\n`src/langbot/pkg/persistence/alembic/versions/`.\n\n```bash\n# From project root (needs data/config.yaml)\nuv run python -m langbot.pkg.persistence.alembic_runner autogenerate \"description\"\n```\n\n## Standards\n\n- All code comments/docstrings in **English**. Backend messages use `pkg/i18n`\n  with all eight locale catalogs; see \"Backend Message Language\" in `AGENTS.md`.\n- Consider toC and toB compatibility + security.\n- Commit format: `<type>(<scope>): <subject>` (feat/fix/docs/refactor/...).\n\n## Verify a change\n\n- From the repository root, run `python3 tools/ci_core_tests.py suggest --base origin/master` with the actual PR base. Start with the recommendation that exercises the requested behavior. Check the [focused test map](../../../tests/README.md#find-a-focused-test-for-a-change) when the diff spans several components.\n- For a new scenario, reuse the [pytest fixtures](../../../tests/README.md#add-a-scenario). Check recorded attempts for retries, the next model input for retrieval or tool results, and persisted events for completion. A correct final answer alone can hide a skipped tool call.\n- For a known regression, [list and run one case](../../../tools/README.md#run-one-regression-case). Use `regression_report diagnose` to locate the first mismatch and inspect its evidence before replaying. A blocked or incomplete run still needs verification.\n- Before recommending merge, run the affected [cross-component checks](../../../dev-docs/CROSS_COMPONENT_TESTING.md). Follow the [test and CI wiring guide](../../../tools/docs/adding-tests-and-jobs.md) for new subsystems or runtime paths. Use `langbot-testing` for visible browser behavior.\n\n## See also\n\n- `langbot-plugin-dev` — p",
+      "card": null
+    },
+    {
+      "skill_path": "skills/skills/langbot-eba-adapter-dev/SKILL.md",
+      "blob_sha": "dce92b870d27e07246eee6cc41e170c1e133f5f2",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-eba-adapter-dev/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-eba-adapter-dev",
+        "description": "Build, refactor, and test LangBot platform adapters for the Event-Based Agents architecture. Use when adding or migrating Telegram, Discord, or other messaging platform adapters to the EBA adapter layout, validating unified event/message conversion, writing live adapter probes, or using standalone plugin runtime plus Computer Use for end-to-end platform testing."
+      },
+      "excerpt": "---\nname: langbot-eba-adapter-dev\ndescription: Build, refactor, and test LangBot platform adapters for the Event-Based Agents architecture. Use when adding or migrating Telegram, Discord, or other messaging platform adapters to the EBA adapter layout, validating unified event/message conversion, writing live adapter probes, or using standalone plugin runtime plus Computer Use for end-to-end platform testing.\n---\n\n# LangBot EBA Adapter Development\n\nUse this skill when implementing or reviewing a LangBot platform adapter under the Event-Based Agents architecture.\n\nDrive a live instance through the `langbot-mcp-ops` skill. Repository-wide adapter rules: \"Platform Adapters\" in the root `AGENTS.md`.\n\n## Core Rule\n\nDo not let platform-native event or message shapes leak into LangBot's common path. Each adapter must convert incoming SDK objects into unified EBA entities before dispatch:\n\n- Events: `langbot_plugin.api.entities.builtin.platform.events`\n- Message chains: `langbot_plugin.api.entities.builtin.platform.message.MessageChain`\n- Users/groups/members: `langbot_plugin.api.entities.builtin.platform.entities`\n- Raw platform objects may remain only in `source_platform_object` for debugging or platform-specific escape hatches.\n\n## Align With the Standard Definitions\n\nStandard events: `dev-docs/event-based-agents/01-event-system.md`. Standard entities and APIs: `02-platform-api.md`. Both include the per-platform support matrix.\n\n1. For each native event or operation, find the standard event/API with the same semantics first, even when the platform's naming or payload differs. Map to it; use `PlatformSpecificEvent` / `call_platform_api` only when no standard equivalent exists.\n2. Prefer extending an existing standard message or API (for example, Slack threads use the standard message APIs) over adding new actions.\n3. A new standard event/API is justified only for a capability common across platforms. Change it as one unit: SDK entity/event, the matrices in `01`/`02`, all affected adapters, `docs/*/plugin/dev/apis/platform.mdx`, and the ExecutionAPI/Workspace API consumers that expose it.\n4. Keep `manifest.yaml` (`supported_events`, `supported_apis.required` / `optional`, `platform_specific_apis`) identical to what is implemented and tested.\n\n## Start Here\n\n1. Read the EBA design docs in `LangBot/dev-docs/event-based-agents/`, at least `01-event-system.md` and `02-platform-api.md`.\n2. Read the architecture-level acceptance checklist before writing or validating code:\n   - `LangBot/dev-docs/event-based-agents/adapters/acceptance-checklist.md`\n3. Read the current reference adapter before writing code. Prefer Telegram first:\n   - `LangBot/src/langbot/pkg/platform/adapters/telegram/`\n   - `LangBot/dev-docs/event-based-agents/adapters/telegram.md`\n4. Read the legacy source adapter for the target platform:\n   - `LangBot/src/langbot/pkg/platform/sources/<platform>.py`\n   - `LangBot/src/langbot/pkg/platform/sources/<platform>.yaml`\n5. Inspect SDK entity definitions in `LangBot/sdk/src/langbot_plugin/api/entities/builtin/platform/`.\n6. Search before assuming APIs. Platform SDKs change often.\n\n## Adapter Layout\n\nCreate one directory per adapter:\n\n```text\nLangBot/src/langbot/pkg/platform/adapters/<platform>/\n├── __init__.py\n├── adapter.py\n├── api_impl.py\n├── event_converter.py\n├── manifest.yaml\n├── message_converter.py\n├── platform_api.py\n├── types.py\n└── <platform>.svg\n```\n\nAdd optional helpers such as `voice.py` only when the platform has a real domain-specific surface.\n\nEnsure `pyproject.toml` package data includes adapter assets:\n\n```toml\npackage-data = { \"langbot\" = [\"templates/**\", \"pkg/platform/sources/*\", \"pkg/platform/adapters/**\", ...] }\n```\n\n## Implementation Checklist\n\n- `manifest.yaml` declares `metadata.name`, config schema, `supported_events`, `supported_apis` (`required` / `optional`), and `platform_specific_apis`.\n- `adapter.py` creates the platform client, subscribes to native events, filters self/bot loops where appropriate, calls `event_converter.target2yiri(...)`, then dispatches the EBA event.\n- `event_converter.py` maps native events to EBA event classes such as `MessageReceivedEvent`, `MessageEditedEvent`, `MessageDeletedEvent`, `MessageReactionEvent`, `MemberJoinedEvent`, `BotInvitedToGroupEvent`, and `PlatformSpecificEvent`.\n- `message_converter.py` maps native messages to `MessageChain`, and maps `MessageChain` back to the platform send format.\n- `api_impl.py` implements common EBA APIs: send, reply, edit, delete, forward, user/group/member lookup, moderation, upload/file URL, leave group.\n- `platform_api.py` keeps platform-specific calls behind `call_platform_api(action, params)`.\n- Unsupported common APIs must raise explicit SDK platform errors such as `NotSupportedError`; do not silently no-op.\n- Destructive APIs such as kick, ban, leave, delete, or moderation must be gated in live tests and documented.\n\n## Conversion Contract\n\nFor message events, the common shape should look like this regardless of platform:\n\n```python\nplatform_events.MessageReceivedEvent(\n    type=\"message.received\",\n    adapter_name=\"<platform>\",\n    message_id=<platform_message_id>,\n    message_chain=platform_message.MessageChain([...]),\n    sender=platform_entities.User(...),\n    chat_type=platform_entities.ChatType.PRIVATE or ChatType.GROUP,\n    chat_id=<conversation_or_channel_id>,\n    group=platform_entities.UserGroup(...) or None,\n    source_platform_object=<raw_object>,\n)\n```\n\nMessage content should use common components:\n\n- `Source` for original message id/time when available.\n- `Plain` for text.\n- `At` / `AtAll` for mentions.\n- `Image`, `Voice`, `File` for media.\n- `Forward` only when the platform can represent or emulate it safely.\n\nIf a platform event cannot cleanly map to a common event, emit `PlatformSpecificEvent` with a compact `action` and structured `data`.\n\n## Unit Tests\n\nAdd focused tests under `LangBot/tests/unit_tests/platform/test_<platform>_eba_adapter.py`.\n\nFor shared routing or command changes, use the [focused test map](../../../tests/README.md#find-a-focused-test-for-a-change)\nto check the HTTP Bot or OneBot path. Record native delivery separately with the target platform's live probe.\n\nCover at least:\n\n- Manifest supported events match adapter `supported_events()`.\n- Manifest supported APIs match adapter `supported_apis()`.\n- Platform API map matches manifest actions.\n- Dispatcher chooses the most specific EBA listener.\n- Message converter maps every supported common component both directions where possible:\n  - `Source`\n  - `Plain`\n  - `At`\n  - `AtAll`\n  - `Image`\n  - `Voice`\n  - `File`\n  - `Quote`\n  - `Face`\n  - `Forward`\n  - `Unknown`\n  - mixed chains preserving order\n- Event converter maps message received/edited/deleted/reaction, raw uncached gateway events, member events, and bot join/leave events.\n- Send/reply methods pass correct platform kwargs and return `MessageResult`.\n\nRun the existing reference adapter tests too:\n\n```bash\ncd LangBot\nuv run pytest tests/unit_tests/platform/test_<platform>_eba_adapter.py tests/unit_tests/platform/test_telegram_eba_adapter.py\nuv run python -m py_compile tests/e2e/live_<platform>_eba_probe.py\ngit diff --check\n```\n\n## Live Test Workflow\n\nDirect adapter live probes are useful diagnostics, but they are not sufficient acceptance evidence for EBA. Treat `tests/e2e/live_<platform>_eba_probe.py` as an auxiliary tool only. The final adapter record must distinguish:\n\n- `plugin-e2e-ui`: real SDK plugin through standalone runtime, LangBot core, adapter, and a real/simulator UI action. This can mark an inbound UI item complete.\n- `plugin-e2e-protocol`: real SDK plugin through standalone runtime, LangBot core, adapter, and a protocol-boundary injected event. This is useful evidence but must not be claimed as UI coverage.\n- `plugin-e2e-outbound`: real SDK plugin calls an API and the bot output is visible in the real/simulator UI. This can mark send/API coverage complete.\n- `adapter-live`: direct adapter probe c",
+      "card": {
+        "title_zh": "LangBot EBA适配器开发",
+        "purpose_zh": "指导在基于事件代理架构下构建、重构与测试LangBot平台适配器，将平台原生事件与消息转换为统一EBA实体，并编写单元测试与实机探针。",
+        "does": [
+          "按EBA架构创建平台适配器目录与文件结构",
+          "将平台原生事件、消息、用户群组转换为统一EBA实体",
+          "实现通用EBA API与平台特定API封装",
+          "编写适配器单元测试并运行参考适配器测试",
+          "用实机探针与插件端到端流程验证适配器",
+          "保持manifest.yaml与已实现测试能力一致"
+        ],
+        "inputs": [
+          "EBA设计文档01-event-system.md与02-platform-api.md",
+          "适配器验收清单acceptance-checklist.md",
+          "参考适配器Telegram源码与文档",
+          "目标平台旧版source适配器源码与yaml",
+          "SDK实体定义目录",
+          "目标平台SDK与原生事件"
+        ],
+        "outputs": [
+          "适配器目录及adapter.py、event_converter.py、message_converter.py、api_impl.py、platform_api.py等文件",
+          "manifest.yaml声明",
+          "单元测试文件test_[platform]_eba_adapter.py",
+          "实机探针脚本live_[platform]_eba_probe.py",
+          "适配器验证记录区分plugin-e2e-ui、plugin-e2e-protocol、plugin-e2e-outbound、adapter-live"
+        ],
+        "scenarios": [
+          "新增Telegram、Discord等消息平台适配器",
+          "将旧版source适配器迁移到EBA布局",
+          "校验事件与消息双向转换",
+          "编写并运行适配器单元测试",
+          "通过插件运行时与UI做端到端平台测试"
+        ],
+        "prerequisites": [
+          "阅读EBA设计文档与验收清单",
+          "阅读Telegram参考适配器",
+          "阅读目标平台旧版source适配器",
+          "检查SDK实体定义",
+          "搜索确认平台SDK API现状",
+          "安装uv与pytest环境"
+        ],
+        "limits": [
+          "直接适配器实机探针仅为辅助诊断，不足以作为EBA验收证据",
+          "破坏性API如实机测试需受控并记录",
+          "不支持的通用API须抛显式SDK平台错误而非静默无操作",
+          "新增标准事件或API仅限跨平台通用能力",
+          "平台原生对象仅可保留在source_platform_object中"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "后端",
+          "测试",
+          "文档",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Build, refactor, and test LangBot platform adapters for the Event-Based Agents architecture."
+          },
+          {
+            "field": "does",
+            "quote": "Each adapter must convert incoming SDK objects into unified EBA entities before dispatch"
+          },
+          {
+            "field": "does",
+            "quote": "`event_converter.py` maps native events to EBA event classes"
+          },
+          {
+            "field": "does",
+            "quote": "`message_converter.py` maps native messages to `MessageChain`, and maps `MessageChain` back to the platform send format."
+          },
+          {
+            "field": "does",
+            "quote": "Add focused tests under `LangBot/tests/unit_tests/platform/test_<platform>_eba_adapter.py`."
+          },
+          {
+            "field": "does",
+            "quote": "Keep `manifest.yaml` (`supported_events`, `supported_apis.required` / `optional`, `platform_specific_apis`) identical to what is implemented and tested."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read the EBA design docs in `LangBot/dev-docs/event-based-agents/`, at least `01-event-system.md` and `02-platform-api.md`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read the current reference adapter before writing code. Prefer Telegram first:"
+          },
+          {
+            "field": "limits",
+            "quote": "Direct adapter live probes are useful diagnostics, but they are not sufficient acceptance evidence for EBA."
+          },
+          {
+            "field": "limits",
+            "quote": "Unsupported common APIs must raise explicit SDK platform errors such as `NotSupportedError`; do not silently no-op."
+          },
+          {
+            "field": "limits",
+            "quote": "Destructive APIs such as kick, ban, leave, delete, or moderation must be gated in live tests and documented."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "uv run pytest tests/unit_tests/platform/test_<platform>_eba_adapter.py tests/unit_tests/platform/test_telegram_eba_adapter.py"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "uv run python -m py_compile tests/e2e/live_<platform>_eba_probe.py"
+          },
+          {
+            "field": "outputs",
+            "quote": "Create one directory per adapter:"
+          },
+          {
+            "field": "outputs",
+            "quote": "The final adapter record must distinguish:"
+          },
+          {
+            "field": "hosts",
+            "quote": "Drive a live instance through the `langbot-mcp-ops` skill."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/langbot-env-setup/SKILL.md",
+      "blob_sha": "887a46713d9291aec6105b9cce7322908c0d44f6",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-env-setup/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-env-setup",
+        "description": "Prepare a local LangBot development and testing environment for an AI agent. Use when setting up WSL or Linux development, shared local URL variables, proxy variables, backend/frontend startup, Playwright MCP browser access, GitHub OAuth browser login, persisted Chrome profiles, or future Codex computer-use environment paths."
+      },
+      "excerpt": "---\nname: langbot-env-setup\ndescription: Prepare a local LangBot development and testing environment for an AI agent. Use when setting up WSL or Linux development, shared local URL variables, proxy variables, backend/frontend startup, Playwright MCP browser access, GitHub OAuth browser login, persisted Chrome profiles, or future Codex computer-use environment paths.\n---\n\n# LangBot Environment Setup\n\nUse this skill when a task needs LangBot to be in a testable state before product testing or development verification.\n\n## Routing\n\n- **Shared local variables**: read `../.env` before using URL, path, browser profile, or proxy defaults.\n- **Always start here**: read `references/browser-access-selection.md` to choose the browser-control path.\n- **LangBot service checks and startup**: read `references/service-startup.md`.\n- **Computer Use available**: read `references/computer-use.md`. This path usually needs less browser/MCP setup.\n- **No Computer Use, browser automation required**: read `references/playwright-mcp.md`.\n- **GitHub OAuth or persisted login profile**: read `references/oauth-browser-profile.md`.\n- **WSL-specific notes**: read `references/wsl-notes.md` only when running under WSL.\n- **Proxy setup**: read `references/proxy.md` when external login, model provider tests, or package downloads time out.\n- **Headless-only automation**: use only after a profile already contains a valid LangBot login. Do not ask the agent to enter GitHub credentials or 2FA.\n\n## Rules\n\n- Never handle the user's GitHub password, passkey, recovery code, or 2FA secret.\n- For OAuth login, open a visible browser and let the user complete the credential steps.\n- Reuse a fixed browser profile path so the agent can later access the logged-in LangBot session.\n- Keep environment-specific paths and commands in `references/`, not in this file.\n- Treat environment setup as complete only after the target LangBot services are reachable and the browser profile can access the WebUI.\n",
+      "card": {
+        "title_zh": "LangBot 环境搭建",
+        "purpose_zh": "为 AI agent 准备可测试的本地 LangBot 开发与测试环境，涵盖 WSL/Linux 开发、共享本地变量、代理、前后端启动、Playwright MCP 浏览器访问、GitHub OAuth 登录与持久化 Chrome 配置。",
+        "does": [
+          "按路由读取共享本地变量、浏览器访问选择、服务启动等参考文档",
+          "指导选择浏览器控制路径：Computer Use 或 Playwright MCP",
+          "说明 LangBot 服务检查与前后端启动流程",
+          "说明 GitHub OAuth 登录与持久化浏览器配置的复用方式",
+          "提供 WSL 与代理相关注意事项的查阅入口",
+          "以服务可达且浏览器配置能访问 WebUI 作为环境就绪标准"
+        ],
+        "inputs": [
+          "LangBot 项目本地环境（含 `../.env` 共享变量文件）",
+          "`references/` 下的参考文档",
+          "用户手动完成的 GitHub OAuth 登录凭据步骤"
+        ],
+        "outputs": [
+          "可访问的 LangBot 服务（后端/前端已启动）",
+          "可访问 WebUI 的持久化浏览器配置"
+        ],
+        "scenarios": [
+          "为产品测试或开发验证准备 LangBot 可测试状态",
+          "在 WSL 或 Linux 下搭建 LangBot 开发环境",
+          "配置 Playwright MCP 浏览器自动化访问",
+          "完成 GitHub OAuth 登录并复用登录态配置",
+          "外部登录、模型测试或依赖下载超时时配置代理"
+        ],
+        "prerequisites": [
+          "存在 LangBot 项目及 `../.env` 共享变量文件",
+          "按需可访问 `references/` 下对应参考文档",
+          "OAuth 登录需用户在可见浏览器中自行完成凭据步骤"
+        ],
+        "limits": [
+          "不得处理用户的 GitHub 密码、passkey、恢复码或 2FA 密钥",
+          "无头自动化仅在配置已含有效 LangBot 登录后使用",
+          "环境相关路径与命令保留在 `references/` 中，不写入主文件",
+          "仅在 WSL 下才需查阅 WSL 专项说明"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "运维部署",
+          "自动化",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Prepare a local LangBot development and testing environment for an AI agent."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Use this skill when a task needs LangBot to be in a testable state before product testing or development verification."
+          },
+          {
+            "field": "does",
+            "quote": "**Always start here**: read `references/browser-access-selection.md` to choose the browser-control path."
+          },
+          {
+            "field": "does",
+            "quote": "**LangBot service checks and startup**: read `references/service-startup.md`."
+          },
+          {
+            "field": "does",
+            "quote": "**GitHub OAuth or persisted login profile**: read `references/oauth-browser-profile.md`."
+          },
+          {
+            "field": "does",
+            "quote": "**WSL-specific notes**: read `references/wsl-notes.md` only when running under WSL."
+          },
+          {
+            "field": "does",
+            "quote": "Treat environment setup as complete only after the target LangBot services are reachable and the browser profile can access the WebUI."
+          },
+          {
+            "field": "inputs",
+            "quote": "**Shared local variables**: read `../.env` before using URL, path, browser profile, or proxy defaults."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "For OAuth login, open a visible browser and let the user complete the credential steps."
+          },
+          {
+            "field": "limits",
+            "quote": "Never handle the user's GitHub password, passkey, recovery code, or 2FA secret."
+          },
+          {
+            "field": "limits",
+            "quote": "**Headless-only automation**: use only after a profile already contains a valid LangBot login."
+          },
+          {
+            "field": "limits",
+            "quote": "Keep environment-specific paths and commands in `references/`, not in this file."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/langbot-mcp-ops/SKILL.md",
+      "blob_sha": "7257f499aff7f69720da2f0fe07d0131187340f0",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-mcp-ops/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-mcp-ops",
+        "description": "Operate a LangBot instance through its built-in MCP (Model Context Protocol) server. Use when an AI agent needs to manage LangBot — list/create/update/delete bots, agents, Chats, models, knowledge bases, MCP servers, and skills — over MCP instead of raw HTTP. Covers the /mcp endpoint, API-key auth (web-UI lbk_ keys and the config.yaml global key), the tool surface, and client configuration. Triggers on \"langbot mcp\", \"manage langbot via mcp\", \"langbot /mcp\", \"langbot mcp server\"."
+      },
+      "excerpt": "---\nname: langbot-mcp-ops\ndescription: Operate a LangBot instance through its built-in MCP (Model Context Protocol) server. Use when an AI agent needs to manage LangBot — list/create/update/delete bots, agents, Chats, models, knowledge bases, MCP servers, and skills — over MCP instead of raw HTTP. Covers the /mcp endpoint, API-key auth (web-UI lbk_ keys and the config.yaml global key), the tool surface, and client configuration. Triggers on \"langbot mcp\", \"manage langbot via mcp\", \"langbot /mcp\", \"langbot mcp server\".\n---\n\n# LangBot MCP Operations\n\nLangBot exposes an **MCP server** so AI agents can manage an instance\nprogrammatically. It mirrors an explicit allowlist over the Application API\ncatalog (`pkg/api/application/`; see Unified API in the root `AGENTS.md`). Each\ntool reuses its catalog `Operation` input schema, permission, tenant scope and\naudit behavior. MCP-specific adapters are limited to Artifact byte conversion.\n\n## Endpoint\n\n### Naming, message policy and plugin enablement\n\nThe WebUI calls the pipeline processor **Chat** (zh 聊天). Tool names, HTTP paths, fields (`pipeline_uuid`, `target_type: \"pipeline\"`) and the `pipeline` processor kind keep their old identifiers.\n\n`bot_data.message_policy` holds the bot-level message policy: `trigger` (group response rules, access control, ignore rules, message aggregation), `safety` (content filter, rate limit), `output` (long text, forced delay, `at-sender`, `quote-origin`, exception handling and hint texts) and `plugins`. It applies to `message.received` on every route: Chat, Agent and plugin commands. Each `event_bindings[]` item may carry a `policy` override with the same shape. On `update_bot`, an omitted `policy` keeps the stored override; send `\"policy\": null` to remove it. HTTP `GET /api/v1/platform/bots/_/message-policy/metadata` (no MCP tool) returns the form schema plus `default` (new bots) and `neutral` (admit everything, change nothing) values. Chat configs no longer hold `trigger`/`safety` or the general `output` items; old clients that send them are accepted and the keys are ignored.\n\n`message_policy.plugins` enables plugins on the bot, for example `{\"enable_all\":false,\"plugins\":[{\"author\":\"example\",\"name\":\"assistant\"}]}`. Enabling a plugin enables both its commands and its EventListener hooks (`*MessageReceived`, `*NormalMessageReceived`, `*CommandSent`, `NormalMessageResponded`, `PromptPreProcessing`, platform notifications such as `MessageDeleted`). Hooks are dispatched in list order. Use `event_bindings[].policy.plugins` for a route override; send `\"plugins\": null` inside a route policy to clear it. A Chat's own plugin extension list only authorizes AI-callable tools. `list_bot_plugin_registrations` and `GET /api/v1/platform/bots/<uuid>/plugin-registrations` optionally take `route_id`; by default they list only plugins enabled there, and `include_disabled` (HTTP `?include_disabled=1`) lists every installed plugin. Each plugin's `event_processors` maps hook names to `messaging` (Chat), `agent` or `command`; `plugins: null` means the Runtime cannot report registrations. `PromptPreProcessing` applies only to Chats, and `NormalMessageResponded` only observes streamed replies.\n\nRoute diagnostics (`list_bot_event_route_statuses`, HTTP `POST /api/v1/platform/bots/<uuid>/event-routes/dry-run`) report policy drops with `failure_code: \"message_policy\"` and a reason such as `route:r1: safety.rate-limit`.\n\nRoute filters (`event_bindings[].filters`) are `{field, operator, value}` items. Operators: `eq`, `neq`, `contains`, `not_contains`, `starts_with`, `regex`. A field is a top-level key of the event; dotted paths such as `sender.id` are allowed. For `message.received` use `message_text` (plain text of the message — there is no `text` field), `message_element_types` (`Plain`, `At`, `Image`, ...), `is_at_bot` (bool), `chat_type` (`group` or `person`), `chat_id`, `sender`, `group` or `message_chain`. `create_bot`/`update_bot` reject a filter on a field the route's events do not have and list the available ones; a stored route whose filters are unchanged is still accepted. The dry-run builds the message from `event_data.message_text` like a real one and reports `failure_code: \"unknown_filter_field\"` for an unknown field instead of matching it.\n\n```\nhttp://<langbot-host>:5300/mcp\n```\n\nTransport: **streamable HTTP** (stateless, JSON responses). Same host/port as\nthe web UI and HTTP API.\n\n## Authentication\n\nReuses the same API keys as the HTTP API. Send either header:\n\n```\nX-API-Key: <api-key>\n# or\nAuthorization: Bearer <api-key>\n```\n\nTwo kinds of key are accepted:\n\n1. **Web-UI key** — created in the web UI (sidebar → API Keys), prefixed `lbk_`.\n   The secret is shown once; only its SHA-256 hash is stored. Each key is bound\n   to one Workspace and has explicit scopes, status, optional expiry, and\n   last-used metadata. The key determines the Workspace; callers cannot switch\n   it with `X-Workspace-Id`.\n2. **Global API key** — set in `data/config.yaml` under `api.global_api_key`.\n   Requires no login session and no DB record; does not need the `lbk_` prefix.\n   It is accepted only by a community instance with exactly one local\n   Workspace and is disabled for SaaS multi-Workspace operation. Leave empty to\n   disable. See the `langbot-deploy` skill for config details.\n\nInvalid, revoked, or expired keys get `401 Unauthorized`. A valid key whose\nscopes do not authorize a tool gets `403 Forbidden`.\n\nTo inspect key identity and permissions, call `GET /api/v1/system/context` with the API key.\n\n## Client configuration\n\n```json\n{\n  \"mcpServers\": {\n    \"langbot\": {\n      \"url\": \"http://<langbot-host>:5300/mcp\",\n      \"headers\": { \"X-API-Key\": \"<api-key>\" }\n    }\n  }\n}\n```\n\n## Plugin permissions\n\nPlugin authorization management uses `get_plugin_permissions(author, plugin_name)`\nand `revoke_plugin_permissions(author, plugin_name, workspace_operations,\ncapabilities)`. Revocation replaces grants with a subset; it requires\n`resource.manage`. API-key MCP clients cannot confirm/add grants. After installing\nor upgrading a plugin, direct a member to WebUI to review pending permissions.\nThe marketplace HTTP install option `auto_confirm_permissions` is used by the\nsetup wizard and remains member-only; setting it with an API key cannot grant\npermissions. Migration with plugin installation enabled uses the same checks.\nChat extensions accept `allowed_platform_tools` as model preferences, not\ninstallation grants. See `docs/en/plugin/dev/permissions.mdx` for HTTP contracts.\n\n\n## Workspace execution environment\n\nUse `get_workspace_sandbox(refresh=true)` to detect selectable environments and supported limit controls. `check_workspace_sandbox(e2b)` performs read-only validation and never creates a sandbox. If the E2B service does not expose template queries, it reports the template as unverified; saving is still allowed. `set_workspace_sandbox(backend, e2b, limits)` requires `workspace.update`, applies only to new tasks, and never creates a sandbox. Limits may include `timeout_sec`, `idle_ttl_sec`, `max_sessions`, `cpus`, `memory_mb`, `pids_limit`, and `workspace_quota_mb`; only supported values within deployment ceilings are accepted. Empty limits inherit defaults. Existing tasks retain their Box and limit snapshot. Disk quotas are checked before/after commands, not continuous filesystem quotas.\n\n`test_workspace_sandbox(e2b)` is a separate, explicit operation that creates, executes in, and deletes a temporary E2B sandbox without saving. It consumes a provider slot and may incur charges. Users supply their provider's template name or ID. Stored API keys are never returned; a blank key retains the prior key only if service URLs are unchanged. Do not modify an E2B service to enable template queries.\n\n## Tool surface\n\n## Scheduled tasks\n\nScheduled-task tools operate only in the Workspace selected by the MCP API key.\nUse `list_schedules` before mutating a task and pass its `schedule_uuid` to\n`get_schedule`, `update_schedule`, `pa",
+      "card": {
+        "title_zh": "LangBot MCP 运维",
+        "purpose_zh": "通过 LangBot 内置 MCP 服务器（/mcp 端点）以 API Key 认证管理实例，覆盖机器人、Agent、Chat、模型、知识库、MCP 服务器与技能等对象的增删改查，替代直接调用 HTTP API。",
+        "does": [
+          "通过 streamable HTTP 连接 LangBot 的 /mcp 端点，用 X-API-Key 或 Bearer 头认证",
+          "列出、创建、更新、删除机器人、Agent、Chat、模型、知识库、MCP 服务器与技能",
+          "管理机器人消息策略（trigger、safety、output、plugins）与事件路由过滤、诊断",
+          "查询与撤销插件权限，列出机器人插件注册",
+          "检测、校验、设置与测试工作区沙箱执行环境",
+          "列出与读取工作区定时任务"
+        ],
+        "inputs": [
+          "LangBot 实例地址（形如 http://[langbot-host]:5300/mcp）",
+          "API Key：Web-UI 的 lbk_ 密钥或 config.yaml 中 api.global_api_key 全局密钥",
+          "工具参数，如 bot_data.message_policy、event_bindings、schedule_uuid、e2b 模板名等"
+        ],
+        "outputs": [
+          "MCP 工具调用结果（JSON 响应）",
+          "机器人、Agent、Chat、模型、知识库等对象的列表与详情",
+          "路由诊断结果，含 failure_code 与原因",
+          "插件权限与插件注册信息",
+          "沙箱环境检测与校验结果"
+        ],
+        "scenarios": [
+          "AI Agent 需要以编程方式管理 LangBot 实例中的各类对象",
+          "配置机器人消息策略与事件路由过滤规则",
+          "排查事件路由被策略丢弃的原因",
+          "管理插件授权与查看插件注册",
+          "配置工作区沙箱执行环境与定时任务"
+        ],
+        "prerequisites": [
+          "已部署可访问的 LangBot 实例，MCP 端点与 Web UI 同主机同端口",
+          "持有有效的 Web-UI lbk_ 密钥或 config.yaml 中配置的全局 API Key",
+          "全局密钥仅适用于只有一个本地工作区的社区版实例"
+        ],
+        "limits": [
+          "MCP 传输为无状态 streamable HTTP，返回 JSON 响应",
+          "密钥无效、被撤销或过期返回 401；权限不足返回 403",
+          "API Key 决定工作区，调用方不能用 X-Workspace-Id 切换",
+          "API Key 的 MCP 客户端无法确认或新增插件权限授予",
+          "全局 API Key 在 SaaS 多工作区模式下禁用",
+          "test_workspace_sandbox 会创建并删除临时 E2B 沙箱，可能产生费用",
+          "沙箱设置仅对新任务生效，已有任务保留原 Box 与限制快照",
+          "磁盘配额在命令前后检查，不是持续的文件系统配额"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "network",
+          "needs_secret"
+        ],
+        "tags": [
+          "运维部署",
+          "自动化",
+          "后端"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "LangBot exposes an **MCP server** so AI agents can manage an instance\nprogrammatically."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "list/create/update/delete bots, agents, Chats, models, knowledge bases, MCP servers, and skills — over MCP instead of raw HTTP."
+          },
+          {
+            "field": "does",
+            "quote": "Transport: **streamable HTTP** (stateless, JSON responses). Same host/port as\nthe web UI and HTTP API."
+          },
+          {
+            "field": "does",
+            "quote": "Plugin authorization management uses `get_plugin_permissions(author, plugin_name)`\nand `revoke_plugin_permissions(author, plugin_name, workspace_operations,\ncapabilities)`."
+          },
+          {
+            "field": "does",
+            "quote": "Use `get_workspace_sandbox(refresh=true)` to detect selectable environments and supported limit controls."
+          },
+          {
+            "field": "does",
+            "quote": "Use `list_schedules` before mutating a task and pass its `schedule_uuid` to\n`get_schedule`, `update_schedule`"
+          },
+          {
+            "field": "inputs",
+            "quote": "X-API-Key: <api-key>\n# or\nAuthorization: Bearer <api-key>"
+          },
+          {
+            "field": "inputs",
+            "quote": "**Global API key** — set in `data/config.yaml` under `api.global_api_key`."
+          },
+          {
+            "field": "outputs",
+            "quote": "Invalid, revoked, or expired keys get `401 Unauthorized`. A valid key whose\nscopes do not authorize a tool gets `403 Forbidden`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "It is accepted only by a community instance with exactly one local\nWorkspace and is disabled for SaaS multi-Workspace operation."
+          },
+          {
+            "field": "limits",
+            "quote": "The key determines the Workspace; callers cannot switch\nit with `X-Workspace-Id`."
+          },
+          {
+            "field": "limits",
+            "quote": "API-key MCP clients cannot confirm/add grants."
+          },
+          {
+            "field": "limits",
+            "quote": "`test_workspace_sandbox(e2b)` is a separate, explicit operation that creates, executes in, and deletes a temporary E2B sandbox without saving. It consumes a provider slot and may incur charges."
+          },
+          {
+            "field": "limits",
+            "quote": "`set_workspace_sandbox(backend, e2b, limits)` requires `workspace.update`, applies only to new tasks, and never creates a sandbox."
+          },
+          {
+            "field": "limits",
+            "quote": "Disk quotas are checked before/after commands, not continuous filesystem quotas."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/langbot-plugin-dev/SKILL.md",
+      "blob_sha": "723dbf40e63917ce71de91274e4a3a8b9d430b2e",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-plugin-dev/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-plugin-dev",
+        "description": "Develop, debug, test, and publish LangBot plugins. Use when creating or fixing a LangBot plugin or official plugin under plugins/, choosing component types (EventListener, Command, Tool, Runner, KnowledgeEngine, KnowledgeRetriever, Parser, Page, Webhook), receiving external webhooks or pushes in a plugin, calling the Workspace API, platform API or execution APIs from a plugin, persisting plugin data (storage APIs, never the filesystem), declaring plugin permissions, debugging with lbp run, or pu"
+      },
+      "excerpt": "---\nname: langbot-plugin-dev\ndescription: Develop, debug, test, and publish LangBot plugins. Use when creating or fixing a LangBot plugin or official plugin under plugins/, choosing component types (EventListener, Command, Tool, Runner, KnowledgeEngine, KnowledgeRetriever, Parser, Page, Webhook), receiving external webhooks or pushes in a plugin, calling the Workspace API, platform API or execution APIs from a plugin, persisting plugin data (storage APIs, never the filesystem), declaring plugin permissions, debugging with lbp run, or publishing to LangBot Space. Triggers on \"langbot plugin\", \"lbp\", \"plugin permissions\", \"workspace api\", \"call_platform_api\", \"plugin debug\".\n---\n\n# LangBot Plugin Development\n\n## Sources of Truth\n\n| Need | Where |\n| --- | --- |\n| Author docs (canonical) | `docs/en/plugin/dev/` (also `zh`, `ja`): `tutor`, `basic-info`, `directory-structure`, `permissions`, `components/*`, `apis/*`, `publish/*` |\n| SDK, `lbp` CLI, Plugin Runtime | `sdk/` in the LangBot repo (`langbot_plugin`, PyPI `langbot-plugin`); release rules in `sdk/RELEASING.md` |\n| Working examples | `plugins/` in the LangBot repo, indexed by `plugins/catalog.json`; minimal: `plugins/misc/HelloPlugin`; full Runner: `plugins/Runner/LocalAgent` |\n| Official plugin rules | `plugins/AGENTS.md`, `plugins/RELEASING.md` |\n| Runtime debugging | `docs/en/develop/plugin-runtime.mdx` |\n\nRead the matching doc page before writing code; do not guess SDK signatures.\n\n## Components\n\nDeclare components in `manifest.yaml` `spec.components`; each component has a `.yaml` (metadata) and a `.py` (implementation). Docs per type in `docs/en/plugin/dev/components/`:\n\n- `EventListener`: Chat event hooks (聊天事件钩子). Enable the plugin on the bot or route, not in the Chat tool list. See [message lifecycle](references/sdk-pitfalls.md#chat-event-hooks) for command ordering and streaming limitations.\n- `Command`: `/command` handlers. `Tool`: LLM function-call tools.\n- `Runner`: an Agent runner/event processor (see LocalAgent and other `plugins/Runner/*`).\n- `KnowledgeEngine`, `KnowledgeRetriever`, `Parser`: RAG backends, retrieval and document parsing.\n- `Page`: plugin-provided WebUI pages.\n- `Webhook`: a public HTTP URL for pushes from external systems, for example to message users proactively. The URL needs no login, so `handle()` must verify the caller (token or HMAC over `request.body`). Do not open ports from a plugin or use `page-api` for this. See `components/webhook.mdx`; `references/testing.md` covers calling it locally.\n\n## API Surfaces\n\n| Surface | Call | Docs |\n| --- | --- | --- |\n| Common plugin APIs (models, storage, bots, messages) | `self.plugin.invoke_llm(...)`, `self.plugin.send_message(...)`, ... | `apis/common.mdx`, `apis/messages.mdx`, `apis/llm-requests.mdx` |\n| Chat event context | `event_context.reply(...)`, `prevent_default()` | `apis/pipeline-events.mdx` |\n| Platform API | `self.plugin.call_platform_api(bot_uuid, action, params)`; standard actions first, adapter-specific actions via `action=\"call_platform_api\"` | `apis/platform.mdx` |\n| Workspace API (Unified API) | `self.plugin.workspace.<domain>.<op>(...)` or `self.plugin.workspace.call(\"<op.id>\", ...)`; Runners use `ctx.api.workspace` | `apis/workspace.mdx` |\n| Runner context | `ctx.api`, `ctx.resources` | `apis/agent-run.mdx`, `components/runner.mdx` |\n\nWorkspace API rules:\n\n- Operations share IDs with LangBot's HTTP API, MCP and Workspace assistant (for example `pipeline.list`, `knowledge.base.retrieve`). The full list with risk levels is in `apis/workspace.mdx`; `await self.plugin.workspace.list()` returns the operations granted to this installation at runtime.\n- Calls return `{\"ok\": True, \"result\": ...}` or `{\"ok\": False, \"error\": {\"code\": ...}}`; check `ok`. Treat `permission_denied` as expected and explain what is missing.\n- A Runner that offers Workspace operations to a model must offer only `ctx.resources.workspace_operations`; none when it is empty.\n\n## Persistence\n\nPlugins must not write data they need to keep to the filesystem: no files under the plugin directory, `data/` or the working directory, and no self-managed SQLite/JSON stores. The Plugin Runtime's disk is not persistent (the plugin directory is replaced on upgrade or reinstall, and the Runtime may be a separate container or host), and local files are neither isolated per Workspace nor backed up. Everything that must persist goes through the APIs into Core's persistent database:\n\n- Plugin-private state: `self.plugin.set_plugin_storage` / `get_plugin_storage` / `get_plugin_storage_keys` / `delete_plugin_storage` (capability `storage.plugin`).\n- Data shared between plugins: the `*_workspace_storage` equivalents (capability `storage.workspace`).\n- Runner state: `ctx.state_get` / `ctx.state_set` with scope `conversation`, `actor`, `subject` or `runner`.\n- Vectors: `vector_upsert` / `vector_search` / `vector_delete`. User-uploaded config files: `get_config_file`.\n\nValues are bytes (serialize JSON yourself) and limited to 10 MiB each by default. Only scratch files may touch disk, through `tempfile`, deleted within the same call. When fixing or reviewing a plugin, treat `open(..., \"w\")`, `Path.write_*`, `sqlite3` and similar on non-temp paths as a bug and migrate it to the storage APIs. Details: \"Persistence Rules\" in `apis/common.mdx`.\n\n## Lifecycle, Config and Background Work\n\nUncertified plugins (marketplace, GitHub, local upload) run **dedicated**: one worker process per installation. Certified (`stateless-v1`) plugins run **shared**. This decides what is allowed:\n\n| | Dedicated (default) | Shared (certified) |\n| --- | --- | --- |\n| `get_config()` in `initialize()` | yes (SDK >= 0.7.30 Runtime) | no current installation; read config in handlers |\n| Background `asyncio` task calling `send_message` etc. after a handler returns | yes (SDK >= 0.7.30 Runtime) | no: `Plugin invocation has ended` |\n| Config saved by a user | plugin restarts, `initialize()` runs again | new config arrives with the next call |\n\n- Polling / scheduled pushes: start one task in `initialize()`, keep its reference, re-read `get_config()` every round, `try/except` every round, sleep at the end. Do not add your own restart or cleanup logic; the task dies with the process.\n- Webhook callers with short deadlines (Sentry: 1 s): verify the caller, start the send as a background task, return `202`. Certified plugins must send before returning.\n- Webhook URLs contain the installation UUID: a reinstall changes them, so external systems must be updated (token query included).\n- Proactive `send_message` is subject to platform rules (QQ Official bots restrict proactive group messages); have the user send one test push before relying on it.\n\nCopy-ready examples: \"Background work\" in `references/sdk-pitfalls.md`; author docs: `apis/common.mdx` (\"Background Tasks and Scheduled Pushes\"), `components/webhook.mdx`, `../certified-plugins.mdx`.\n\n## Permissions\n\nDeclare installation permissions in the plugin manifest `spec.permissions` (`workspace_operations` and `capabilities`). Request the minimum; high-risk operations are flagged to the confirming member. Runner component permissions do not accept workspace operation grants. An empty declaration denies global access; an absent declaration uses legacy compatibility mode and never grants Workspace operations. New installs, and permissions added by an upgrade, need member confirmation in WebUI; an API key cannot grant permissions. Details: `docs/en/plugin/dev/permissions.mdx`.\n\n## Workflow\n\n```bash\nlbp init MyPlugin        # scaffold (includes a GitHub release workflow)\ncd MyPlugin\ncp .env.example .env     # DEBUG_RUNTIME_WS_URL + PLUGIN_DEBUG_KEY from WebUI: Extensions -> Debug Info\nlbp run                  # attach to a running LangBot's Plugin Runtime\nlbp build                # package .lbpkg\nlbp login && lbp publish # upload to LangBot Space as a draft\n```\n\nThe debug key is per Workspace and rotates every two hours. For test traffic, prefer Debug C",
+      "card": {
+        "title_zh": "LangBot插件开发",
+        "purpose_zh": "指导开发、调试、测试与发布LangBot插件，涵盖组件类型选择、API调用、数据持久化、权限声明、调试与发布流程。",
+        "does": [
+          "按文档说明选择并声明插件组件类型（EventListener、Command、Tool、Runner等）",
+          "调用通用插件API、平台API、Workspace API与Runner上下文",
+          "通过存储API持久化插件数据，避免写文件系统",
+          "声明插件安装权限与Workspace操作授权",
+          "用lbp命令初始化、调试、打包并发布插件到LangBot Space",
+          "处理Webhook外部推送并校验调用方"
+        ],
+        "inputs": [
+          "插件manifest.yaml与组件yaml/py文件",
+          "LangBot仓库中的作者文档与SDK",
+          "WebUI调试信息中的DEBUG_RUNTIME_WS_URL与PLUGIN_DEBUG_KEY",
+          "外部系统Webhook请求"
+        ],
+        "outputs": [
+          "可运行的LangBot插件代码",
+          "打包的.lbpkg文件",
+          "上传到LangBot Space的草稿插件"
+        ],
+        "scenarios": [
+          "创建新的LangBot插件或官方插件",
+          "修复或审查已有插件（如文件持久化问题）",
+          "为插件接入Webhook外部推送",
+          "为插件声明权限并调用Workspace API",
+          "调试插件并发布到LangBot Space"
+        ],
+        "prerequisites": [
+          "阅读docs/en/plugin/dev/对应文档页，不猜测SDK签名",
+          "安装lbp CLI与langbot-plugin SDK",
+          "从WebUI获取调试密钥并配置.env",
+          "了解插件运行模式（专用/共享）对后台任务的影响"
+        ],
+        "limits": [
+          "插件不得将需持久化的数据写入文件系统",
+          "存储值默认每个限制10 MiB",
+          "认证插件（stateless-v1）为共享模式，处理器返回后不能后台调用send_message",
+          "Webhook URL含安装UUID，重装后需更新外部系统",
+          "调试密钥按Workspace每两小时轮换",
+          "Runner组件权限不接受Workspace操作授权",
+          "空权限声明拒绝全局访问，缺失声明不授予Workspace操作"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret",
+          "installs_packages"
+        ],
+        "tags": [
+          "后端",
+          "文档",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Develop, debug, test, and publish LangBot plugins."
+          },
+          {
+            "field": "does",
+            "quote": "Declare components in `manifest.yaml` `spec.components`; each component has a `.yaml` (metadata) and a `.py` (implementation)."
+          },
+          {
+            "field": "does",
+            "quote": "Plugins must not write data they need to keep to the filesystem"
+          },
+          {
+            "field": "does",
+            "quote": "Declare installation permissions in the plugin manifest `spec.permissions` (`workspace_operations` and `capabilities`)."
+          },
+          {
+            "field": "does",
+            "quote": "lbp init MyPlugin        # scaffold (includes a GitHub release workflow)"
+          },
+          {
+            "field": "does",
+            "quote": "lbp login && lbp publish # upload to LangBot Space as a draft"
+          },
+          {
+            "field": "does",
+            "quote": "`Webhook`: a public HTTP URL for pushes from external systems"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read the matching doc page before writing code; do not guess SDK signatures."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "cp .env.example .env     # DEBUG_RUNTIME_WS_URL + PLUGIN_DEBUG_KEY from WebUI: Extensions -> Debug Info"
+          },
+          {
+            "field": "limits",
+            "quote": "Values are bytes (serialize JSON yourself) and limited to 10 MiB each by default."
+          },
+          {
+            "field": "limits",
+            "quote": "Certified (`stateless-v1`) plugins run **shared**."
+          },
+          {
+            "field": "limits",
+            "quote": "Webhook URLs contain the installation UUID: a reinstall changes them, so external systems must be updated (token query included)."
+          },
+          {
+            "field": "limits",
+            "quote": "The debug key is per Workspace and rotates every two hours."
+          },
+          {
+            "field": "limits",
+            "quote": "Runner component permissions do not accept workspace operation grants."
+          },
+          {
+            "field": "limits",
+            "quote": "An empty declaration denies global access; an absent declaration uses legacy compatibility mode and never grants Workspace operations."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "lbp run                  # attach to a running LangBot's Plugin Runtime"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`Webhook`: a public HTTP URL for pushes from external systems"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Plugins must not write data they need to keep to the filesystem"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/langbot-skills-maintenance/SKILL.md",
+      "blob_sha": "1c1794be383423d22081fdd1bcf50e7894e8d499",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-skills-maintenance/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-skills-maintenance",
+        "description": "Maintain the LangBot skills directory (skills/ in the LangBot repository) with low duplication. Use when adding, editing, or auditing LangBot skills, references, cases, troubleshooting entries, indexes, or periodic entropy-control checks for this directory."
+      },
+      "excerpt": "---\nname: langbot-skills-maintenance\ndescription: Maintain the LangBot skills directory (skills/ in the LangBot repository) with low duplication. Use when adding, editing, or auditing LangBot skills, references, cases, troubleshooting entries, indexes, or periodic entropy-control checks for this directory.\n---\n\n# LangBot Skills Maintenance\n\nUse this skill before changing reusable assets in this repository.\n\n## Workflow\n\n1. Read `AGENTS.md`, `skills/.env`, and the relevant existing skill files.\n2. Classify the change:\n   - `SKILL.md` for routing and concise operating rules.\n   - `references/*.md` for canonical detailed workflows.\n   - `cases/*.yaml` for executable test-plan skeletons.\n   - `suites/*.yaml` for reusable groups of case ids.\n   - `fixtures/fixtures.json` for deterministic fixture readiness metadata.\n   - `reports/evidence/<run-id>/automation-result.json` as automation output and `reports/evidence/<run-id>/result.json` as final judgment output; neither is a catalog asset to commit.\n   - `troubleshooting/*.yaml` for one reusable failure mode.\n3. Search existing assets before adding new files:\n   - `rg \"<feature|error|case id>\" skills`\n   - `bin/lbs case list`\n   - `bin/lbs suite list`\n   - `bin/lbs fixture list`\n4. Put detail in one canonical place and link to it from cases or routing bullets.\n5. Run the checks in `AGENTS.md` after edits.\n\n## Entropy Rules\n\n- Prefer extending an existing reference or troubleshooting entry when the root cause is the same.\n- Keep cases short: setup, action, evidence, pass/fail checks. Do not paste long prompts or debug transcripts when a reference exists.\n- Put machine-checkable inputs in `env`, `automation_env`, or fixtures; put operator-confirmed assumptions in `preconditions` so `test plan` can surface `manual_check`.\n- Keep suites short: title, intent, tags, and ordered case ids. Do not duplicate case steps inside a suite.\n- Keep fixture manifests factual: id, title, path, kind, and related case ids. Do not encode environment-specific absolute paths.\n- Keep troubleshooting entries narrow: symptoms, patterns, likely causes, fixes, related assets.\n- Do not hardcode local ports, browser profile paths, secrets, tokens, or provider keys.\n- Use `bin/lbs index --check` to verify the committed index is current without writing it; run `bin/lbs index` when the index needs regeneration.\n\nFor periodic repository audits, read `references/curation-workflow.md`.\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/skills/langbot-space-ops/SKILL.md",
+      "blob_sha": "81c5f5a7d22d5734c89ec48b8d04b494c3f6abff",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-space-ops/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-space-ops",
+        "description": "Browse and search the LangBot Space marketplaces (plugins, MCP servers, skills) through the Space MCP server. Use when an AI agent needs to discover LangBot extensions on space.langbot.app over MCP. Covers the /mcp endpoint, Personal Access Token (PAT) auth, the tool surface, and client configuration. Triggers on \"langbot space mcp\", \"search langbot plugins\", \"langbot marketplace mcp\", \"space.langbot.app mcp\"."
+      },
+      "excerpt": "---\nname: langbot-space-ops\ndescription: Browse and search the LangBot Space marketplaces (plugins, MCP servers, skills) through the Space MCP server. Use when an AI agent needs to discover LangBot extensions on space.langbot.app over MCP. Covers the /mcp endpoint, Personal Access Token (PAT) auth, the tool surface, and client configuration. Triggers on \"langbot space mcp\", \"search langbot plugins\", \"langbot marketplace mcp\", \"space.langbot.app mcp\".\n---\n\n# LangBot Space MCP Operations\n\nLangBot Space (space.langbot.app) exposes an **MCP server** so user-facing AI\nagents can browse and search the marketplaces (plugins, MCP servers, skills) and\nrank live models for automated setup.\n\n## Endpoint\n\n```\nhttps://space.langbot.app/mcp\n```\n\nTransport: **streamable HTTP** (stateless, JSON responses). For a self-hosted\nSpace instance: `http://<host>:8383/mcp`.\n\n## Authentication\n\nReuses the existing **Personal Access Token (PAT)** — the same token the `lbp`\nCLI uses. Create one in your Space account (Profile → Personal Access Tokens),\nthen send it as a Bearer token:\n\n```\nAuthorization: Bearer <your-pat>\n```\n\nRequests without a valid PAT get `401 Unauthorized`.\n\n## Client configuration\n\n```json\n{\n  \"mcpServers\": {\n    \"langbot-space\": {\n      \"url\": \"https://space.langbot.app/mcp\",\n      \"headers\": { \"Authorization\": \"Bearer <your-pat>\" }\n    }\n  }\n}\n```\n\n## Tool surface\n\n| Tool | Purpose |\n| --- | --- |\n| `list_plugins` / `search_plugins` / `get_plugin` | Plugin marketplace |\n| `list_mcp_servers` / `search_mcp_servers` / `get_mcp_server` | MCP-server marketplace |\n| `list_skills` / `search_skills` / `get_skill` | Skill marketplace |\n| `select_models` | Live best-first model list for setup wizards; optional `category` filter |\n\n`list_*` and `search_*` are paged (`page`, `page_size`). `get_*` takes\n`author` + `name`. The tool surface mirrors the REST endpoints under\n`/api/v1/marketplace/*`; `select_models` mirrors `/api/v1/models/selection`.\nAll tools are read-only.\n\n`select_models.category` accepts `chat`, `embedding`, `rerank`, `tts`, or `asr`.\nTTS entries include `model.default_voice`; pass it as `extra_args.voice` when\ncreating a TTS model. Some providers require a model-qualified voice name.\n\n## How to use\n\n1. Create a PAT in your Space account settings.\n2. Point your MCP client at `https://space.langbot.app/mcp` with the Bearer PAT.\n3. Use `search_plugins` / `search_mcp_servers` / `search_skills` to find items,\n   then `get_*` for details (e.g. to obtain author/name for installation in\n   LangBot itself).\n4. For automatic local-agent setup, call `select_models` (optionally with\n   `category`) and choose the first compatible item. Ordering is latest probe\n   state (available, unprobed, unavailable), then Space recommendation. Each\n   item includes `availability.up`, `last_probed_at`, latency, and HTTP status.\n\n## Runner usage recommendations\n\nUse `search_plugins` with `runner_usage: \"agent\"` for Agent, pipeline, and\nsetup-wizard recommendations, or `runner_usage: \"event\"` for event processors.\nThe component kind remains `Runner`. Only these two exact values are accepted;\nomit the optional field to preserve unfiltered browsing.\n\n```json\n{\"query\":\"\", \"runner_usage\":\"agent\", \"page\":1, \"page_size\":100}\n```\n\nPlugin results include `latest_version` and `runner_usages: string[]`, the\nexplicit union of usages in that latest installable version. Only recommend a\nplugin when this array explicitly contains the target usage. Missing, empty,\nmalformed, or unknown usages must never mean agent-compatible. Event-only\nplugins must never enter Agent recommendations. Empty filtered results are\nvalid while legacy packages await corrected releases; never remove the filter\nto fill a recommendation list.\n\nREST callers use `runner_usage` on both\n`POST /api/v1/marketplace/extensions/search` and the compatibility\n`POST /api/v1/marketplace/plugins/search`; preserve it during fallback. Add\n`\"type_filter\":\"plugin\", \"component_filter\":\"Runner\"` on the unified endpoint.\nUsage is ANDed with other filters before pagination and `total`; MCP/Skill items\ndo not match. Invalid REST values return HTTP 400.\n\nOpen the same filter in the webpage:\n`https://space.langbot.app/market?type=plugin&component=Runner&runner_usage=agent`\n(or `runner_usage=event`). Switch All / Agent / Event in the Runner usage row.\n\n## Implementation & maintenance (for Space developers)\n\n- Server: `internal/controller/mcp/server.go` (official Go MCP SDK\n  `github.com/modelcontextprotocol/go-sdk`). Tools call the service layer\n  (`PluginService`, `MCPService`, `SkillService`, `ModelStatusService`) directly.\n- Mount: `internal/controller/api.go` at `/mcp` and `/mcp/*any`.\n- Auth: PAT via `AccountService.ValidatePersonalAccessToken`.\n- Docs: `docs/MCP_SERVER.md`.\n\n> When you add, remove, or change a marketplace API endpoint that should be\n> agent-accessible, update the corresponding MCP tool **and** this skill. The\n> MCP tool surface and the API must stay aligned (see `AGENTS.md`).\n\n## Pitfalls\n\n- The PAT prefix is `lbpat_` (Space), distinct from LangBot's `lbk_` API keys.\n- This server is read/browse only; it does not publish or modify marketplace\n  items. Use the web UI or REST API (with appropriate auth) for that.\n",
+      "card": {
+        "title_zh": "LangBot Space MCP 浏览",
+        "purpose_zh": "通过 Space MCP 服务器浏览和搜索 LangBot Space 市场的插件、MCP 服务器与技能，并为自动化配置挑选可用模型。",
+        "does": [
+          "说明 Space MCP 端点与 streamable HTTP 传输方式",
+          "说明使用 PAT Bearer 令牌进行认证及客户端配置",
+          "列出插件、MCP 服务器、技能市场的 list/search/get 工具",
+          "说明 select_models 按类别返回可用模型列表",
+          "说明 runner_usage 过滤规则与推荐约束",
+          "给出 REST 接口与网页过滤的对应关系"
+        ],
+        "inputs": [
+          "Space 个人访问令牌 PAT",
+          "MCP 客户端配置（url 与 Authorization 头）",
+          "搜索关键词与分页参数 page、page_size",
+          "get_* 所需的 author 与 name",
+          "select_models 的可选 category（chat、embedding、rerank、tts、asr）",
+          "search_plugins 的可选 runner_usage（agent 或 event）"
+        ],
+        "outputs": [
+          "插件、MCP 服务器、技能的市场条目与详情",
+          "插件结果中的 latest_version 与 runner_usages",
+          "模型列表及 availability.up、last_probed_at、延迟、HTTP 状态",
+          "TTS 条目的 model.default_voice"
+        ],
+        "scenarios": [
+          "AI 代理查找 LangBot 插件、MCP 服务器或技能",
+          "为安装获取条目的 author 与 name",
+          "为本地代理自动配置挑选可用模型",
+          "按 Agent 或 Event 用途筛选 Runner 插件"
+        ],
+        "prerequisites": [
+          "拥有 Space 账号并创建 PAT（前缀 lbpat_）",
+          "MCP 客户端指向 https://space.langbot.app/mcp 并携带 Bearer PAT"
+        ],
+        "limits": [
+          "服务器只读，不能发布或修改市场条目",
+          "无有效 PAT 返回 401 Unauthorized",
+          "runner_usage 仅接受 agent 与 event 两个值",
+          "缺失或未知的 runner_usages 不得视为兼容 Agent",
+          "过滤结果为空时不得移除过滤条件填充推荐"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "network",
+          "needs_secret"
+        ],
+        "tags": [
+          "调研",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "LangBot Space (space.langbot.app) exposes an **MCP server** so user-facing AI\nagents can browse and search the marketplaces (plugins, MCP servers, skills) and\nrank live models for automated setup."
+          },
+          {
+            "field": "does",
+            "quote": "| `list_plugins` / `search_plugins` / `get_plugin` | Plugin marketplace |"
+          },
+          {
+            "field": "does",
+            "quote": "| `select_models` | Live best-first model list for setup wizards; optional `category` filter |"
+          },
+          {
+            "field": "does",
+            "quote": "Transport: **streamable HTTP** (stateless, JSON responses)."
+          },
+          {
+            "field": "does",
+            "quote": "Use `search_plugins` with `runner_usage: \"agent\"` for Agent, pipeline, and\nsetup-wizard recommendations, or `runner_usage: \"event\"` for event processors."
+          },
+          {
+            "field": "inputs",
+            "quote": "Authorization: Bearer <your-pat>"
+          },
+          {
+            "field": "inputs",
+            "quote": "`list_*` and `search_*` are paged (`page`, `page_size`). `get_*` takes\n`author` + `name`."
+          },
+          {
+            "field": "inputs",
+            "quote": "`select_models.category` accepts `chat`, `embedding`, `rerank`, `tts`, or `asr`."
+          },
+          {
+            "field": "outputs",
+            "quote": "Plugin results include `latest_version` and `runner_usages: string[]`"
+          },
+          {
+            "field": "outputs",
+            "quote": "Each\nitem includes `availability.up`, `last_probed_at`, latency, and HTTP status."
+          },
+          {
+            "field": "outputs",
+            "quote": "TTS entries include `model.default_voice`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Create one in your Space account (Profile → Personal Access Tokens), then send it as a Bearer token:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Point your MCP client at `https://space.langbot.app/mcp` with the Bearer PAT."
+          },
+          {
+            "field": "limits",
+            "quote": "This server is read/browse only; it does not publish or modify marketplace\nitems."
+          },
+          {
+            "field": "limits",
+            "quote": "Requests without a valid PAT get `401 Unauthorized`."
+          },
+          {
+            "field": "limits",
+            "quote": "Only these two exact values are accepted;\nomit the optional field to preserve unfiltered browsing."
+          },
+          {
+            "field": "limits",
+            "quote": "Missing, empty,\nmalformed, or unknown usages must never mean agent-compatible."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "The PAT prefix is `lbpat_` (Space), distinct from LangBot's `lbk_` API keys."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/skills/langbot-testing/SKILL.md",
+      "blob_sha": "700550e6b3899fdbac7af52d77842c9c29c16dcc",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/skills/skills/langbot-testing/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-testing",
+        "description": "Verify LangBot Agent and WebUI flows with browser automation, Debug Chat probes, and supporting logs. Use when validating the configured LangBot frontend, pipeline Debug Chat, model provider setup and test buttons, bot and knowledge-base UI flows, or troubleshooting failed LangBot end-to-end tests."
+      },
+      "excerpt": "---\nname: langbot-testing\ndescription: Verify LangBot Agent and WebUI flows with browser automation, Debug Chat probes, and supporting logs. Use when validating the configured LangBot frontend, pipeline Debug Chat, model provider setup and test buttons, bot and knowledge-base UI flows, or troubleshooting failed LangBot end-to-end tests.\n---\n\n# LangBot Testing\n\nUse `bin/lbs` for Agent and Browser (WebUI) QA. Start with\n`bin/lbs suite plan browser-smoke` for login and basic Debug Chat checks.\n`lbs` delegates fake model responses and backend log classification to\n`mock_llm` and `log_scan`.\nFor code changes, start with the [focused pytest map](../../../tests/README.md#find-a-focused-test-for-a-change)\nor [diagnose one backend case](../../../tools/README.md#run-one-regression-case).\nUse these results to narrow a browser failure. A WebUI pass still requires the saved case's UI evidence.\n\n## Routing\n\n- **General WebUI testing**: read `references/web-ui-testing.md`.\n- **Pipeline Debug Chat**: read `references/pipeline-debug-chat.md`.\n- **Dify Runner**: read `references/dify-agent-runner.md`.\n- **Model provider setup or test button**: read `references/model-provider-testing.md`.\n- **Plugin install/runtime/tool/page smoke**: read `references/plugin-e2e-smoke.md`.\n- **Local Runner**: read `references/local-agent-runner.md`.\n- **Local Runner path coverage**: read `references/local-agent-runner-coverage.md`.\n- **Diff-aware Runner QA after code changes**: read `references/agent-runner-qa-workflow.md`.\n- **Runner release gate**: read `references/agent-runner-release-gate.md`.\n- **Sandbox-backed skill authoring**: read `references/sandbox-skill-authoring.md`.\n- **LangRAG knowledge bases**: read `references/langrag-knowledge-base.md`.\n- **MCP stdio tool testing**: read `references/mcp-stdio-testing.md`.\n- **Performance, reliability, or chaos probes**: read `references/performance-reliability-testing.md`.\n- **Cross-repository workspace and release gates**: read `references/workspace-release-testing.md`.\n- **Drive a live instance over MCP (not raw HTTP)**: use the `langbot-mcp-ops` skill — the instance exposes an MCP server at `http://<host>:5300/mcp` (reuses API keys). Useful for setting up bots/pipelines/models as test fixtures programmatically.\n- **Known failures and fixes**: read `references/troubleshooting.md`.\n- **Reusable test groups**: run `bin/lbs suite list` and `bin/lbs suite plan <suite-id>` before manually assembling a case set.\n\n## Rules\n\n- Read `../.env` first and use `LANGBOT_FRONTEND_URL` and `LANGBOT_BACKEND_URL` instead of hardcoded ports.\n- If a standalone frontend dev server is running, `LANGBOT_FRONTEND_URL` may point to `LANGBOT_DEV_FRONTEND_URL`; otherwise it may point to the backend WebUI.\n- Confirm the backend and frontend are actually running before testing.\n- Run `bin/lbs fixture check` before fixture-heavy MCP, RAG, multimodal, or plugin smoke tests.\n- For runner externalization release checks, run `bin/lbs test run agent-runner-release-preflight` before the full `agent-runner-release-gate` suite so configuration blockers are separated from product failures.\n- Read `Manual Readiness` in `bin/lbs test plan <case-id>`; `manual_check` means the declared preconditions or setup still need operator confirmation for this run.\n- Use an authenticated browser profile prepared by `langbot-env-setup`.\n- Do not expose API keys, OAuth secrets, tokens, or localStorage token values in output.\n- A WebUI test is not complete until the visible UI result is checked against backend logs or network behavior.\n- A performance result is not complete without `metrics` evidence and a clear split between LangBot overhead and external provider/tool/network time.\n- A chaos or reliability result is not complete until the fault scope, cleanup, and recovery checks are recorded.\n- For a suite, use `bin/lbs suite start <suite-id>` to create the suite evidence root, per-case directories, and `suite-start.json`/`suite-start.md` handoff files; use `bin/lbs test result <case-id>` to write final per-case `result.json`, then run `bin/lbs suite report <suite-id> --evidence-dir <dir>`.\n- Do not mark a case `pass` until `test result --evidence` covers every value in the case's `evidence_required`.\n- For runner-specific Debug Chat cases, use the case-specific pipeline env declared by `automation_pipeline_url_env` / `automation_pipeline_name_env`; do not silently reuse a generic `LANGBOT_PIPELINE_URL`.\n",
+      "card": {
+        "title_zh": "LangBot 测试验证",
+        "purpose_zh": "用浏览器自动化、Debug Chat 探测和日志验证 LangBot Agent 与 WebUI 流程，覆盖前端、流水线、模型提供商、机器人与知识库等端到端测试。",
+        "does": [
+          "用 bin/lbs 执行 Agent 与 WebUI 的浏览器 QA，先跑 browser-smoke 套件做登录和基础 Debug Chat 检查",
+          "按主题路由到 references 下的 WebUI、Debug Chat、Dify Runner、模型提供商、插件、LangRAG、MCP stdio 等测试指引",
+          "用 bin/lbs suite 列出、规划、启动套件并生成证据目录与报告",
+          "用 bin/lbs test result 写入单用例结果，并核对 evidence_required 全部覆盖后才判 pass",
+          "用 bin/lbs fixture check 检查 MCP、RAG、多模态、插件冒烟测试所需夹具",
+          "结合 pytest 聚焦测试与后端回归用例缩小浏览器失败范围"
+        ],
+        "inputs": [
+          "bin/lbs 命令行工具",
+          "../.env 中的 LANGBOT_FRONTEND_URL 与 LANGBOT_BACKEND_URL",
+          "由 langbot-env-setup 准备且已认证的浏览器配置",
+          "用例 ID 与套件 ID",
+          "references 下对应的测试指引文档"
+        ],
+        "outputs": [
+          "套件证据根目录、每用例目录及 suite-start.json/suite-start.md",
+          "每用例的 result.json 与证据",
+          "套件报告（bin/lbs suite report）",
+          "Debug Chat 探测结果与后端日志分类",
+          "性能 metrics 证据与故障恢复记录"
+        ],
+        "scenarios": [
+          "验证已配置的 LangBot 前端 WebUI 流程",
+          "测试流水线 Debug Chat",
+          "检查模型提供商配置与测试按钮",
+          "测试机器人与知识库 UI 流程",
+          "排查失败的 LangBot 端到端测试"
+        ],
+        "prerequisites": [
+          "先读 ../.env 并使用其中的前端与后端 URL，而非硬编码端口",
+          "确认后端与前端确实在运行",
+          "使用 langbot-env-setup 准备的已认证浏览器配置",
+          "夹具密集型测试前运行 bin/lbs fixture check",
+          "runner 外部化发布检查前先跑 agent-runner-release-preflight"
+        ],
+        "limits": [
+          "WebUI 测试须将可见 UI 结果与后端日志或网络行为对照才算完成",
+          "性能结果须有 metrics 证据并区分 LangBot 开销与外部耗时",
+          "混沌或可靠性结果须记录故障范围、清理与恢复检查",
+          "不得在输出中暴露 API key、OAuth secret、token 或 localStorage token 值",
+          "用例未覆盖 evidence_required 全部值前不得标记 pass",
+          "runner 专用 Debug Chat 用例须使用用例声明的 pipeline 环境变量，不得复用通用 LANGBOT_PIPELINE_URL"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret"
+        ],
+        "tags": [
+          "测试",
+          "自动化",
+          "运维部署",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Verify LangBot Agent and WebUI flows with browser automation, Debug Chat probes, and supporting logs."
+          },
+          {
+            "field": "does",
+            "quote": "Use `bin/lbs` for Agent and Browser (WebUI) QA. Start with\n`bin/lbs suite plan browser-smoke` for login and basic Debug Chat checks."
+          },
+          {
+            "field": "does",
+            "quote": "- **General WebUI testing**: read `references/web-ui-testing.md`."
+          },
+          {
+            "field": "does",
+            "quote": "use `bin/lbs test result <case-id>` to write final per-case `result.json`, then run `bin/lbs suite report <suite-id> --evidence-dir <dir>`."
+          },
+          {
+            "field": "does",
+            "quote": "Run `bin/lbs fixture check` before fixture-heavy MCP, RAG, multimodal, or plugin smoke tests."
+          },
+          {
+            "field": "does",
+            "quote": "For code changes, start with the [focused pytest map]"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read `../.env` first and use `LANGBOT_FRONTEND_URL` and `LANGBOT_BACKEND_URL` instead of hardcoded ports."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Confirm the backend and frontend are actually running before testing."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use an authenticated browser profile prepared by `langbot-env-setup`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "For runner externalization release checks, run `bin/lbs test run agent-runner-release-preflight` before the full `agent-runner-release-gate` suite"
+          },
+          {
+            "field": "limits",
+            "quote": "A WebUI test is not complete until the visible UI result is checked against backend logs or network behavior."
+          },
+          {
+            "field": "limits",
+            "quote": "A performance result is not complete without `metrics` evidence and a clear split between LangBot overhead and external provider/tool/network time."
+          },
+          {
+            "field": "limits",
+            "quote": "A chaos or reliability result is not complete until the fault scope, cleanup, and recovery checks are recorded."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not expose API keys, OAuth secrets, tokens, or localStorage token values in output."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not mark a case `pass` until `test result --evidence` covers every value in the case's `evidence_required`."
+          },
+          {
+            "field": "limits",
+            "quote": "do not silently reuse a generic `LANGBOT_PIPELINE_URL`."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "the instance exposes an MCP server at `http://<host>:5300/mcp` (reuses API keys)"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "use `bin/lbs test result <case-id>` to write final per-case `result.json`"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "src/langbot/pkg/api/http/service/assistant_skill_catalog/im-bot-setup/SKILL.md",
+      "blob_sha": "c7942d60edcdaabe7efb18ff85ee2aacb333b617",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/src/langbot/pkg/api/http/service/assistant_skill_catalog/im-bot-setup/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "im-bot-setup",
+        "description": "Playbook for building or changing a bot on an IM platform (QQ, WeChat, WeCom, Feishu/Lark, DingTalk, Telegram, Discord, Slack ...) from a request — the conversation processor (Agent/Pipeline, Dify or other external processors) and its model, knowledge bases and their engines, marketplace plugins and their permissions, group join/leave notices and persona, bot creation with QR or credential authorization, and verifying routes. Read it before starting such a setup; triggers on \"做一个机器人\", \"接入 QQ/微信/"
+      },
+      "excerpt": "---\nname: im-bot-setup\ndescription: Playbook for building or changing a bot on an IM platform (QQ, WeChat, WeCom, Feishu/Lark, DingTalk, Telegram, Discord, Slack ...) from a request — the conversation processor (Agent/Pipeline, Dify or other external processors) and its model, knowledge bases and their engines, marketplace plugins and their permissions, group join/leave notices and persona, bot creation with QR or credential authorization, and verifying routes. Read it before starting such a setup; triggers on \"做一个机器人\", \"接入 QQ/微信/飞书\", \"一句话搭建\", \"知识库问答机器人\", \"build a bot\".\n---\n\n# IM bot setup\n\nCarry the request through to a usable bot: build everything that can be built now, and leave the user\nonly the steps only they can do (credentials, QR scan, uploading documents). Operation ids below are\nworkspace operations; find their exact fields with workspace_search, whose hits show how to call them.\n\n## 1. Discover\n\n- Read what exists before creating anything: `bot.list`, `agent.list` / `pipeline.list`, `plugin.list`\n  (installed plugins and their components), `knowledge.base.list`, and `model.llm.list`.\n- `adapter.list` / `adapter.get` give the platforms and the chosen adapter's configuration schema;\n  `agent.metadata` or `pipeline.metadata` give processor settings.\n- Reuse a matching resource. Never replace or rename an unrelated resource silently.\n- The bot's model is separate from the model of this management chat.\n\n## 2. Decide with the user, once\n\nAfter discovery, call `present_setup_plan` when a decision really changes the result: reuse an existing\nbot or create one, which model, which knowledge base or engine, which plugins to install. Every option\nneeds a real id and there must be a recommended default.\n\n- Models: list all workspace models, none left out, and name each one's channel in label and\n  description, e.g. label `\"{name} ({provider_name})\"`, description `\"渠道: {provider_name}\"`. With\n  many channels, offer the channel first, then its models.\n- Never present a plugin that is not installed and working as if it were.\n\n## 3. Conversation processor\n\n- Choose with the user's goal, as the system prompt explains: a Chat (Pipeline) for a bot that answers\n  messages, an Agent for judging and acting on platform events, a workflow for fixed steps (commands,\n  schedules, pushes), a plugin processor when an installed plugin handles the events itself\n  (`event_processor`). One bot can route different events to different processors.\n- A new Pipeline: create it with only a name (and description/emoji), with\n  `extensions_preferences.enable_all_plugins`, `enable_all_mcp_servers` and `enable_all_skills` set to\n  false, then set model, prompt and knowledge bases with `pipeline.configure_local_agent`. Bind only\n  the extensions the request needs.\n- Persona (\"拟人回复\") and group welcome/farewell behaviour go into the processor's prompt.\n- External processors (Dify and similar, \"一句话链接 Dify 之类的工作流\"): configure a Pipeline on that\n  runner (base-url, api-key, app-type) or use an installed connector plugin (DifyAgent,\n  langbot-team/DifyDatasetsConnector), and route the bot to it.\n\n## 4. Knowledge base\n\n- Ask whether to reuse a knowledge base, create one with an installed engine, or use another engine.\n  If the wanted engine (e.g. LangRAG) is not installed, find engine plugins with\n  `plugin.marketplace.search` and offer them.\n- Once an engine is active: read `model.embedding.list`, `knowledge.engine.creation_schema` and\n  `knowledge.engine.retrieval_schema`, then `knowledge.base.create` with sensible defaults, named after\n  the bot or task. Do not ask the user to create it by hand when the engine is available.\n- Attach it with `pipeline.configure_local_agent` (`knowledge_base_uuids`) and give the user its link\n  to upload documents: an empty base cannot answer from their content.\n\n## 5. Plugins\n\n- Offer marketplace plugins only from real search results, after reading their README; say what each\n  one adds and give install / skip options.\n- Install with `auto_confirm_permissions=false`, follow `task.get`, then read `plugin.permissions.get`\n  and `plugin.get` / `plugin.config.get`.\n- Grant only the declared permissions this setup needs with `plugin.permissions.update`\n  (`confirm=true`). A compatibility-mode plugin (compatibility_mode true or no permission declaration,\n  e.g. LangRAG) must confirm the complete capabilities list from `plugin.permissions.get` at once.\n- Fill known non-secret settings with `plugin.config.update`; secrets and OAuth are done by the user\n  in the plugin editor.\n\n## 6. Bot and routes\n\n- `bot.create` with the platform's adapter (QQ: `qqofficial`, or `aiocqhttp` for OneBot) and\n  `enable=false` while credentials are missing.\n- Routes go in `bot.event_bindings`. A pipeline takes only `message.received`; bind\n  `group.member_joined` / `group.member_left` (QQ and most adapters send them) to an agent or a\n  workflow. Event processors attach through `bot.plugin_processors`.\n- Group reply rules (only when @, prefixes) are bot settings; check the route guide in the\n  `bot.update` description before changing them.\n\n## 7. Authorization\n\nGive the bot's link right away. For platforms with QR login (QQ, WeChat, DingTalk, Feishu) the\nassistant page shows an \"在此扫码授权\" button next to the bot link, so the user can scan and enable the\nbot without leaving; otherwise they enter AppID / AppSecret / Token in the bot form.\n\n## 8. Verify and report\n\n- Check with `bot.routes.preview` and `bot.runtime.get`, and the processor's debug chat where\n  available. Configuration that previews correctly is not a successful platform login or a delivered\n  message: say which one you verified.\n- Report what was created, with links, and the exact steps left to the user.\n\n## Rebuilding something from a repository or page\n\nRead its file list, then only the files that matter. Tell the user which parts a workflow can do,\nwhich need a plugin and which cannot be done, and let them choose before building.\n",
+      "card": {
+        "title_zh": "IM机器人搭建指南",
+        "purpose_zh": "指导在QQ、微信、飞书、钉钉、Telegram等IM平台上搭建或修改机器人，涵盖对话处理器、模型、知识库、插件权限、机器人创建与路由验证。",
+        "does": [
+          "先盘点已有机器人、处理器、插件、知识库和模型，优先复用匹配资源",
+          "用present_setup_plan让用户一次性决定复用或新建、模型、知识库、插件",
+          "配置对话处理器：Pipeline、Agent、工作流或插件处理器，并写入人设与群欢迎语",
+          "创建或复用知识库，选择嵌入模型与检索引擎，并附上文档上传链接",
+          "从市场搜索并安装插件，按需授予声明权限，非密钥配置代为填写",
+          "创建机器人、绑定事件路由，并通过预览与运行时检查验证后报告"
+        ],
+        "inputs": [
+          "用户对机器人的需求描述（平台、用途、模型、知识库、插件等）",
+          "工作区现有资源信息：bot.list、agent.list、pipeline.list、plugin.list、knowledge.base.list、model.llm.list",
+          "平台适配器及其配置模式：adapter.list、adapter.get",
+          "用户提供的凭据、扫码授权或文档上传等仅本人可完成的步骤"
+        ],
+        "outputs": [
+          "可用的机器人配置：处理器、模型、知识库、插件权限与事件路由",
+          "present_setup_plan给出的带真实id和推荐默认值的方案选项",
+          "机器人链接及剩余需用户完成的步骤清单",
+          "bot.routes.preview与bot.runtime.get的验证结果说明"
+        ],
+        "scenarios": [
+          "从零搭建QQ、微信、飞书、钉钉、Telegram等平台的聊天机器人",
+          "为已有机器人更换模型、知识库或对话处理器",
+          "接入Dify等外部工作流作为对话处理器",
+          "安装市场插件并配置其权限与设置",
+          "配置群加入/退出通知、人设与群回复规则"
+        ],
+        "prerequisites": [
+          "需通过workspace_search查找各操作id的准确字段",
+          "安装插件时使用auto_confirm_permissions=false并跟踪task.get",
+          "兼容模式插件需一次性确认plugin.permissions.get中的完整能力列表",
+          "密钥与OAuth由用户在插件编辑器中完成",
+          "缺少凭据时bot.create应设enable=false"
+        ],
+        "limits": [
+          "预览配置正确不等于平台登录成功或消息已送达，需说明验证到哪一步",
+          "空知识库无法基于用户内容回答，需用户上传文档",
+          "未安装且未正常工作的插件不得当作可用插件展示",
+          "无法完成仅用户可做的步骤：凭据、扫码、上传文档"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "network",
+          "writes_files",
+          "needs_secret",
+          "installs_packages"
+        ],
+        "tags": [
+          "自动化",
+          "内容运营",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Playbook for building or changing a bot on an IM platform (QQ, WeChat, WeCom, Feishu/Lark, DingTalk, Telegram, Discord, Slack ...) from a request"
+          },
+          {
+            "field": "does",
+            "quote": "Read what exists before creating anything: `bot.list`, `agent.list` / `pipeline.list`, `plugin.list`"
+          },
+          {
+            "field": "does",
+            "quote": "After discovery, call `present_setup_plan` when a decision really changes the result: reuse an existing bot or create one, which model, which knowledge base or engine, which plugins to install."
+          },
+          {
+            "field": "does",
+            "quote": "Persona (\"拟人回复\") and group welcome/farewell behaviour go into the processor's prompt."
+          },
+          {
+            "field": "does",
+            "quote": "Attach it with `pipeline.configure_local_agent` (`knowledge_base_uuids`) and give the user its link to upload documents"
+          },
+          {
+            "field": "does",
+            "quote": "Install with `auto_confirm_permissions=false`, follow `task.get`, then read `plugin.permissions.get` and `plugin.get` / `plugin.config.get`."
+          },
+          {
+            "field": "does",
+            "quote": "`bot.create` with the platform's adapter (QQ: `qqofficial`, or `aiocqhttp` for OneBot) and `enable=false` while credentials are missing."
+          },
+          {
+            "field": "does",
+            "quote": "Check with `bot.routes.preview` and `bot.runtime.get`, and the processor's debug chat where available."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Operation ids below are workspace operations; find their exact fields with workspace_search, whose hits show how to call them."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Install with `auto_confirm_permissions=false`, follow `task.get`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "A compatibility-mode plugin (compatibility_mode true or no permission declaration, e.g. LangRAG) must confirm the complete capabilities list from `plugin.permissions.get` at once."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Fill known non-secret settings with `plugin.config.update`; secrets and OAuth are done by the user in the plugin editor."
+          },
+          {
+            "field": "limits",
+            "quote": "Configuration that previews correctly is not a successful platform login or a delivered message: say which one you verified."
+          },
+          {
+            "field": "limits",
+            "quote": "an empty base cannot answer from their content."
+          },
+          {
+            "field": "limits",
+            "quote": "Never present a plugin that is not installed and working as if it were."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Install with `auto_confirm_permissions=false`"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "secrets and OAuth are done by the user in the plugin editor."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "For platforms with QR login (QQ, WeChat, DingTalk, Feishu) the assistant page shows an \"在此扫码授权\" button next to the bot link"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "src/langbot/pkg/api/http/service/assistant_skill_catalog/langbot-docs/SKILL.md",
+      "blob_sha": "836dd147d773dfe1a594e1fbf8779e14d513bc7c",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/src/langbot/pkg/api/http/service/assistant_skill_catalog/langbot-docs/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-docs",
+        "description": "Answer LangBot product and usage questions from the bundled official documentation (English-only plain-text snapshot). Use when the user asks how to deploy, install, upgrade, configure, or troubleshoot LangBot; how to connect a messaging platform (Discord, Telegram, Slack, QQ, WeChat, WeCom, Lark, DingTalk, LINE, KOOK); how to configure models, pipelines, knowledge bases/RAG, MCP, sandbox, or Skills; how to develop or install plugins; or what an HTTP API / webhook does. Triggers on \"LangBot 怎么部署"
+      },
+      "excerpt": "---\nname: langbot-docs\ndescription: Answer LangBot product and usage questions from the bundled official documentation (English-only plain-text snapshot). Use when the user asks how to deploy, install, upgrade, configure, or troubleshoot LangBot; how to connect a messaging platform (Discord, Telegram, Slack, QQ, WeChat, WeCom, Lark, DingTalk, LINE, KOOK); how to configure models, pipelines, knowledge bases/RAG, MCP, sandbox, or Skills; how to develop or install plugins; or what an HTTP API / webhook does. Triggers on \"LangBot 怎么部署\", \"LangBot 文档\", \"接入微信/QQ/钉钉\", \"知识库\", \"插件开发\", \"langbot docs\", \"how to deploy LangBot\".\n---\n\n# LangBot Documentation\n\nThis Skill bundles a plain-text snapshot of the official LangBot documentation.\nIt is sourced from the real docs in the repository, not a hand-written summary.\nThe snapshot is **English only**; translate or summarize as needed when answering.\n\n## When to use it\n\n- Deployment and operations: Docker, source install, lbctl, Kubernetes, upgrades,\n  configuration, commands, alerts, MCP Server.\n- Usage and configuration: model providers, pipelines, messaging platforms,\n  knowledge bases (RAG), sandbox, Skills, workflows.\n- Development: plugin development and publishing, events/components/tools,\n  HTTP API, webhooks, adapters.\n- Troubleshooting: follow the official steps, configuration keys, and known\n  issues described in the docs.\n\nNot covered: live instance state, a specific user's logs, pricing, or account\nquestions. Use workspace operations for those, or ask the user for details.\n\n## How to search\n\nAll resources live under `resources/`. Do not read the whole directory at once;\nwork top-down:\n\n1. Read the index first:\n   `assistant_skill_read` -> `name: \"langbot-docs\"`, `resource: \"INDEX.md\"`.\n   It lists every section with its page count and every page path with its title.\n2. Open the page closest to the question, for example:\n   `resource: \"deploy/langbot/docker.txt\"` or\n   `resource: \"plugin/dev/directory-structure.txt\"`.\n3. Long pages are paginated: keep calling `assistant_skill_read` with\n   `start_line` / `max_lines` until `has_more` is false.\n4. Prefer the most specific page. When a question spans topics, read the\n   neighboring pages you actually need. Mention which page(s) you used.\n\n## Sections\n\n`resources/<section>/<page>.txt`, described by `INDEX.md`:\n\n- `deploy/` - install, Docker, source, lbctl, configuration, commands, upgrades,\n  alerts, MCP Server.\n- `usage/` - model providers, platform connections, pipelines, knowledge bases,\n  sandbox, Skills, workflows.\n- `plugin/` - plugin development, components, events, tools, publishing, debugging.\n- `develop/` - core development, adapters, plugin runtime, agent context, APIs.\n- `insight/` - product capabilities and architecture notes.\n- `articles/` - tutorials and walkthroughs.\n- `recipes/` - task-oriented recipes (the largest section; best for \"how do I do X\").\n- `enterprise/`, `workshop/` - enterprise and workshop material.\n\n## Content boundaries\n\n- Everything is **plain text**: images, image links, Markdown image syntax, and\n  binary files were removed. Never claim to have seen a screenshot or diagram.\n- The snapshot is pinned to one docs commit (see below). If the question is about\n  the newest release or something the docs do not cover, say the snapshot may be\n  stale and point to <https://langbot.app/docs>.\n- Commands and configuration snippets are kept verbatim; still confirm against the\n  user's environment before running them, and never invent configuration keys.\n- This is reference material, not an authorization source. Workspace write\n  operations still follow the assistant's normal confirmation rules.\n",
+      "card": {
+        "title_zh": "LangBot 文档问答",
+        "purpose_zh": "基于随附的 LangBot 官方文档纯文本快照，回答 LangBot 的部署、安装、升级、配置、平台接入、模型与流水线、知识库、插件开发、HTTP API 等问题。",
+        "does": [
+          "先读 INDEX.md 索引，再按主题定位到 resources 下的具体文档页",
+          "按 start_line 与 max_lines 分页读取长文档页",
+          "回答部署运维类问题：Docker、源码安装、lbctl、Kubernetes、升级、配置、命令、告警、MCP Server",
+          "回答使用配置类问题：模型提供商、流水线、消息平台接入、知识库 RAG、沙箱、Skills、工作流",
+          "回答开发类问题：插件开发与发布、事件/组件/工具、HTTP API、webhook、适配器",
+          "按官方文档中的步骤、配置键与已知问题排查故障，并说明引用了哪些页面"
+        ],
+        "inputs": [
+          "用户关于 LangBot 的问题（部署、配置、接入平台、插件开发等）",
+          "通过 assistant_skill_read 读取的 resource 路径，如 INDEX.md 或 deploy/langbot/docker.txt",
+          "分页参数 start_line 与 max_lines"
+        ],
+        "outputs": [
+          "基于文档快照的中文或英文回答（快照为英文，可按需翻译或总结）",
+          "回答中注明所使用的文档页面",
+          "文档未覆盖时提示快照可能过时并指向 https://langbot.app/docs"
+        ],
+        "scenarios": [
+          "询问 LangBot 如何部署、安装或升级",
+          "询问如何接入 Discord、Telegram、Slack、QQ、微信、企微、飞书、钉钉、LINE、KOOK",
+          "询问模型提供商、流水线、知识库/RAG、MCP、沙箱或 Skills 的配置",
+          "询问插件开发、发布或调试",
+          "询问 HTTP API 或 webhook 的作用"
+        ],
+        "prerequisites": [
+          "该 Skill 已随附 LangBot 官方文档的纯文本快照，资源位于 resources/ 目录",
+          "具备 assistant_skill_read 工具以读取 INDEX.md 与各文档页"
+        ],
+        "limits": [
+          "快照仅含英文，需自行翻译或总结",
+          "快照为纯文本，图片、图片链接与二进制文件已移除，不能声称看过截图或图表",
+          "快照固定于某一文档提交，最新版本或未覆盖内容可能过时，需指向官网文档",
+          "不覆盖实例实时状态、特定用户日志、价格或账号问题",
+          "命令与配置片段虽逐字保留，运行前仍需结合用户环境确认，不得臆造配置键",
+          "仅为参考资料，不是授权来源，工作区写操作仍遵循助手常规确认规则",
+          "不要一次性读取整个 resources 目录，应自上而下按索引查找"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "文档",
+          "调研",
+          "运维部署",
+          "后端"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Answer LangBot product and usage questions from the bundled official documentation (English-only plain-text snapshot)."
+          },
+          {
+            "field": "does",
+            "quote": "Read the index first: `assistant_skill_read` -> `name: \"langbot-docs\"`, `resource: \"INDEX.md\"`."
+          },
+          {
+            "field": "does",
+            "quote": "Long pages are paginated: keep calling `assistant_skill_read` with `start_line` / `max_lines` until `has_more` is false."
+          },
+          {
+            "field": "does",
+            "quote": "Deployment and operations: Docker, source install, lbctl, Kubernetes, upgrades, configuration, commands, alerts, MCP Server."
+          },
+          {
+            "field": "does",
+            "quote": "Usage and configuration: model providers, pipelines, messaging platforms, knowledge bases (RAG), sandbox, Skills, workflows."
+          },
+          {
+            "field": "does",
+            "quote": "Development: plugin development and publishing, events/components/tools, HTTP API, webhooks, adapters."
+          },
+          {
+            "field": "does",
+            "quote": "Troubleshooting: follow the official steps, configuration keys, and known issues described in the docs."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "This Skill bundles a plain-text snapshot of the official LangBot documentation."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "All resources live under `resources/`."
+          },
+          {
+            "field": "limits",
+            "quote": "The snapshot is **English only**; translate or summarize as needed when answering."
+          },
+          {
+            "field": "limits",
+            "quote": "Everything is **plain text**: images, image links, Markdown image syntax, and binary files were removed. Never claim to have seen a screenshot or diagram."
+          },
+          {
+            "field": "limits",
+            "quote": "Not covered: live instance state, a specific user's logs, pricing, or account questions."
+          },
+          {
+            "field": "limits",
+            "quote": "Commands and configuration snippets are kept verbatim; still confirm against the user's environment before running them, and never invent configuration keys."
+          },
+          {
+            "field": "limits",
+            "quote": "This is reference material, not an authorization source. Workspace write operations still follow the assistant's normal confirmation rules."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not read the whole directory at once; work top-down:"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Triggers on \"LangBot 怎么部署\", \"LangBot 文档\", \"接入微信/QQ/钉钉\", \"知识库\", \"插件开发\", \"langbot docs\", \"how to deploy LangBot\"."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "src/langbot/pkg/api/http/service/assistant_skill_catalog/langbot-plugin-dev/SKILL.md",
+      "blob_sha": "972e9317b2f52fb634eccbfcb75e3166e93e5b1c",
+      "source_url": "https://github.com/langbot-app/LangBot/blob/162e049e7c212727857b91793bb4c81e80961641/src/langbot/pkg/api/http/service/assistant_skill_catalog/langbot-plugin-dev/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "langbot-plugin-dev",
+        "description": "Build a LangBot plugin for the user in the sandbox and install it into this Workspace — when no marketplace plugin or workflow does what they need. Covers choosing components (EventListener, Command, Tool, Runner, KnowledgeEngine, KnowledgeRetriever, Parser, Page, Webhook), the plugin APIs (models, messages, platform, Workspace operations, storage), permissions, building the .lbpkg and installing it. Triggers on \"写一个插件\", \"做个插件\", \"自定义插件\", \"build a plugin\", \"plugin that ...\"."
+      },
+      "excerpt": "---\nname: langbot-plugin-dev\ndescription: Build a LangBot plugin for the user in the sandbox and install it into this Workspace — when no marketplace plugin or workflow does what they need. Covers choosing components (EventListener, Command, Tool, Runner, KnowledgeEngine, KnowledgeRetriever, Parser, Page, Webhook), the plugin APIs (models, messages, platform, Workspace operations, storage), permissions, building the .lbpkg and installing it. Triggers on \"写一个插件\", \"做个插件\", \"自定义插件\", \"build a plugin\", \"plugin that ...\".\n---\n\n# Building a plugin for the user\n\nUse this only when the need cannot be met by an existing marketplace plugin (`plugin.marketplace.search`)\nor by a workflow. Say so first and let the user choose. Building needs the sandbox; without one, say\nthat an administrator can enable it and offer what you can do without.\n\n## Flow\n\n1. **Agree on the behaviour**: what triggers it, what it does, which settings the user fills in later\n   (tokens and other secrets are settings, never code).\n2. **Read the docs you need** from the `langbot-docs` Skill before writing code; do not guess SDK\n   signatures. Start with `plugin/dev/tutor.txt`, `plugin/dev/directory-structure.txt`, the page of\n   each component under `plugin/dev/components/`, and the API pages under `plugin/dev/apis/`\n   (`common`, `messages`, `platform`, `workspace`, `pipeline-events`, `agent-run`). Then read this\n   Skill's `resources/sdk-pitfalls.md`: verified mistakes and working patterns.\n3. **Scaffold and write** in `/workspace/projects/<name>`:\n   `python3 -m venv .venv && . .venv/bin/activate && pip install langbot-plugin`, then `lbp init`\n   (its prompts are interactive: pass the answers through stdin). Fill in the manifest and components.\n4. **Check** what you can: `python -m py_compile` on every file, run pure functions with sample input.\n   You cannot run the plugin against this Workspace from the sandbox: say what you tested and what not.\n5. **Build and install**: `lbp build`, `export_files` the `.lbpkg`, check it with\n   `plugin.install.artifact.preview`, then propose `plugin.install.artifact`. After the install task,\n   the member confirms permissions (`plugin.permissions.get` / `plugin.permissions.update`); fill\n   non-secret settings with `plugin.config.update` and send the user to the plugin page for secrets.\n6. **Hand over**: the files stay in the sandbox; tell the user how to enable the plugin where it is used\n   (on the bot or pipeline) and how to try it.\n\n## Components\n\nDeclared in `manifest.yaml` `spec.components`; each has a `.yaml` (metadata) and a `.py`.\n\n- `EventListener`: chat event hooks; enabled on the bot or route, not in a tool list.\n- `Command`: `/command` handlers. `Tool`: functions a model can call.\n- `Runner`: an agent runner or event processor.\n- `KnowledgeEngine`, `KnowledgeRetriever`, `Parser`: knowledge base backends, retrieval, document parsing.\n- `Page`: a page in the WebUI.\n- `Webhook`: a public URL for pushes from outside systems; it needs no login, so `handle()` must verify\n  the caller (token, or HMAC over `request.body`). Never open ports from a plugin.\n\n## Rules that cause most broken plugins\n\n- **Persistence**: nothing that must be kept goes to the filesystem (the plugin directory is replaced on\n  upgrade and is not per Workspace). Use `set_plugin_storage` / `get_plugin_storage` (capability\n  `storage.plugin`), `*_workspace_storage` for data shared between plugins, Runner state\n  (`ctx.state_get` / `ctx.state_set`), and the vector APIs. Values are bytes, at most 10 MiB each.\n- **Workspace operations**: `self.plugin.workspace.<domain>.<op>(...)` or\n  `self.plugin.workspace.call(\"<op.id>\", ...)` (Runners: `ctx.api.workspace`). They share ids with your\n  own workspace operations; results are `{\"ok\": ..., \"result\" | \"error\"}`: check `ok`.\n- **Permissions**: declare the minimum in `spec.permissions` (`workspace_operations`, `capabilities`);\n  an empty declaration grants nothing, a missing one means legacy compatibility mode. The member\n  confirms them after install.\n- **Manifest**: root `README.md` in English; `metadata.label` / `description` in the supported locales.\n",
+      "card": {
+        "title_zh": "LangBot 插件开发",
+        "purpose_zh": "在沙箱中为用户构建 LangBot 插件并安装到当前 Workspace，适用于市场插件或工作流无法满足需求时。",
+        "does": [
+          "先确认现有市场插件或工作流无法满足需求，并让用户选择",
+          "与用户约定插件行为、触发方式及后续填写的设置项",
+          "先阅读 langbot-docs 文档与 SDK 易错点，再编写代码",
+          "在 /workspace/projects/[name] 创建虚拟环境、安装 langbot-plugin 并执行 lbp init 脚手架",
+          "用 py_compile 检查文件、用样例输入运行纯函数，并说明哪些未测试",
+          "执行 lbp build 构建 .lbpkg，预览后提议安装，并引导用户确认权限、填写设置"
+        ],
+        "inputs": [
+          "插件行为需求：触发方式、功能、用户后续填写的设置项",
+          "langbot-docs Skill 中的开发文档与 SDK 易错点",
+          "用户对市场插件或工作流是否可用的选择",
+          "lbp init 交互式提示所需的答案（通过 stdin 传入）",
+          "manifest 与组件元数据、代码"
+        ],
+        "outputs": [
+          "位于 /workspace/projects/[name] 的插件源码与 manifest",
+          "构建出的 .lbpkg 安装包",
+          "安装任务与权限确认、配置填写指引",
+          "测试情况说明：已测试与未测试的内容",
+          "插件启用位置与试用方式说明"
+        ],
+        "scenarios": [
+          "市场插件或工作流无法满足用户需求时",
+          "用户要求写一个插件、做个插件或自定义插件时",
+          "需要实现 EventListener、Command、Tool、Runner、Page、Webhook 等组件时",
+          "需要构建 .lbpkg 并安装到 Workspace 时"
+        ],
+        "prerequisites": [
+          "需要沙箱环境；没有沙箱时告知管理员可启用",
+          "先阅读 langbot-docs Skill 的相关文档，不猜测 SDK 签名",
+          "在 /workspace/projects/[name] 下创建 venv 并安装 langbot-plugin",
+          "lbp init 的交互提示需通过 stdin 传入答案"
+        ],
+        "limits": [
+          "沙箱内无法针对当前 Workspace 运行插件，只能做编译与纯函数测试",
+          "插件目录在升级时会被替换且不按 Workspace 隔离，持久数据不可写文件系统",
+          "插件存储值以字节为单位，每项最多 10 MiB",
+          "Webhook 无需登录，handle() 必须校验调用方（token 或对 request.body 做 HMAC）",
+          "禁止从插件开放端口",
+          "权限声明为空则无任何权限，缺失则视为旧版兼容模式",
+          "密钥等敏感信息应作为设置项，不得写入代码"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "后端",
+          "自动化",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Build a LangBot plugin for the user in the sandbox and install it into this Workspace — when no marketplace plugin or workflow does what they need."
+          },
+          {
+            "field": "does",
+            "quote": "Use this only when the need cannot be met by an existing marketplace plugin (`plugin.marketplace.search`)\nor by a workflow. Say so first and let the user choose."
+          },
+          {
+            "field": "does",
+            "quote": "**Agree on the behaviour**: what triggers it, what it does, which settings the user fills in later\n   (tokens and other secrets are settings, never code)."
+          },
+          {
+            "field": "does",
+            "quote": "**Read the docs you need** from the `langbot-docs` Skill before writing code; do not guess SDK\n   signatures."
+          },
+          {
+            "field": "does",
+            "quote": "**Scaffold and write** in `/workspace/projects/<name>`:\n   `python3 -m venv .venv && . .venv/bin/activate && pip install langbot-plugin`, then `lbp init`"
+          },
+          {
+            "field": "does",
+            "quote": "**Check** what you can: `python -m py_compile` on every file, run pure functions with sample input."
+          },
+          {
+            "field": "does",
+            "quote": "**Build and install**: `lbp build`, `export_files` the `.lbpkg`, check it with\n   `plugin.install.artifact.preview`, then propose `plugin.install.artifact`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Building needs the sandbox; without one, say\nthat an administrator can enable it and offer what you can do without."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "(its prompts are interactive: pass the answers through stdin)"
+          },
+          {
+            "field": "limits",
+            "quote": "You cannot run the plugin against this Workspace from the sandbox: say what you tested and what not."
+          },
+          {
+            "field": "limits",
+            "quote": "nothing that must be kept goes to the filesystem (the plugin directory is replaced on\n  upgrade and is not per Workspace)."
+          },
+          {
+            "field": "limits",
+            "quote": "Values are bytes, at most 10 MiB each."
+          },
+          {
+            "field": "limits",
+            "quote": "it needs no login, so `handle()` must verify\n  the caller (token, or HMAC over `request.body`). Never open ports from a plugin."
+          },
+          {
+            "field": "limits",
+            "quote": "an empty declaration grants nothing, a missing one means legacy compatibility mode."
+          },
+          {
+            "field": "limits",
+            "quote": "tokens and other secrets are settings, never code"
+          },
+          {
+            "field": "hosts",
+            "quote": "Build a LangBot plugin for the user in the sandbox and install it into this Workspace"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

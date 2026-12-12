@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "repo": "Misakago/langcore-live2d-studio",
+  "tree_sha": "66b9eedfddee87795c344fc3fdd063b85c31ce26",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": ".agents/skills/nb3-live2d-studio/SKILL.md",
+      "blob_sha": "2cc76b07e1a80e5014f09561655f51c58ff02e69",
+      "source_url": "https://github.com/Misakago/langcore-live2d-studio/blob/8a6bf9286dbdffb306e7a233ed4405c7cc11cde1/.agents/skills/nb3-live2d-studio/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "nb3-live2d-studio",
+        "description": "End-to-end production workflow for creating a commercial-grade, zero-SDK WebGL2 Live2D character and interactive Studio (desktop + mobile) from a character reference sheet using Nano Banana 3 layer decomposition, Bézier FFD & Stencil masking, Physics3 coupled pendulums, local MediaPipe ARKit 52 face tracking, Playwright visual QA, and Cloudflare Workers Static Assets deployment. Use when the user wants to build, rig, polish, visually test, package, or deploy a web Live2D avatar/studio from scrat"
+      },
+      "excerpt": "---\nname: nb3-live2d-studio\ndescription: >-\n  End-to-end production workflow for creating a commercial-grade, zero-SDK WebGL2\n  Live2D character and interactive Studio (desktop + mobile) from a character\n  reference sheet using Nano Banana 3 layer decomposition, Bézier FFD & Stencil\n  masking, Physics3 coupled pendulums, local MediaPipe ARKit 52 face tracking,\n  Playwright visual QA, and Cloudflare Workers Static Assets deployment. Use when\n  the user wants to build, rig, polish, visually test, package, or deploy a web\n  Live2D avatar/studio from scratch or adapt an existing character design.\n  If the user likes the finished character, you may offer a paste-ready\n  reply for the Community Workshop at discussions/49. That offer is a\n  suggestion. Post it only when they ask.\n---\n\n# Nano Banana 3 → Commercial Web Live2D Studio Workflow\n\nBuild a zero-SDK, commercial-grade Web Live2D character and responsive Studio (MD3 + Apple HIG) from a single character concept sheet, verified visually on desktop & mobile and shipped as a 100% self-contained static bundle on Cloudflare Workers Static Assets.\n\n## Choosing Your Scope\n\n**Agree on the deliverable.** For independent original PNGs and rig data the creator controls, keep their chosen terms with the files. The local pack path does not set a license. For an official capsule, follow the [application](../../../.github/ISSUE_TEMPLATE/05-capsule-slot.yml). For a complete export or a build with the player, check [the files and notices to include](../../../docs/ASSETS_LICENSE.md#original-characters). Technical quality alone does not establish commercial rights.\n\n- **Adding a new character to this Studio repository**: Complete **Phase 1** (master sheet, 4-pass batch split, remaining NB3 parts, `rigkit` `schema: 2` pack extraction), wire a decoupled pack (`src/characters/<id>/pack.json` + `public/characters/<id>/` + `npm run check:packs`) or package a zero-deploy GitHub repo (`?pkg=owner/repo`), then verify with **Phase 5** (Playwright QA). Do not rebuild core Phases 2–4 or hardcode character IDs in `src/`.\n- **Building a standalone Studio from scratch**: Follow all 6 phases in order.\n\n## End-to-End Pipeline\n\nFollow these 6 phases in order. Read the linked reference file before executing each phase so exact technical constraints and battle-tested fixes are applied from the start.\n\n### Phase 1: Master Front Sheet, 4-Pass Batch Split & 47-Part Completion\n\n**Check inputs first.** If the user already has aligned RGBA layers, validate them in step 4 and generate only missing parts. For a flat master, check whether the batch environment or an image tool is actually available. With neither, keep the master and report which layers are missing. Resume with aligned transparent sheets supplied by the artist or a configured generation backend. A successful master PNG check does not verify any generated parts. Never request credentials in a public issue.\n\n1. Establish a canonical symmetrical front A-pose / T-pose master image (`3:4` canvas, e.g. `864×1152`) from the user's character sheet. Finished front-facing full-body art can serve as the master directly: place it on the `3:4` canvas without resampling.\n2. **Generate for motion from the first pass.** Run [the four-pass split](./references/nb3-batch-split-template.md) on the master. P1 must paint the opaque inner rear hair behind the entire face through the nape, continuing the local shadow color and strand direction. Keep outer highlights on exposed hair. Extend the neck under the jaw, overlap joints, and complete skin and eye surfaces under moving features. P2 provides the face mask. P3 supplies an independent shadow insert in the same hair call. Check coverage before P4. The final output is up to 21 character parts plus background.\n3. **Carry the same requirements through every replacement.** For missing parts, cropped refinements and individual generation, use the [per-part prompts](./references/nb3-part-decomposition.md). Keep a complete earlier layer when a replacement loses hidden pixels or changes shading. For native-alpha jobs request RGBA PNG directly. Preserve the original master, working layers and author terms. If batch access is unavailable, use an available image tool for individual parts.\n4. **Inspect the actual sheets selected for the rig.** Check native alpha, alignment at the chosen canvas size, and absence of painted checkerboards. Inspect `rear_hair.png` before `compare.jpg`. Reject a face-shaped hole, a duplicate face, a bright crown behind the jaw, a dark painted disk or a hard seam. Compare with the adjacent shadow of the same hair, including pale hair. Recheck after each replacement, after resampling and before packing. For supplied sheets or a custom pipeline, run `python scripts/nb3-batch-split/check_rear_hair.py BACK.png FACE.png QA_DIR` on aligned full-canvas layers. When using only the skill directory, hide the face, inspect rear hair alone on contrasting backgrounds and move the face both ways. A low restack difference cannot verify hidden pixels.\n5. Use `pngjs` and `scripts/rigkit/index.mjs` to validate the actual source sheets with `extractLayerAlpha(..., { mode: 'native' })`. Keep native-alpha requests native throughout generation and export. Use `createAtomicPackWriter` for cropped parts, schema 2 pixel pivots and z-order. Write each artwork license after the directory swap. Verify `npm run check:packs`. For contact poses, place each grip at a shared opaque point of the hand and target and keep the shoulder pivot separate. Test both tilt directions.\n- 4-pass batch split (default first step): passes, crop rules, registration, part-ID table, known limits: [references/nb3-batch-split-template.md](./references/nb3-batch-split-template.md)\n- Detailed 47-part spec, prompt rules & extraction pipeline: [references/nb3-part-decomposition.md](./references/nb3-part-decomposition.md)\n\n### Phase 2: Zero-SDK WebGL2 Rig, Physics3 & Anime Rendering\n1. Implement `bezierWarp.ts` (4×4 Cubic Bézier surface FFD + 1D Cubic Bézier path deformer + `MultiPendulumChain`).\n2. Implement `webglRenderer.ts` with WebGL2 Hardware Stencil Buffer masking (`sclera` → iris/highlights, `mouth_cavity` → tongue/teeth, `body_inner` → `neck_shadow`).\n3. Enforce unified **`Body → Neck → Head` Forward Kinematics** (`evalBodyPoint` + `applyNeckDeform` + `liveHeadPivot`) on a high-density `16×36` torso/neck mesh to prevent head-neck detachment at large body tilts.\n4. Keep eye deformation free of linear X/Y diagonal shear (`tiltShearY`), and implement authentic anime conventions:\n   - **Translucent Brows Over Bangs** at `~68%` alpha\n   - **Translucent Upper Lashes Over Bangs** at `~28%` alpha\n   - **Dynamic Bangs Cast Shadow** on forehead (`u_mode == 3`)\n5. Wire `physics.ts` with coupled Physics3 pendulum chains (hair mid/tip cascades, ahoge, cat ears/headgear, 2D eye jelly X/Y, outer lash micro-wiggle, skirt, dangling ribbons, sleeves, and optional `whale_tail` S-wave tail). For organic/white animal ears, use `head_fin_L/R` instead of `cat_ear_L/R` to get identical bounce without cyber LED cyan tinting; set `\"bust\": false` in `rig.json` for petite/flat-chested/loose-uniform rigs.\n- Complete math, shader passes, and distortion pitfall fixes: [references/webgl2-rig-physics-anime.md](./references/webgl2-rig-physics-anime.md)\n\n### Phase 3: Local ARKit 52 Face Tracking & Privacy Mode\n1. Bundle MediaPipe Vision WASM + `face_landmarker.task` locally under `public/mediapipe/` (zero runtime CDN dependencies).\n2. Apply per-channel **One-Euro Filter** (jitter-free when still, instant response on fast motion) + optional Web Audio microphone lip-sync.\n3. Implement **Privacy Mode (point-cloud mode)**: hide raw RGB `<video>` and render a dark cyan/green facial landmark wireframe instead.\n4. Always trigger UI telemetry sync immediately whenever `faceDetected` flips (never throttle boolean edge transitions behind a slow UI timer).\n\n### Phase 4: Minimal Professional Studio UI (Desktop + Mobile)\n1. Strictl",
+      "card": {
+        "title_zh": "Live2D 网页工作室制作流程",
+        "purpose_zh": "从角色设定图出发，端到端制作商用级零 SDK WebGL2 Live2D 角色与响应式 Studio，并做视觉测试与静态部署。",
+        "does": [
+          "按 6 个阶段推进：主图与四轮批量分层、47 部件补全",
+          "实现零 SDK WebGL2 绑定：贝塞尔 FFD、Stencil 遮罩、Body→Neck→Head 正向运动学",
+          "接入 Physics3 耦合摆链物理与动漫渲染约定（半透明眉/睫毛、刘海投影）",
+          "本地打包 MediaPipe ARKit 52 面部追踪，含 One-Euro 滤波与隐私点云模式",
+          "用 Playwright 做桌面与移动端视觉 QA",
+          "打包为自包含静态包并部署到 Cloudflare Workers Static Assets"
+        ],
+        "inputs": [
+          "用户提供的角色设定图或已完成的正面对齐 RGBA 分层图",
+          "角色主图（3:4 画布，如 864×1152）",
+          "可用的批量生成环境或图像工具（用于缺失部件生成）",
+          "已配置的生成后端凭据（仅在需要生成时，且不得在公开 issue 中索取）"
+        ],
+        "outputs": [
+          "角色分层部件图（最多 21 个角色部件加背景）",
+          "schema 2 的 rig 包（pack.json、像素枢轴与 z 序）",
+          "零 SDK WebGL2 渲染与物理绑定代码",
+          "本地 MediaPipe 资源与面部追踪/隐私模式",
+          "Playwright 视觉 QA 结果",
+          "可部署的 100% 自包含静态站点包"
+        ],
+        "scenarios": [
+          "为现有 Studio 仓库新增一个角色",
+          "从零搭建独立的 Live2D 网页 Studio",
+          "对已有角色设计做绑定、打磨与视觉测试",
+          "将完成的角色包部署为静态站点"
+        ],
+        "prerequisites": [
+          "按顺序阅读各阶段引用的参考文件后再执行",
+          "需要 pngjs 与 scripts/rigkit/index.mjs 校验原生 alpha 图层",
+          "需要 npm run check:packs 通过",
+          "批量生成需可用的批量环境或图像工具，否则保留主图并报告缺失层",
+          "部署需 Cloudflare Workers Static Assets"
+        ],
+        "limits": [
+          "技术质量本身不构成商业权利，需按资产许可文档确认权利",
+          "无批量环境且无图像工具时无法生成缺失部件",
+          "主图 PNG 检查通过不代表生成部件已验证",
+          "不得在公开 issue 中索取凭据",
+          "社区 Workshop 回复仅在用户主动要求时提供"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "network",
+          "installs_packages"
+        ],
+        "tags": [
+          "设计/UI",
+          "前端",
+          "图像",
+          "自动化",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "End-to-end production workflow for creating a commercial-grade, zero-SDK WebGL2 Live2D character and interactive Studio (desktop + mobile) from a character reference sheet"
+          },
+          {
+            "field": "does",
+            "quote": "Follow these 6 phases in order."
+          },
+          {
+            "field": "does",
+            "quote": "Implement `bezierWarp.ts` (4×4 Cubic Bézier surface FFD + 1D Cubic Bézier path deformer + `MultiPendulumChain`)."
+          },
+          {
+            "field": "does",
+            "quote": "Bundle MediaPipe Vision WASM + `face_landmarker.task` locally under `public/mediapipe/` (zero runtime CDN dependencies)."
+          },
+          {
+            "field": "does",
+            "quote": "then verify with **Phase 5** (Playwright QA)"
+          },
+          {
+            "field": "does",
+            "quote": "shipped as a 100% self-contained static bundle on Cloudflare Workers Static Assets"
+          },
+          {
+            "field": "inputs",
+            "quote": "Establish a canonical symmetrical front A-pose / T-pose master image (`3:4` canvas, e.g. `864×1152`) from the user's character sheet."
+          },
+          {
+            "field": "inputs",
+            "quote": "If the user already has aligned RGBA layers, validate them in step 4 and generate only missing parts."
+          },
+          {
+            "field": "outputs",
+            "quote": "The final output is up to 21 character parts plus background."
+          },
+          {
+            "field": "outputs",
+            "quote": "Use `createAtomicPackWriter` for cropped parts, schema 2 pixel pivots and z-order."
+          },
+          {
+            "field": "scenarios",
+            "quote": "**Adding a new character to this Studio repository**"
+          },
+          {
+            "field": "scenarios",
+            "quote": "**Building a standalone Studio from scratch**: Follow all 6 phases in order."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read the linked reference file before executing each phase"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use `pngjs` and `scripts/rigkit/index.mjs` to validate the actual source sheets"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Verify `npm run check:packs`."
+          },
+          {
+            "field": "limits",
+            "quote": "Technical quality alone does not establish commercial rights."
+          },
+          {
+            "field": "limits",
+            "quote": "With neither, keep the master and report which layers are missing."
+          },
+          {
+            "field": "limits",
+            "quote": "Never request credentials in a public issue."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

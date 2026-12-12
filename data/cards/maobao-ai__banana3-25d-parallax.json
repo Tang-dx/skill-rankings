@@ -1,0 +1,145 @@
+{
+  "schema": 1,
+  "repo": "maobao-ai/banana3-25d-parallax",
+  "tree_sha": "5070fd0ca29ec989b26b8b6351da0d917eee686f",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "SKILL.md",
+      "blob_sha": "df3fe562f5b515523e15fb6018a43beb4d7d3667",
+      "source_url": "https://github.com/maobao-ai/banana3-25d-parallax/blob/2a1ba90399a819f10e8036a2469c1ebd991717e9/SKILL.md",
+      "fetched_at": "2026-12-12T16:56:46.655Z",
+      "generated_at": "2026-12-12T16:56:46.655Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "banana3-25d-parallax",
+        "description": "End-to-end 2.5D parallax video production workflow from a single flat image using Antigravity's built-in Nano Banana 3 (`image-generator`) with rate-limit-safe batched concurrency (max 3 concurrent calls). Creates an isolated `YYYYMMDD_HHMMSS` working directory per task, dynamically analyzes visual depth planes (3-6 layers) and VFX pitfalls, saves full layer prompts (`prompts.md` and `prompts.json`), splits layers in batches of up to 3 as native 4-channel RGBA PNGs, verifies alignment/alpha chan"
+      },
+      "excerpt": "---\nname: banana3-25d-parallax\ndescription: >-\n  End-to-end 2.5D parallax video production workflow from a single flat image\n  using Antigravity's built-in Nano Banana 3 (`image-generator`) with\n  rate-limit-safe batched concurrency (max 3 concurrent calls). Creates an\n  isolated `YYYYMMDD_HHMMSS` working directory per task, dynamically analyzes\n  visual depth planes (3-6 layers) and VFX pitfalls, saves full layer prompts\n  (`prompts.md` and `prompts.json`), splits layers in batches of up to 3 as\n  native 4-channel RGBA PNGs, verifies alignment/alpha channels, and renders a\n  60fps true-perspective 2.5D MP4 video with custom micro-motion and atmospheric\n  FX. Use whenever the user sends an image and asks to analyze how to split\n  layers, decompose with Nano Banana 3, or turn one flat image into a 2.5D\n  parallax video.\n---\n\n# Banana 3 → 2.5D Parallax Video Skill\n\nTurn ONE flat illustration or photo into a studio-grade, zero-AI-morphing **60fps 2.5D parallax MP4** using parallel native RGBA layer decomposition via Antigravity's built-in `image-generator` (`gemini-nano-banana-3`).\n\nEvery run gets its own timestamped directory named **`YYYYMMDD_HHMMSS`** (e.g. `20261209_235512`), preserves all generated prompts, verifies every RGBA alpha channel, and renders a verified 60fps seamless-loop MP4.\n\n## Directory Convention\n\nDefault task root (override with `--base-dir` if the user specifies another directory):\n`./25d-tasks/YYYYMMDD_HHMMSS/`\n\n```text\nYYYYMMDD_HHMMSS/\n├── original_raw.<ext>        # Exact user-supplied source image\n├── original_clean.png        # Auto-cropped borderless artwork (used for splitting)\n├── prompts.md                # Saved depth analysis + One-Shot & Per-Layer English prompts\n├── prompts.json              # Machine-readable prompt & layer specification\n├── scene_config.json         # Z-depths, painter order, micro-motion, camera & FX config\n├── layers/                   # L1.png .. LN.png (L1 opaque plate; L2..LN native RGBA PNGs)\n├── qa/                       # qa_layers_composite.png & qa_video_keyframes.png\n└── output/                   # parallax_25d_60fps.mp4\n```\n\n## Workflow\n\n*(Below, `<SKILL_DIR>` refers to the folder containing this `SKILL.md`.)*\n\n### Step 1 — Initialize Timestamped Workspace & Inspect Image\nRun [init_task.py](./scripts/init_task.py) on the user's uploaded image:\n\n```bash\npython \"<SKILL_DIR>/scripts/init_task.py\" --image \"<path-to-uploaded-image>\" --base-dir \"./25d-tasks\"\n```\n\nThis prints JSON containing `task_dir`, `clean_image`, `cropped_size`, and `aspect_ratio` (`9:16`, `16:9`, `3:4`, `4:3`, `2:3`, `3:2`, or `1:1`).\n- Always inspect the uploaded image visually and check if `init_task.py` detected and trimmed a solid outer frame/border.\n\n### Step 2 — Dynamic Depth Analysis & Prompt Saving (Mandatory!)\nRead [prompting-and-depth-guide.md](./references/prompting-and-depth-guide.md) when planning complex scenes (water reflections, static painted rain, watermarks, overlapping cutout notches).\n\n1. **Inspect the image first and decide the optimal layer count dynamically (typically 3 to 6 layers — NEVER hardcode 5 layers!)**:\n   - Let the artwork's real spatial planes dictate `N`:\n     - **3 layers**: clean minimal scenes / portraits with background + hero subject + subtle foreground frame or floating elements.\n     - **4 layers**: classic far horizon + midground environment + hero subject + near framing prop.\n     - **5–6 layers**: rich multi-plane landscapes with independent living micro-elements (fairies, seagulls, soot sprites, butterflies, wind-chimes, overhanging foliage + bottom wildflowers).\n   - Never artificially split one flat surface just to pad layer count, and never merge two elements that sit at very different Z-depths.\n   - **L1 (Opaque Background Plate)**: Far sky/forest/sea/walls with ALL foreground subjects, props, watermarks, and distracting subject reflections removed and seamlessly inpainted.\n   - **L2..LN (Native RGBA Transparent PNGs)**: Each distinct physical depth plane ordered cleanly from far to near.\n2. **Always save BOTH files inside `task_dir` BEFORE calling `image-generator`:**\n   - `prompts.md`: Clear depth breakdown table + copy-paste-ready **One-Shot Multi-Layer Web Prompt** + **Per-Layer Individual Prompts** (so the user can reuse or run them on Gemini Web / AI Studio anytime).\n   - `prompts.json`: Structured list of layers with `id`, `name`, `role`, `z`, `prompt`.\n\n### Step 3 — Rate-Limited Parallel Layer Extraction with Nano Banana 3 (Max 3 Concurrent)\nAntigravity's built-in `image-generator` (`gemini-nano-banana-3`) outputs **1 file per call**, and automatically writes a **true 4-channel RGBA `.png`** whenever transparency is produced.\n\n**STRICT CONCURRENCY CAP — MAX 3 CONCURRENT CALLS:**\n- **NEVER run more than 3 `invoke_subagent` (`TypeName: \"image-generator\"`) calls simultaneously**, to avoid triggering API rate limits or risk-control throttling.\n- Split all planned layers into sequential batches of **at most 3 layers**, and **wait for the current batch to finish completely** before launching the next batch:\n  - 3 layers → Batch 1: `L1, L2, L3`\n  - 4 layers → Batch 1: `L1, L2, L3` → *(wait for all 3 to complete)* → Batch 2: `L4`\n  - 5 layers → Batch 1: `L1, L2, L3` → *(wait for all 3 to complete)* → Batch 2: `L4, L5`\n  - 6 layers → Batch 1: `L1, L2, L3` → *(wait for all 3 to complete)* → Batch 2: `L4, L5, L6`\n- Pass `clean_image` as the reference image and the exact `aspect_ratio` reported by `init_task.py`.\n- **CRITICAL RULE — NEVER mention green screen (`#00FF00`) or solid-color fallback in the prompt!** Request strictly:\n  `Output a PNG with a 100% true transparent alpha background (no solid color fill, no white background, no black background, no checkerboard pattern).`\n- Enforce pixel-locked alignment: `Preserve exact original framing, perspective, lighting, brushwork, and exact pixel coordinates—do not crop, zoom, pan, add borders, or shift any element.`\n- **Quota / Capacity Handling (Fail-Fast)**: If any subagent returns `HTTP 429 RESOURCE_EXHAUSTED` or `HTTP 503 UNAVAILABLE`, **immediately stop launching remaining batches** and do **not** retry in a loop. Save whatever layers succeeded into `layers/`, report the exact quota status clearly, and point the user to `<task_dir>/prompts.md` and `<task_dir>/layers/` so they can split remaining layers on the web and drop them into `layers/` to resume seamlessly.\n\n### Step 4 — Collect, Verify Alpha Channels & Visual QA\nOnce all layers are available, copy them into `<task_dir>/layers/` (`L1.png`, `L2.png`, ...) and run [verify_layers.py](./scripts/verify_layers.py):\n\n```bash\npython \"<SKILL_DIR>/scripts/verify_layers.py\" --task-dir \"<task_dir>\"\n```\n\n1. Confirm `L2..LN` have genuine `RGBA` mode with `alpha == 0` transparency.\n2. Visually inspect `<task_dir>/qa/qa_layers_composite.png` to confirm:\n   - The `Re-Composited` panel matches `original_clean.png` with zero misalignment or halos.\n   - Check **painter's order**: if a framing element has a cutout notch carved around the hero subject, place it **behind** the hero in `scene_config.json` so camera parallax never exposes a gap.\n\n### Step 5 — Author `scene_config.json` & Render 60fps 2.5D MP4\nWrite `<task_dir>/scene_config.json` configuring:\n- **3D Depth Intensity Preset (`depth_intensity`: `low` / `medium` / `high` — DEFAULT: `medium`)**:\n  - **`low`（低 · 克制微动）**：gentle editorial drift (`amp_x: 24`, `amp_y: 8`, `dolly_z: 36`, `yaw_deg: -0.9`, `base_zoom: 1.10`, `L1 blur_sigma: 0.6`). Best for grounded portraits with tight framing.\n  - **`medium`（中 · 默认 · 平衡电影感）**：classic balanced 2.5D depth (`amp_x: 44`, `amp_y: 14`, `dolly_z: 68`, `yaw_deg: -1.55`, `base_zoom: 1.14`, `L1 blur_sigma: 1.0`). Use `medium` by default unless the user specifies `low` or `high`.\n  - **`high`（高 · 强立体感）**：dramatic stereoscopic parallax (`amp_x: 68`, `amp_y: 22`, `dolly_z: 105`, `yaw_deg: -2.2`, `base_zoom: 1.22`, `L1 blur_sigma: 1.5`; always ensure sufficient `base_zoom` so zero black edges ever",
+      "card": {
+        "title_zh": "2.5D视差视频生成",
+        "purpose_zh": "把单张平面图像拆分为多层RGBA图层，并渲染成60fps的2.5D视差MP4视频。",
+        "does": [
+          "初始化带时间戳的任务目录并裁剪图像边框",
+          "动态分析图像深度平面，规划3至6个图层",
+          "保存分层提示词到prompts.md与prompts.json",
+          "以最多3个并发调用Nano Banana 3批量拆分图层",
+          "校验RGBA透明通道并生成合成QA图",
+          "编写场景配置并渲染60fps视差MP4"
+        ],
+        "inputs": [
+          "用户上传的单张平面图像",
+          "可选的任务根目录参数--base-dir"
+        ],
+        "outputs": [
+          "时间戳任务目录",
+          "original_clean.png裁剪图",
+          "prompts.md与prompts.json",
+          "layers目录下的L1至LN图层PNG",
+          "qa目录下的合成图与关键帧图",
+          "output目录下的parallax_25d_60fps.mp4"
+        ],
+        "scenarios": [
+          "用户发送图片并询问如何拆分图层",
+          "用户要求用Nano Banana 3分解图像",
+          "用户想把单张平面图转成2.5D视差视频"
+        ],
+        "prerequisites": [
+          "运行环境需具备Antigravity内置image-generator（gemini-nano-banana-3）",
+          "需能执行Python脚本init_task.py与verify_layers.py",
+          "需提供用户上传的图像路径"
+        ],
+        "limits": [
+          "并发调用不得超过3个，需分批顺序执行",
+          "遇到HTTP 429或503应立即停止后续批次且不循环重试",
+          "提示词中禁止提及绿幕或纯色背景回退",
+          "图层数量需按图像实际深度动态决定，不得硬编码"
+        ],
+        "hosts": [
+          "antigravity"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "network"
+        ],
+        "tags": [
+          "视频",
+          "图像",
+          "自动化",
+          "设计/UI"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Turn ONE flat illustration or photo into a studio-grade, zero-AI-morphing **60fps 2.5D parallax MP4**"
+          },
+          {
+            "field": "does",
+            "quote": "Run [init_task.py](./scripts/init_task.py) on the user's uploaded image"
+          },
+          {
+            "field": "does",
+            "quote": "Inspect the image first and decide the optimal layer count dynamically (typically 3 to 6 layers — NEVER hardcode 5 layers!)"
+          },
+          {
+            "field": "does",
+            "quote": "Always save BOTH files inside `task_dir` BEFORE calling `image-generator`"
+          },
+          {
+            "field": "does",
+            "quote": "STRICT CONCURRENCY CAP — MAX 3 CONCURRENT CALLS"
+          },
+          {
+            "field": "does",
+            "quote": "Confirm `L2..LN` have genuine `RGBA` mode with `alpha == 0` transparency."
+          },
+          {
+            "field": "does",
+            "quote": "Write `<task_dir>/scene_config.json` configuring"
+          },
+          {
+            "field": "inputs",
+            "quote": "python \"<SKILL_DIR>/scripts/init_task.py\" --image \"<path-to-uploaded-image>\" --base-dir \"./25d-tasks\""
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use whenever the user sends an image and asks to analyze how to split layers, decompose with Nano Banana 3, or turn one flat image into a 2.5D parallax video."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "using Antigravity's built-in Nano Banana 3 (`image-generator`)"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "python \"<SKILL_DIR>/scripts/verify_layers.py\" --task-dir \"<task_dir>\""
+          },
+          {
+            "field": "limits",
+            "quote": "**NEVER run more than 3 `invoke_subagent` (`TypeName: \"image-generator\"`) calls simultaneously**"
+          },
+          {
+            "field": "limits",
+            "quote": "If any subagent returns `HTTP 429 RESOURCE_EXHAUSTED` or `HTTP 503 UNAVAILABLE`, **immediately stop launching remaining batches** and do **not** retry in a loop."
+          },
+          {
+            "field": "limits",
+            "quote": "**CRITICAL RULE — NEVER mention green screen (`#00FF00`) or solid-color fallback in the prompt!**"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "python \"<SKILL_DIR>/scripts/init_task.py\" --image \"<path-to-uploaded-image>\" --base-dir \"./25d-tasks\""
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Every run gets its own timestamped directory named **`YYYYMMDD_HHMMSS`**"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
