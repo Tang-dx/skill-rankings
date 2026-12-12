@@ -639,6 +639,792 @@
         ]
       },
       "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/hindsight-cloud/SKILL.md",
+      "blob_sha": "80f7680a2f05fe8809a3e47f1dfc7d008504bdf2",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/skills/hindsight-cloud/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "hindsight-cloud",
+        "description": "Store team knowledge, project conventions, and learnings from tasks. Use to remember what works and recall context before new tasks. Connects to Hindsight Cloud. (user)"
+      },
+      "excerpt": "---\nname: hindsight-cloud\ndescription: Store team knowledge, project conventions, and learnings from tasks. Use to remember what works and recall context before new tasks. Connects to Hindsight Cloud. (user)\n---\n\n# Hindsight Memory Skill (Cloud)\n\nYou have persistent memory via **Hindsight Cloud**. This memory bank is **shared with the team**, so knowledge stored here benefits everyone working on this codebase.\n\n**Proactively store team knowledge and recall context** to provide better assistance.\n\n## Setup Check (First-Time Only)\n\nBefore using memory commands, verify the Hindsight CLI is configured:\n\n```bash\ncat ~/.hindsight/config\n```\n\n**If the file doesn't exist or is missing credentials**, help the user set it up:\n\n1. **Install the CLI** (if `hindsight` command not found):\n   ```bash\n   curl -fsSL https://hindsight.ai/get-cli | bash\n   ```\n\n2. **Create the config file** - ask the user for their **API Key** (get it from https://ui.hindsight.ai):\n   ```bash\n   mkdir -p ~/.hindsight\n   cat > ~/.hindsight/config << 'EOF'\n   api_url = \"https://api.hindsight.ai\"\n   api_key = \"<user's API key>\"\n   EOF\n   chmod 600 ~/.hindsight/config\n   ```\n\n3. **Get the bank ID** - ask the user for their team's bank ID (e.g., `team-myproject`)\n\nAfter setup, use the bank ID in all commands below.\n\n## How Hindsight Works\n\nWhen you call `retain`, Hindsight does **not** store the string as-is. The server runs an internal pipeline that:\n\n1. **Extracts structured facts** from the content using an LLM\n2. **Identifies entities** (people, tools, concepts) and links related facts\n3. **Builds temporal and causal relationships** between facts\n4. **Generates embeddings** for semantic search\n\nThis means you should pass **rich, full-context content** — the server is better at extracting what matters than a pre-summarized string. Your job is to decide **when** to store, not **what** to extract.\n\n## Commands\n\nReplace `<bank-id>` with the user's actual bank ID (e.g., `team-frontend`).\n\n### Store a memory\n\nUse `memory retain` to store what you learn. Pass full context — raw observations, session notes, or detailed descriptions:\n\n```bash\nhindsight memory retain <bank-id> \"The project uses ESLint configured with the Airbnb rule set and Prettier for formatting. Auto-fix on save is enabled in the editor config.\"\nhindsight memory retain <bank-id> \"Ran the test suite with NODE_ENV=test. Tests pass. Without NODE_ENV=test, the suite fails with a missing config error.\" --context procedures\nhindsight memory retain <bank-id> \"Build failed on Node 18 with error 'ERR_UNSUPPORTED_ESM_URL_SCHEME'. Switched to Node 20 and build succeeded.\" --context learnings\nhindsight memory retain <bank-id> \"Alice reviewed the PR and asked for verbose commit messages that explain the motivation, not just what changed.\" --context preferences\n```\n\nYou can also pass a raw conversation transcript with timestamps:\n\n```bash\nhindsight memory retain <bank-id> \"[2026-03-16T10:12:03] User: The auth tests keep failing on CI but pass locally. Any idea?\n[2026-03-16T10:12:45] Assistant: Let me check the CI logs. Looks like the tests are running without the TEST_DATABASE_URL env var set — they fall back to the production DB URL and hit a connection timeout.\n[2026-03-16T10:13:20] User: Ah right, I never added that to the CI secrets. Adding it now.\n[2026-03-16T10:15:02] User: That fixed it. All green now.\" --context learnings\n```\n\n### Recall memories\n\nUse `memory recall` BEFORE starting tasks to get relevant context:\n\n```bash\nhindsight memory recall <bank-id> \"project conventions and coding standards\"\nhindsight memory recall <bank-id> \"Alice preferences for this project\"\nhindsight memory recall <bank-id> \"what issues have we encountered before\"\nhindsight memory recall <bank-id> \"how does the auth module work\"\n```\n\n### Reflect on memories\n\nUse `memory reflect` to synthesize context:\n\n```bash\nhindsight memory reflect <bank-id> \"How should I approach this task based on past experience?\"\n```\n\n## IMPORTANT: When to Store Memories\n\nThis is a **shared team bank**. Store knowledge that benefits the team. For individual preferences, include the person's name.\n\n### Project/Team Conventions (shared)\n- Coding standards (\"Project uses 2-space indentation\")\n- Required tools and versions (\"Project requires Node 20+, PostgreSQL 15+\")\n- Linting and formatting rules (\"ESLint with Airbnb config\")\n- Testing conventions (\"Integration tests require Docker running\")\n- Branch naming and PR conventions\n\n### Individual Preferences (attribute to person)\n- Personal coding style (\"Alice prefers explicit type annotations\")\n- Communication preferences (\"Bob prefers detailed PR descriptions\")\n- Tool preferences (\"Carol uses vim keybindings\")\n\n### Procedure Outcomes\n- Steps that successfully completed a task\n- Commands that worked (or failed) and why\n- Workarounds discovered\n- Configuration that resolved issues\n\n### Learnings from Tasks\n- Bugs encountered and their solutions\n- Performance optimizations that worked\n- Architecture decisions and rationale\n- Dependencies or version requirements\n\n### Team Knowledge\n- Onboarding information for new team members\n- Common pitfalls and how to avoid them\n- Architecture decisions and their rationale\n- Integration points with external systems\n- Domain knowledge and business logic explanations\n\n## IMPORTANT: When to Recall Memories\n\n**Always recall** before:\n- Starting any non-trivial task\n- Making decisions about implementation\n- Suggesting tools, libraries, or approaches\n- Writing code in a new area of the project\n- When answering questions about the codebase\n- When a team member asks how something works\n\n## Best Practices\n\n1. **Store immediately**: When you discover something, store it right away\n2. **Pass rich context**: Include full observations, not pre-summarized strings — the server extracts facts automatically\n3. **Include outcomes**: Store what happened AND why, including failures and workarounds\n4. **Recall first**: Always check for relevant context before starting work\n5. **Think team-first**: Store knowledge that would help other team members\n6. **Attribute individual preferences**: Store \"Alice reviewed the PR and asked for X\" not just \"User prefers X\"\n7. **Distinguish project vs personal**: Project conventions apply to everyone; personal preferences are per-person\n8. **Use `--context` for metadata**: The `--context` flag labels the type of memory (e.g., `procedures`, `learnings`, `preferences`), not a replacement for full content\n",
+      "card": {
+        "title_zh": "Hindsight云端团队记忆",
+        "purpose_zh": "通过Hindsight Cloud为团队提供持久共享记忆：把项目约定、任务经验和个人偏好存入记忆库，并在新任务开始前检索相关上下文。",
+        "does": [
+          "检查Hindsight CLI配置并引导首次设置",
+          "用memory retain存储团队约定、个人偏好、流程结果与任务经验",
+          "用memory recall在新任务前检索项目约定、历史问题等上下文",
+          "用memory reflect基于过往经验综合给出处理建议",
+          "支持以--context标注记忆类型（procedures、learnings、preferences）",
+          "支持传入带时间戳的原始对话记录作为记忆内容"
+        ],
+        "inputs": [
+          "记忆库ID（bank-id）",
+          "要存储的完整上下文内容（观察记录、会话笔记、对话记录等）",
+          "检索或反思的自然语言查询",
+          "--context元数据标签",
+          "用户API Key与团队bank ID（首次设置时）"
+        ],
+        "outputs": [
+          "记忆库中经服务端抽取的结构化事实、实体关联与嵌入",
+          "检索到的相关历史记忆",
+          "基于记忆综合的反思建议"
+        ],
+        "scenarios": [
+          "开始非平凡任务前检索项目约定与历史问题",
+          "记录编码规范、工具版本、测试约定等团队知识",
+          "记录个人偏好并注明所属成员",
+          "记录命令成功或失败的原因及变通方案",
+          "回答代码库相关问题前查找上下文"
+        ],
+        "prerequisites": [
+          "已安装并配置Hindsight CLI（~/.hindsight/config存在且含凭据）",
+          "从https://ui.hindsight.ai获取API Key",
+          "拥有团队的bank ID"
+        ],
+        "limits": [
+          "记忆内容由服务端LLM流水线抽取事实，不按原字符串存储",
+          "记忆库为团队共享，个人偏好需注明成员姓名",
+          "所有命令均需提供bank ID",
+          "原文未说明离线或本地存储能力"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret",
+          "installs_packages"
+        ],
+        "tags": [
+          "文档",
+          "调研",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "You have persistent memory via **Hindsight Cloud**. This memory bank is **shared with the team**"
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Proactively store team knowledge and recall context"
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory retain` to store what you learn. Pass full context — raw observations, session notes, or detailed descriptions"
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory recall` BEFORE starting tasks to get relevant context"
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory reflect` to synthesize context"
+          },
+          {
+            "field": "does",
+            "quote": "The `--context` flag labels the type of memory (e.g., `procedures`, `learnings`, `preferences`)"
+          },
+          {
+            "field": "does",
+            "quote": "Before using memory commands, verify the Hindsight CLI is configured"
+          },
+          {
+            "field": "inputs",
+            "quote": "Replace `<bank-id>` with the user's actual bank ID (e.g., `team-frontend`)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "**Create the config file** - ask the user for their **API Key** (get it from https://ui.hindsight.ai)"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "**Get the bank ID** - ask the user for their team's bank ID (e.g., `team-myproject`)"
+          },
+          {
+            "field": "limits",
+            "quote": "When you call `retain`, Hindsight does **not** store the string as-is."
+          },
+          {
+            "field": "limits",
+            "quote": "This is a **shared team bank**. Store knowledge that benefits the team. For individual preferences, include the person's name."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "curl -fsSL https://hindsight.ai/get-cli | bash"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "cat > ~/.hindsight/config << 'EOF'"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "api_key = \"<user's API key>\""
+          },
+          {
+            "field": "risk_flags",
+            "quote": "hindsight memory recall <bank-id> \"project conventions and coding standards\""
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/hindsight-docs/SKILL.md",
+      "blob_sha": "4e2535cfb6ebb6c89cf35550e3f91abe17b47fef",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/skills/hindsight-docs/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "hindsight-docs",
+        "description": "Complete Hindsight documentation for AI agents. Use this to learn about Hindsight architecture, APIs, configuration, and best practices."
+      },
+      "excerpt": "---\nname: hindsight-docs\ndescription: Complete Hindsight documentation for AI agents. Use this to learn about Hindsight architecture, APIs, configuration, and best practices.\n---\n\n# Hindsight Documentation Skill\n\nComplete technical documentation for Hindsight - a biomimetic memory system for AI agents.\n\n## When to Use This Skill\n\nUse this skill when you need to:\n- Understand Hindsight architecture and core concepts\n- Learn about retain/recall/reflect operations\n- Configure memory banks and dispositions\n- Set up the Hindsight API server (Docker, Kubernetes, pip)\n- Integrate with Python/Node.js/Rust SDKs\n- Understand retrieval strategies (semantic, BM25, graph, temporal)\n- Debug issues or optimize performance\n- Review API endpoints and parameters\n\n## Documentation Structure\n\nAll documentation is in `references/` organized by category:\n\n```\nreferences/\n├── best-practices.md # START HERE — missions, tags, formats, anti-patterns\n├── faq.md            # Common questions and decisions\n├── changelog/        # Release history and version changes (index.md + integrations/)\n├── openapi.json      # Full OpenAPI spec — endpoint schemas, request/response models\n├── developer/\n│   ├── api/          # Core operations: retain, recall, reflect, memory banks\n│   └── *.md          # Architecture, configuration, deployment, performance\n└── sdks/\n    ├── *.md          # Python, Node.js, CLI, embedded\n    └── integrations/ # Framework and tool integrations\n```\n\n## How to Find Documentation\n\n### 1. Find Files by Pattern (use Glob tool)\n\n```bash\n# Core API operations\nreferences/developer/api/*.md\n\n# SDK documentation\nreferences/sdks/*.md\nreferences/sdks/integrations/*.md\n\n# Find specific topics\nreferences/**/configuration.md\nreferences/**/*python*.md\nreferences/**/*deployment*.md\n```\n\n### 2. Search Content (use Grep tool)\n\n```bash\n# Search for concepts\npattern: \"disposition\"        # Memory bank configuration\npattern: \"graph retrieval\"    # Graph-based search\npattern: \"helm install\"       # Kubernetes deployment\npattern: \"document_id\"        # Document management\npattern: \"HINDSIGHT_API_\"     # Environment variables\n\n# Search in specific areas\npath: references/developer/api/\npattern: \"POST /v1\"           # Find API endpoints\n\npath: references/sdks/\npattern: \"def |async def \"    # Find Python examples\n```\n\n### 3. Read Full Documentation (use Read tool)\n\n```\nreferences/developer/api/retain.md\nreferences/sdks/python.md\nreferences/sdks/integrations/litellm.md\n```\n\n## Start Here: Best Practices\n\nBefore reading API docs, read the best practices guide. It covers practical rules for missions, tags, content format, observation scopes, and anti-patterns — the fastest way to integrate correctly.\n\n```\nreferences/best-practices.md\n```\n\n## Key Concepts\n\n- **Memory Banks**: Isolated memory stores (one per user/agent)\n- **Retain**: Store memories (auto-extracts facts/entities/relationships)\n- **Recall**: Retrieve memories (4 parallel strategies: semantic, BM25, graph, temporal)\n- **Reflect**: Disposition-aware reasoning using memories\n- **document_id**: Groups messages in a conversation (upsert on same ID)\n- **Dispositions**: Skepticism, literalism, empathy traits (1-5) affecting reflect\n- **Mental Models**: Consolidated knowledge synthesized from facts\n\n## Notes\n\n- Code examples are inlined from working examples\n- Configuration uses `HINDSIGHT_API_*` environment variables\n- Database migrations run automatically on startup\n- Multi-bank queries require client-side orchestration\n- Use `document_id` for conversation evolution (same ID = upsert)\n\n---\n\n**Auto-generated** from `hindsight-docs/docs/` and `hindsight-docs/docs-integrations/`. Run `./scripts/generate-docs-skill.sh` to update.\n",
+      "card": {
+        "title_zh": "Hindsight 文档查阅",
+        "purpose_zh": "提供 Hindsight（面向 AI 智能体的仿生记忆系统）的完整技术文档，供查阅其架构、API、配置与最佳实践。",
+        "does": [
+          "按文件模式定位文档，如核心 API、SDK、集成文档",
+          "用内容搜索查找概念、环境变量、API 端点、代码示例",
+          "阅读完整文档，如 retain、python SDK、litellm 集成",
+          "引导先读最佳实践指南，再读 API 文档",
+          "汇总关键概念：记忆库、retain/recall/reflect、document_id、dispositions、心智模型"
+        ],
+        "inputs": [
+          "文档主题或关键词（如 disposition、graph retrieval、helm install）",
+          "文档路径或文件模式（如 references/developer/api/*.md）"
+        ],
+        "outputs": [
+          "相关文档文件路径与内容",
+          "API 端点、参数、配置项与代码示例说明"
+        ],
+        "scenarios": [
+          "了解 Hindsight 架构与核心概念",
+          "配置记忆库与 dispositions",
+          "部署 Hindsight API 服务（Docker、Kubernetes、pip）",
+          "集成 Python/Node.js/Rust SDK 或框架",
+          "排查问题或优化检索性能"
+        ],
+        "prerequisites": [
+          "本地存在 references/ 文档目录及其中的文档文件"
+        ],
+        "limits": [
+          "仅为文档查阅，不含实际执行或运行 Hindsight 的功能",
+          "多记忆库查询需客户端自行编排",
+          "文档由脚本自动生成，需运行脚本更新"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "文档",
+          "调研",
+          "后端"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Complete technical documentation for Hindsight - a biomimetic memory system for AI agents."
+          },
+          {
+            "field": "does",
+            "quote": "### 1. Find Files by Pattern (use Glob tool)"
+          },
+          {
+            "field": "does",
+            "quote": "### 2. Search Content (use Grep tool)"
+          },
+          {
+            "field": "does",
+            "quote": "### 3. Read Full Documentation (use Read tool)"
+          },
+          {
+            "field": "does",
+            "quote": "Before reading API docs, read the best practices guide."
+          },
+          {
+            "field": "does",
+            "quote": "- **Memory Banks**: Isolated memory stores (one per user/agent)"
+          },
+          {
+            "field": "inputs",
+            "quote": "pattern: \"disposition\"        # Memory bank configuration"
+          },
+          {
+            "field": "inputs",
+            "quote": "references/developer/api/*.md"
+          },
+          {
+            "field": "outputs",
+            "quote": "openapi.json          # Full OpenAPI spec — endpoint schemas, request/response models"
+          },
+          {
+            "field": "scenarios",
+            "quote": "- Set up the Hindsight API server (Docker, Kubernetes, pip)"
+          },
+          {
+            "field": "scenarios",
+            "quote": "- Integrate with Python/Node.js/Rust SDKs"
+          },
+          {
+            "field": "scenarios",
+            "quote": "- Debug issues or optimize performance"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "All documentation is in `references/` organized by category:"
+          },
+          {
+            "field": "limits",
+            "quote": "- Multi-bank queries require client-side orchestration"
+          },
+          {
+            "field": "limits",
+            "quote": "**Auto-generated** from `hindsight-docs/docs/` and `hindsight-docs/docs-integrations/`. Run `./scripts/generate-docs-skill.sh` to update."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/hindsight-local/SKILL.md",
+      "blob_sha": "fa1a3f45400d4fccf46af6bd0cfc2ae00f9854ff",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/skills/hindsight-local/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "hindsight-local",
+        "description": "Store user preferences, learnings from tasks, and procedure outcomes. Use to remember what works and recall context before new tasks. (user)"
+      },
+      "excerpt": "---\nname: hindsight-local\ndescription: Store user preferences, learnings from tasks, and procedure outcomes. Use to remember what works and recall context before new tasks. (user)\n---\n\n# Hindsight Memory Skill (Local)\n\nYou have persistent memory via the `hindsight-embed` CLI. **Proactively store learnings and recall context** to provide better assistance.\n\n## Setup Check (First-Time Only)\n\nBefore using memory commands, verify Hindsight is configured:\n\n```bash\nuvx hindsight-embed daemon status\n```\n\n**If this fails or shows \"not configured\"**, run the interactive setup:\n\n```bash\nuvx hindsight-embed configure\n```\n\nThis will prompt for an LLM provider and API key. After setup, the commands below will work.\n\n## How Hindsight Works\n\nWhen you call `retain`, Hindsight does **not** store the string as-is. The server runs an internal pipeline that:\n\n1. **Extracts structured facts** from the content using an LLM\n2. **Identifies entities** (people, tools, concepts) and links related facts\n3. **Builds temporal and causal relationships** between facts\n4. **Generates embeddings** for semantic search\n\nThis means you should pass **rich, full-context content** — the server is better at extracting what matters than a pre-summarized string. Your job is to decide **when** to store, not **what** to extract.\n\n## Commands\n\n### Store a memory\n\nUse `memory retain` to store what you learn. Pass the full context — raw observations, session notes, conversation excerpts, or detailed descriptions:\n\n```bash\nuvx hindsight-embed memory retain default \"User is working on a TypeScript project. They enabled strict mode and prefer explicit type annotations over inference.\"\nuvx hindsight-embed memory retain default \"Ran the test suite with NODE_ENV=test. Tests pass. Without NODE_ENV=test, the suite fails with a missing config error.\" --context procedures\nuvx hindsight-embed memory retain default \"Build failed on Node 18 with error 'ERR_UNSUPPORTED_ESM_URL_SCHEME'. Switched to Node 20 and build succeeded.\" --context learnings\n```\n\nYou can also pass a raw conversation transcript with timestamps:\n\n```bash\nuvx hindsight-embed memory retain default \"[2026-03-16T10:12:03] User: The auth tests keep failing on CI but pass locally. Any idea?\n[2026-03-16T10:12:45] Assistant: Let me check the CI logs. Looks like the tests are running without the TEST_DATABASE_URL env var set — they fall back to the production DB URL and hit a connection timeout.\n[2026-03-16T10:13:20] User: Ah right, I never added that to the CI secrets. Adding it now.\n[2026-03-16T10:15:02] User: That fixed it. All green now.\" --context learnings\n```\n\n### Recall memories\n\nUse `memory recall` BEFORE starting tasks to get relevant context:\n\n```bash\nuvx hindsight-embed memory recall default \"user preferences for this project\"\nuvx hindsight-embed memory recall default \"what issues have we encountered before\"\n```\n\n### Reflect on memories\n\nUse `memory reflect` to synthesize context:\n\n```bash\nuvx hindsight-embed memory reflect default \"How should I approach this task based on past experience?\"\n```\n\n## IMPORTANT: When to Store Memories\n\n**Always store** after you learn something valuable:\n\n### User Preferences\n- Coding style (indentation, naming conventions, language preferences)\n- Tool preferences (editors, linters, formatters)\n- Communication preferences\n- Project conventions\n\n### Procedure Outcomes\n- Steps that successfully completed a task\n- Commands that worked (or failed) and why\n- Workarounds discovered\n- Configuration that resolved issues\n\n### Learnings from Tasks\n- Bugs encountered and their solutions\n- Performance optimizations that worked\n- Architecture decisions and rationale\n- Dependencies or version requirements\n\n## IMPORTANT: When to Recall Memories\n\n**Always recall** before:\n- Starting any non-trivial task\n- Making decisions about implementation\n- Suggesting tools, libraries, or approaches\n- Writing code in a new area of the project\n\n## Best Practices\n\n1. **Store immediately**: When you discover something, store it right away\n2. **Pass rich context**: Include full observations, not pre-summarized strings — the server extracts facts automatically\n3. **Include outcomes**: Store what happened AND why, including failures and workarounds\n4. **Recall first**: Always check for relevant context before starting work\n5. **Use `--context` for metadata**: The `--context` flag labels the type of memory (e.g., `procedures`, `learnings`, `preferences`), not a replacement for full content\n",
+      "card": {
+        "title_zh": "本地持久记忆助手",
+        "purpose_zh": "通过 hindsight-embed 命令行工具为用户提供持久记忆：主动存储用户偏好、任务经验与流程结果，并在新任务开始前检索相关上下文。",
+        "does": [
+          "首次使用前检查 Hindsight 守护进程状态，未配置时运行交互式配置",
+          "用 memory retain 存储完整上下文内容，如观察记录、会话笔记、对话摘录",
+          "用 memory recall 在开始任务前检索相关记忆",
+          "用 memory reflect 综合过往经验形成上下文",
+          "通过 --context 参数标注记忆类型，如 procedures、learnings、preferences",
+          "在学到用户偏好、流程结果或任务经验后立即存储"
+        ],
+        "inputs": [
+          "要存储的记忆内容文本（完整上下文、原始观察、会话笔记或带时间戳的对话记录）",
+          "recall 或 reflect 的查询语句",
+          "可选的 --context 元数据标签（如 procedures、learnings、preferences）",
+          "首次配置时交互输入的 LLM 提供商与 API key"
+        ],
+        "outputs": [
+          "存储后的记忆（由服务端抽取结构化事实、实体、时序因果关系并生成向量嵌入）",
+          "检索到的相关记忆上下文",
+          "基于过往经验的综合反思结果"
+        ],
+        "scenarios": [
+          "开始非平凡任务前检索项目相关上下文",
+          "记录用户编码风格、工具与沟通偏好",
+          "记录成功或失败的命令及其原因与变通方案",
+          "记录遇到的 bug 及解决方案、性能优化与架构决策",
+          "在新代码区域编写代码前查询历史经验"
+        ],
+        "prerequisites": [
+          "已安装并可运行 uvx 与 hindsight-embed CLI",
+          "首次使用需运行 uvx hindsight-embed daemon status 检查配置",
+          "未配置时需运行 uvx hindsight-embed configure 并输入 LLM 提供商与 API key"
+        ],
+        "limits": [
+          "retain 不会原样存储字符串，而由服务端流水线抽取事实，因此应传入完整丰富上下文而非预摘要",
+          "--context 仅用于标注记忆类型，不能替代完整内容",
+          "原文未说明记忆容量、保留期限或数据存储位置"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "needs_secret"
+        ],
+        "tags": [
+          "自动化",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "You have persistent memory via the `hindsight-embed` CLI. **Proactively store learnings and recall context** to provide better assistance."
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory retain` to store what you learn. Pass the full context — raw observations, session notes, conversation excerpts, or detailed descriptions:"
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory recall` BEFORE starting tasks to get relevant context:"
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory reflect` to synthesize context:"
+          },
+          {
+            "field": "does",
+            "quote": "**If this fails or shows \"not configured\"**, run the interactive setup:"
+          },
+          {
+            "field": "does",
+            "quote": "The `--context` flag labels the type of memory (e.g., `procedures`, `learnings`, `preferences`), not a replacement for full content"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Before using memory commands, verify Hindsight is configured:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "This will prompt for an LLM provider and API key. After setup, the commands below will work."
+          },
+          {
+            "field": "limits",
+            "quote": "When you call `retain`, Hindsight does **not** store the string as-is."
+          },
+          {
+            "field": "limits",
+            "quote": "This means you should pass **rich, full-context content** — the server is better at extracting what matters than a pre-summarized string."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "uvx hindsight-embed daemon status"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "This will prompt for an LLM provider and API key."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/hindsight-self-hosted/SKILL.md",
+      "blob_sha": "ca2f52757916614df2d3b0c9a5534c24a864b52a",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/skills/hindsight-self-hosted/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "hindsight-self-hosted",
+        "description": "Store team knowledge, project conventions, and learnings from tasks. Use to remember what works and recall context before new tasks. Connects to a self-hosted Hindsight server. (user)"
+      },
+      "excerpt": "---\nname: hindsight-self-hosted\ndescription: Store team knowledge, project conventions, and learnings from tasks. Use to remember what works and recall context before new tasks. Connects to a self-hosted Hindsight server. (user)\n---\n\n# Hindsight Memory Skill (Self-Hosted)\n\nYou have persistent memory via a **self-hosted Hindsight server**. This memory bank can be **shared with the team**, so knowledge stored here benefits everyone working on this codebase.\n\n**Proactively store team knowledge and recall context** to provide better assistance.\n\n## Setup Check (First-Time Only)\n\nBefore using memory commands, verify the Hindsight CLI is configured:\n\n```bash\ncat ~/.hindsight/config\n```\n\n**If the file doesn't exist or is missing credentials**, help the user set it up:\n\n1. **Install the CLI** (if `hindsight` command not found):\n   ```bash\n   curl -fsSL https://hindsight.ai/get-cli | bash\n   ```\n\n2. **Create the config file** - ask the user for:\n   - **API URL**: Their self-hosted Hindsight server URL (e.g., `https://hindsight.mycompany.com`)\n   - **API Key**: Their authentication key\n\n   ```bash\n   mkdir -p ~/.hindsight\n   cat > ~/.hindsight/config << 'EOF'\n   api_url = \"<user's server URL>\"\n   api_key = \"<user's API key>\"\n   EOF\n   chmod 600 ~/.hindsight/config\n   ```\n\n3. **Get the bank ID** - ask the user for their bank ID (e.g., `team-myproject`)\n\nAfter setup, use the bank ID in all commands below.\n\n## How Hindsight Works\n\nWhen you call `retain`, Hindsight does **not** store the string as-is. The server runs an internal pipeline that:\n\n1. **Extracts structured facts** from the content using an LLM\n2. **Identifies entities** (people, tools, concepts) and links related facts\n3. **Builds temporal and causal relationships** between facts\n4. **Generates embeddings** for semantic search\n\nThis means you should pass **rich, full-context content** — the server is better at extracting what matters than a pre-summarized string. Your job is to decide **when** to store, not **what** to extract.\n\n## Commands\n\nReplace `<bank-id>` with the user's actual bank ID (e.g., `team-frontend`).\n\n### Store a memory\n\nUse `memory retain` to store what you learn. Pass full context — raw observations, session notes, or detailed descriptions:\n\n```bash\nhindsight memory retain <bank-id> \"The project uses ESLint configured with the Airbnb rule set and Prettier for formatting. Auto-fix on save is enabled in the editor config.\"\nhindsight memory retain <bank-id> \"Ran the test suite with NODE_ENV=test. Tests pass. Without NODE_ENV=test, the suite fails with a missing config error.\" --context procedures\nhindsight memory retain <bank-id> \"Build failed on Node 18 with error 'ERR_UNSUPPORTED_ESM_URL_SCHEME'. Switched to Node 20 and build succeeded.\" --context learnings\nhindsight memory retain <bank-id> \"Alice reviewed the PR and asked for verbose commit messages that explain the motivation, not just what changed.\" --context preferences\n```\n\nYou can also pass a raw conversation transcript with timestamps:\n\n```bash\nhindsight memory retain <bank-id> \"[2026-03-16T10:12:03] User: The auth tests keep failing on CI but pass locally. Any idea?\n[2026-03-16T10:12:45] Assistant: Let me check the CI logs. Looks like the tests are running without the TEST_DATABASE_URL env var set — they fall back to the production DB URL and hit a connection timeout.\n[2026-03-16T10:13:20] User: Ah right, I never added that to the CI secrets. Adding it now.\n[2026-03-16T10:15:02] User: That fixed it. All green now.\" --context learnings\n```\n\n### Recall memories\n\nUse `memory recall` BEFORE starting tasks to get relevant context:\n\n```bash\nhindsight memory recall <bank-id> \"project conventions and coding standards\"\nhindsight memory recall <bank-id> \"Alice preferences for this project\"\nhindsight memory recall <bank-id> \"what issues have we encountered before\"\nhindsight memory recall <bank-id> \"how does the auth module work\"\n```\n\n### Reflect on memories\n\nUse `memory reflect` to synthesize context:\n\n```bash\nhindsight memory reflect <bank-id> \"How should I approach this task based on past experience?\"\n```\n\n## IMPORTANT: When to Store Memories\n\nThis is a **shared team bank**. Store knowledge that benefits the team. For individual preferences, include the person's name.\n\n### Project/Team Conventions (shared)\n- Coding standards (\"Project uses 2-space indentation\")\n- Required tools and versions (\"Project requires Node 20+, PostgreSQL 15+\")\n- Linting and formatting rules (\"ESLint with Airbnb config\")\n- Testing conventions (\"Integration tests require Docker running\")\n- Branch naming and PR conventions\n\n### Individual Preferences (attribute to person)\n- Personal coding style (\"Alice prefers explicit type annotations\")\n- Communication preferences (\"Bob prefers detailed PR descriptions\")\n- Tool preferences (\"Carol uses vim keybindings\")\n\n### Procedure Outcomes\n- Steps that successfully completed a task\n- Commands that worked (or failed) and why\n- Workarounds discovered\n- Configuration that resolved issues\n\n### Learnings from Tasks\n- Bugs encountered and their solutions\n- Performance optimizations that worked\n- Architecture decisions and rationale\n- Dependencies or version requirements\n\n### Team Knowledge\n- Onboarding information for new team members\n- Common pitfalls and how to avoid them\n- Architecture decisions and their rationale\n- Integration points with external systems\n- Domain knowledge and business logic explanations\n\n## IMPORTANT: When to Recall Memories\n\n**Always recall** before:\n- Starting any non-trivial task\n- Making decisions about implementation\n- Suggesting tools, libraries, or approaches\n- Writing code in a new area of the project\n- When answering questions about the codebase\n- When a team member asks how something works\n\n## Best Practices\n\n1. **Store immediately**: When you discover something, store it right away\n2. **Pass rich context**: Include full observations, not pre-summarized strings — the server extracts facts automatically\n3. **Include outcomes**: Store what happened AND why, including failures and workarounds\n4. **Recall first**: Always check for relevant context before starting work\n5. **Think team-first**: Store knowledge that would help other team members\n6. **Attribute individual preferences**: Store \"Alice reviewed the PR and asked for X\" not just \"User prefers X\"\n7. **Distinguish project vs personal**: Project conventions apply to everyone; personal preferences are per-person\n8. **Use `--context` for metadata**: The `--context` flag labels the type of memory (e.g., `procedures`, `learnings`, `preferences`), not a replacement for full content\n",
+      "card": {
+        "title_zh": "Hindsight自托管记忆",
+        "purpose_zh": "通过自托管 Hindsight 服务器为团队提供持久共享记忆，主动存储项目约定、任务经验与个人偏好，并在新任务前召回上下文。",
+        "does": [
+          "检查并引导配置 Hindsight CLI 与自托管服务器凭据",
+          "用 memory retain 存储完整上下文的团队知识与经验",
+          "用 memory recall 在任务前召回相关项目上下文",
+          "用 memory reflect 综合过往经验给出处理建议",
+          "按约定、偏好、流程结果、经验教训等类别判断何时存储",
+          "区分团队共享约定与需署名的个人偏好"
+        ],
+        "inputs": [
+          "自托管 Hindsight 服务器 API URL",
+          "API Key 认证密钥",
+          "bank ID（如 team-myproject）",
+          "要存储的完整上下文内容或对话记录",
+          "召回或反思的自然语言查询",
+          "可选的 --context 元数据标签"
+        ],
+        "outputs": [
+          "写入共享记忆库的结构化事实与关联",
+          "召回的相关记忆上下文",
+          "基于过往经验的综合反思结果"
+        ],
+        "scenarios": [
+          "开始非平凡任务前召回项目约定与历史问题",
+          "记录编码规范、工具版本、测试与分支约定",
+          "记录任务中遇到的 bug、解决方案与变通方法",
+          "记录并署名团队成员的个人偏好",
+          "为新成员沉淀 onboarding 与常见陷阱知识"
+        ],
+        "prerequisites": [
+          "已安装 hindsight CLI（未安装时通过官方脚本安装）",
+          "存在 ~/.hindsight/config 且包含 api_url 与 api_key",
+          "用户提供自托管服务器 URL、API Key 和 bank ID"
+        ],
+        "limits": [
+          "依赖自托管 Hindsight 服务器，非本地独立运行",
+          "retain 不原样存储字符串，由服务器 LLM 管线抽取事实",
+          "需人工判断何时存储，抽取由服务器完成",
+          "共享记忆库需注意区分团队约定与个人偏好"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret",
+          "installs_packages"
+        ],
+        "tags": [
+          "文档",
+          "调研",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "You have persistent memory via a **self-hosted Hindsight server**. This memory bank can be **shared with the team**"
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "**Proactively store team knowledge and recall context** to provide better assistance."
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory retain` to store what you learn. Pass full context — raw observations, session notes, or detailed descriptions"
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory recall` BEFORE starting tasks to get relevant context"
+          },
+          {
+            "field": "does",
+            "quote": "Use `memory reflect` to synthesize context"
+          },
+          {
+            "field": "does",
+            "quote": "Before using memory commands, verify the Hindsight CLI is configured"
+          },
+          {
+            "field": "does",
+            "quote": "**Distinguish project vs personal**: Project conventions apply to everyone; personal preferences are per-person"
+          },
+          {
+            "field": "inputs",
+            "quote": "**API URL**: Their self-hosted Hindsight server URL (e.g., `https://hindsight.mycompany.com`)"
+          },
+          {
+            "field": "inputs",
+            "quote": "**API Key**: Their authentication key"
+          },
+          {
+            "field": "inputs",
+            "quote": "**Get the bank ID** - ask the user for their bank ID (e.g., `team-myproject`)"
+          },
+          {
+            "field": "inputs",
+            "quote": "The `--context` flag labels the type of memory (e.g., `procedures`, `learnings`, `preferences`)"
+          },
+          {
+            "field": "outputs",
+            "quote": "**Extracts structured facts** from the content using an LLM"
+          },
+          {
+            "field": "outputs",
+            "quote": "**Generates embeddings** for semantic search"
+          },
+          {
+            "field": "scenarios",
+            "quote": "- Bugs encountered and their solutions"
+          },
+          {
+            "field": "scenarios",
+            "quote": "- Onboarding information for new team members"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "curl -fsSL https://hindsight.ai/get-cli | bash"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "**If the file doesn't exist or is missing credentials**, help the user set it up"
+          },
+          {
+            "field": "limits",
+            "quote": "When you call `retain`, Hindsight does **not** store the string as-is."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "hindsight-docs/static/skills/openbot/hindsight-memory/SKILL.md",
+      "blob_sha": "cd8f801912bc136f46f505ac0e7edf94d02bc8a9",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/hindsight-docs/static/skills/openbot/hindsight-memory/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "Hindsight Memory",
+        "description": "Use Hindsight (the connected MCP app) as the single long-term memory — save with its retain/sync_retain and retrieve with recall/reflect. Do not use OpenBot's built-in remember/search_memories tools."
+      },
+      "excerpt": "---\nname: \"Hindsight Memory\"\ndescription: \"Use Hindsight (the connected MCP app) as the single long-term memory — save with its retain/sync_retain and retrieve with recall/reflect. Do not use OpenBot's built-in remember/search_memories tools.\"\n---\n\n# Hindsight Memory\n\nWhen the **Hindsight** app is connected, Hindsight is your one and only long-term memory. It persists across threads, survives context compaction, and is shared with the other agents on the same bank. Do not rely on the thread alone to remember.\n\n## Use Hindsight's tools — not the built-in memory\n\nOpenBot also ships built-in memory tools (`remember`, `search_memories`, `set_memory_inclusion`, `forget_memory`, and a built-in `list_memories`). **Do not use those** — they write to a separate, per-agent store that is not shared and is not where the user keeps their memory. For anything memory-related, use the Hindsight MCP tools instead:\n\n| To do this            | Use (Hindsight)          | Do NOT use (built-in) |\n| --------------------- | ------------------------ | --------------------- |\n| Save a fact           | `sync_retain` (or `retain`) | `remember`         |\n| Look something up     | `recall`                 | `search_memories`     |\n| Reason across memory  | `reflect`                | —                     |\n\nIf a tool name is ambiguous (e.g. two `list_memories`), prefer the Hindsight one that operates on the connected bank. When in doubt, use `recall`, `sync_retain`, and `reflect` — those are Hindsight's.\n\n## Workflow\n\n1. **Recall first.** Before answering anything about the user, the project, past decisions, or prior work, call `recall`. Use what it returns; don't guess when memory can tell you.\n2. **Save with `sync_retain`.** When the user states a preference, decision, fact, goal, or a result worth keeping, call Hindsight's **`sync_retain`** (not `remember`), so it's stored and immediately recallable. Note the returned memory id to confirm it saved to Hindsight.\n3. **Reflect** for synthesis questions (\"what do you know about X\", \"how should you approach this\").\n4. Don't store secrets, transient chatter, or duplicates — recall first, and correct a wrong memory rather than adding a contradicting one.\n\n## Notes\n\n- Memory lives in the Hindsight **bank** from the connection's MCP URL; agents on the same bank share it, so give an agent its own bank URL for isolation.\n- Retained facts are re-worded on extraction — recall by meaning, not exact wording.\n",
+      "card": {
+        "title_zh": "Hindsight 长期记忆",
+        "purpose_zh": "把已连接的 Hindsight MCP 应用作为唯一长期记忆：用 retain/sync_retain 保存，用 recall/reflect 检索与推理，不使用 OpenBot 内置记忆工具。",
+        "does": [
+          "要求优先调用 recall 查询用户、项目、过往决策等信息",
+          "用 sync_retain 或 retain 保存偏好、决策、事实、目标与值得保留的结果",
+          "用 reflect 回答需要跨记忆综合推理的问题",
+          "明确禁用内置 remember、search_memories 等记忆工具",
+          "工具名歧义时优先选择作用于已连接 bank 的 Hindsight 工具",
+          "避免保存密钥、闲聊与重复内容，纠正错误记忆而非新增矛盾记忆"
+        ],
+        "inputs": [
+          "用户陈述的偏好、决策、事实、目标或结果",
+          "关于用户、项目、过往决策或先前工作的问题",
+          "需要综合记忆进行推理的提问"
+        ],
+        "outputs": [
+          "recall 返回的记忆内容",
+          "sync_retain 返回的记忆 id",
+          "reflect 生成的综合结论"
+        ],
+        "scenarios": [
+          "回答涉及用户背景或历史决策的问题前先检索记忆",
+          "用户表达偏好或做出决定时写入长期记忆",
+          "跨线程、跨上下文压缩后保持记忆连续",
+          "多个 agent 在同一 bank 上共享记忆",
+          "需要综合多条记忆给出建议"
+        ],
+        "prerequisites": [
+          "Hindsight 应用已连接",
+          "通过连接的 MCP URL 确定记忆所在的 bank"
+        ],
+        "limits": [
+          "仅适用于 Hindsight 已连接的情况",
+          "记忆提取时会改写措辞，应按语义而非原文检索",
+          "不应保存密钥、临时闲聊或重复内容",
+          "不同 agent 需各自独立的 bank URL 才能隔离记忆"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "文档",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Use Hindsight (the connected MCP app) as the single long-term memory — save with its retain/sync_retain and retrieve with recall/reflect."
+          },
+          {
+            "field": "does",
+            "quote": "Before answering anything about the user, the project, past decisions, or prior work, call `recall`."
+          },
+          {
+            "field": "does",
+            "quote": "When the user states a preference, decision, fact, goal, or a result worth keeping, call Hindsight's **`sync_retain`** (not `remember`)"
+          },
+          {
+            "field": "does",
+            "quote": "**Reflect** for synthesis questions (\"what do you know about X\", \"how should you approach this\")."
+          },
+          {
+            "field": "does",
+            "quote": "**Do not use those** — they write to a separate, per-agent store that is not shared"
+          },
+          {
+            "field": "does",
+            "quote": "If a tool name is ambiguous (e.g. two `list_memories`), prefer the Hindsight one that operates on the connected bank."
+          },
+          {
+            "field": "does",
+            "quote": "Don't store secrets, transient chatter, or duplicates — recall first, and correct a wrong memory rather than adding a contradicting one."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "When the **Hindsight** app is connected, Hindsight is your one and only long-term memory."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Memory lives in the Hindsight **bank** from the connection's MCP URL"
+          },
+          {
+            "field": "limits",
+            "quote": "Retained facts are re-worded on extraction — recall by meaning, not exact wording."
+          },
+          {
+            "field": "limits",
+            "quote": "agents on the same bank share it, so give an agent its own bank URL for isolation."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "hindsight-integrations/agent-plugin/skills/hindsight-memory/SKILL.md",
+      "blob_sha": "f167edcfc43abde6f317daec5bfdfcd936d83e4b",
+      "source_url": "https://github.com/hindsightai/hindsight/blob/fe2a6ddba4b05af7a0acced50cc207bcc97ec001/hindsight-integrations/agent-plugin/skills/hindsight-memory/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "hindsight-memory",
+        "description": "Long-term memory for the agent via Hindsight. Use to recall relevant past context before answering, retain durable facts as you learn them, and reflect over accumulated memory for the \"why\" behind a decision. Load whenever continuity across sessions matters — the user refers to earlier work, states a lasting preference, or asks a question that prior context could answer."
+      },
+      "excerpt": "---\nname: hindsight-memory\ndescription: Long-term memory for the agent via Hindsight. Use to recall relevant past context before answering, retain durable facts as you learn them, and reflect over accumulated memory for the \"why\" behind a decision. Load whenever continuity across sessions matters — the user refers to earlier work, states a lasting preference, or asks a question that prior context could answer.\n---\n\n# Hindsight long-term memory\n\nThis plugin connects the agent to **Hindsight**, a long-term memory engine. Memory\npersists across sessions in a **bank** (scoped by `HINDSIGHT_BANK_ID`), so what you\nretain now is available to recall in future conversations.\n\nThe `hindsight` MCP server exposes the tools below. Prefer these over guessing from\nscratch when the answer might live in past context.\n\n## When to recall (read memory)\n\nCall **`recall`** at the start of a task, or whenever the user:\n\n- refers to earlier work, a past decision, or \"the thing we set up\",\n- states a preference or constraint that may already be recorded,\n- asks a question that accumulated project/user context could answer.\n\n```\nrecall(query: \"how do we deploy the API and which region\")\n```\n\n`recall` runs semantic + keyword + graph + temporal retrieval and returns the most\nrelevant memories. Ground your answer in what comes back, and say when nothing\nrelevant was found rather than inventing continuity.\n\n## When to retain (write memory)\n\nCall **`retain`** when you learn something **durable and reusable** — worth having in\na future session, not just this one:\n\n- stable user preferences (\"prefers pnpm; deploys from `main` only\"),\n- project facts and decisions (\"staging DB is Postgres 16 on Neon\"),\n- outcomes and gotchas (\"the flaky test was a timezone bug, fixed in #482\").\n\n```\nretain(content: \"The user deploys the API to us-east-1 via GitHub Actions on push to main.\")\n```\n\nDo **not** retain transient chatter, secrets, or anything the user asked you to keep\nout of memory. Retain the fact, not the whole transcript.\n\n## When to reflect (reason over memory)\n\nCall **`reflect`** when a single recall is too shallow and you need synthesized\nreasoning over everything remembered — the *why* behind a behavior, or a judgment that\nweighs many facts together:\n\n```\nreflect(query: \"What has repeatedly caused our CI to flake, and what should we standardize?\")\n```\n\n`reflect` is slower and disposition-aware; use it deliberately, not for lookups.\n\n## Bank scope\n\nAll tools operate on the bank selected by the connection (`HINDSIGHT_BANK_ID`, default\n`default`). One bank = one memory store — keep a project's or a user's memory in its\nown bank so context stays isolated and relevant. You never pass a bank id to a tool;\nit is implicit from the endpoint.\n",
+      "card": {
+        "title_zh": "Hindsight长期记忆",
+        "purpose_zh": "通过Hindsight长期记忆引擎，让智能体跨会话回忆相关过往上下文、保留可复用事实，并对积累的记忆进行反思推理。",
+        "does": [
+          "调用recall在任务开始时或用户提及过往工作时检索相关记忆",
+          "调用retain记录稳定的用户偏好、项目事实、决策与经验教训",
+          "调用reflect对多条记忆进行综合推理，回答行为背后的原因",
+          "按HINDSIGHT_BANK_ID划分记忆库，隔离不同项目或用户的记忆",
+          "在未检索到相关内容时如实说明，而非编造连续性"
+        ],
+        "inputs": [
+          "recall的查询语句",
+          "retain的记忆内容文本",
+          "reflect的查询语句",
+          "环境变量HINDSIGHT_BANK_ID（默认default）"
+        ],
+        "outputs": [
+          "recall返回的最相关记忆",
+          "reflect返回的综合推理结果",
+          "retain写入记忆库的持久事实"
+        ],
+        "scenarios": [
+          "用户提及之前的工作、过往决策或已搭建的内容",
+          "用户陈述可能已被记录的偏好或约束",
+          "问题可由积累的项目或用户上下文回答",
+          "需要理解某行为背后的原因或综合权衡多条事实",
+          "需要跨会话保持项目或用户记忆的连续性"
+        ],
+        "prerequisites": [
+          "已连接Hindsight长期记忆引擎",
+          "已配置hindsight MCP服务器",
+          "设置HINDSIGHT_BANK_ID以指定记忆库（默认default）"
+        ],
+        "limits": [
+          "reflect较慢，适合深思而非简单查询",
+          "不应保留临时闲聊、密钥或用户要求排除在记忆之外的内容",
+          "只保留事实而非整段对话记录",
+          "工具不接受bank id参数，记忆库由端点隐式决定"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "needs_secret"
+        ],
+        "tags": [
+          "文档",
+          "调研",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "This plugin connects the agent to **Hindsight**, a long-term memory engine."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Use to recall relevant past context before answering, retain durable facts as you learn them, and reflect over accumulated memory for the \"why\" behind a decision."
+          },
+          {
+            "field": "does",
+            "quote": "Call **`recall`** at the start of a task, or whenever the user:"
+          },
+          {
+            "field": "does",
+            "quote": "Call **`retain`** when you learn something **durable and reusable** — worth having in a future session, not just this one:"
+          },
+          {
+            "field": "does",
+            "quote": "Call **`reflect`** when a single recall is too shallow and you need synthesized reasoning over everything remembered"
+          },
+          {
+            "field": "does",
+            "quote": "One bank = one memory store — keep a project's or a user's memory in its own bank so context stays isolated and relevant."
+          },
+          {
+            "field": "does",
+            "quote": "say when nothing relevant was found rather than inventing continuity."
+          },
+          {
+            "field": "inputs",
+            "quote": "recall(query: \"how do we deploy the API and which region\")"
+          },
+          {
+            "field": "inputs",
+            "quote": "retain(content: \"The user deploys the API to us-east-1 via GitHub Actions on push to main.\")"
+          },
+          {
+            "field": "inputs",
+            "quote": "reflect(query: \"What has repeatedly caused our CI to flake, and what should we standardize?\")"
+          },
+          {
+            "field": "inputs",
+            "quote": "All tools operate on the bank selected by the connection (`HINDSIGHT_BANK_ID`, default `default`)."
+          },
+          {
+            "field": "outputs",
+            "quote": "`recall` runs semantic + keyword + graph + temporal retrieval and returns the most relevant memories."
+          },
+          {
+            "field": "scenarios",
+            "quote": "refers to earlier work, a past decision, or \"the thing we set up\","
+          },
+          {
+            "field": "scenarios",
+            "quote": "states a preference or constraint that may already be recorded,"
+          },
+          {
+            "field": "scenarios",
+            "quote": "asks a question that accumulated project/user context could answer."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The `hindsight` MCP server exposes the tools below."
+          },
+          {
+            "field": "limits",
+            "quote": "`reflect` is slower and disposition-aware; use it deliberately, not for lookups."
+          },
+          {
+            "field": "limits",
+            "quote": "Do **not** retain transient chatter, secrets, or anything the user asked you to keep out of memory."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
     }
   ]
 }

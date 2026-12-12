@@ -1,0 +1,714 @@
+{
+  "schema": 1,
+  "repo": "jackwener/OpenCLI",
+  "tree_sha": "1453b9866088ed1b982f8cf7b7e005bf63ab68c8",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/opencli-adapter-author/SKILL.md",
+      "blob_sha": "b7c7314ecb6853bb9a778f1f8ff53d1d3b13003d",
+      "source_url": "https://github.com/jackwener/OpenCLI/blob/249b403e4ba5f3fd899fa94f8571237e4b9afcbf/skills/opencli-adapter-author/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "opencli-adapter-author",
+        "description": "Build or improve an OpenCLI JS adapter using observed site behavior, existing adapters and browser API evidence. For ad-hoc browser interaction, see opencli-browser."
+      },
+      "excerpt": "---\nname: opencli-adapter-author\ndescription: Build or improve an OpenCLI JS adapter using observed site behavior, existing adapters and browser API evidence. For ad-hoc browser interaction, see opencli-browser.\nallowed-tools: Bash(opencli:*), Bash(jsluice:*), Read, Edit, Write, Grep\n---\n\n# Adapter authoring\n\nChoose the simplest implementation that reliably performs the requested task.\nUse an existing site adapter when it already covers the capability:\n\n```sh\nopencli list --site example\nopencli example search --help -f json\n```\n\n`list` returns `{ok:true,data:{commands,total,nextOffset?}}`; use `--offset` to\ncontinue, `--limit` to adjust page size. Detailed arguments belong in command help.\n\n## Evidence available to you\n\n```sh\nopencli browser open https://example.com --session research\nopencli browser state --diagnostics --session research\nopencli browser network --session research\nopencli browser network --static --session research\nopencli browser network --detail RequestKey --session research\n```\n\nNetwork captures describe observed requests. Static analysis adds candidates\nfrom loaded scripts without executing them. Inspect source locations, unresolved\nexpressions and capture provenance. Replay read requests when useful and compare\nbusiness data with the page. Write commands have real effects, including when run\nthrough `adapter test`; use a suitable test account or a supported dry-run.\n\nPrefer public APIs with a stable contract when available. Browser fetch, captured\nresponses, page state and semantic UI interactions are also valid choices. Select\nbased on the task and observed reliability. Do not guess endpoint parameters or\nhide failed operations behind empty success results.\n\n## JS interface\n\nAdapters are ordinary files under `~/.opencli/clis/<site>/<command>.js` or repository\n`clis/<site>/`. There is no draft directory, promotion step or required memory file.\n\n```sh\nopencli adapter init example/search\n```\n\nThe existing `cli({...})` interface is unchanged: `func(args)` for Node execution,\n`func(page, args)` with `browser: true`. Reuse neighboring adapters and shared helpers.\nReturn business data; the CLI adds the JSON success envelope. Throw a typed error\nwith an actionable hint for failures. Use `access: 'read'|'write'` accurately.\n`columns` controls human table exports; JSON preserves nested results.\n\n```js\nimport { cli, Strategy } from '@jackwener/opencli/registry';\n\ncli({\n  site: 'example', name: 'search', description: 'Search example items',\n  access: 'read', strategy: Strategy.PUBLIC, browser: false,\n  args: [{ name: 'query', positional: true, required: true }],\n  func: async (args) => {\n    const response = await fetch(`https://example.com/api/search?q=${encodeURIComponent(args.query)}`);\n    if (!response.ok) throw new Error(`Search failed: HTTP ${response.status}`);\n    return response.json();\n  },\n});\n```\n\n## Check and exercise\n\n```sh\nopencli adapter check example/search\nopencli example search 'query'\nopencli adapter test example/search --args '{\"query\":\"query\"}'\n```\n\n`check` validates definitions without executing adapters. `test` executes the normal\nCLI and optionally compares an existing fixture. `--write-fixture`, `--update-fixture`\nand `--no-fixture` control optional expectations; no row-shape or site-memory gate\nis imposed. `--trace retain-on-failure` helps diagnose browser execution.\n\nFor repository changes, cover the core behavior and failure paths with focused\nproduction-path tests, typecheck and build. Verify IDs, fields, units, pagination\nand empty/error semantics relevant to the task. Do not automatically replay a\nwrite with an unknown outcome; inspect state first.\n\n## Optional references\n\nRead only what is useful for the current task: `references/adapter-template.md`\nfor adapter patterns, `api-discovery.md` for request investigation,\n`output-design.md` for result fields, `field-decode-playbook.md` for opaque fields,\nand `deep-recon.md` for difficult private protocols. Site notes and fixtures are\noptional knowledge aids; older reference checklists are not mandatory workflows.\n",
+      "card": {
+        "title_zh": "OpenCLI适配器编写",
+        "purpose_zh": "依据观察到的站点行为、现有适配器和浏览器API证据，构建或改进OpenCLI的JS适配器，并检查、测试其读写行为。",
+        "does": [
+          "用opencli list和命令帮助查找已有站点适配器覆盖的能力",
+          "通过browser open/state/network采集页面状态与网络请求证据",
+          "在~/.opencli/clis或仓库clis目录下编写cli({...})适配器文件",
+          "用adapter check校验定义、用adapter test执行并可选比对fixture",
+          "为仓库改动补充生产路径测试、类型检查与构建",
+          "对写操作先检查状态，避免未知结果下自动重放"
+        ],
+        "inputs": [
+          "站点名称与命令名",
+          "目标任务的业务需求",
+          "浏览器会话采集的页面状态与网络请求证据",
+          "现有适配器与共享辅助函数",
+          "命令参数定义（args）与访问类型（read/write）"
+        ],
+        "outputs": [
+          "适配器JS文件（位于~/.opencli/clis/[site]/[command].js或仓库clis/[site]/）",
+          "返回业务数据的CLI命令，由CLI附加JSON成功信封",
+          "可选的fixture期望文件",
+          "check与test的执行结果"
+        ],
+        "scenarios": [
+          "为某站点新增搜索等读取类适配器命令",
+          "改进已有适配器以覆盖缺失能力",
+          "调查站点请求并选择公共API或浏览器抓取方案",
+          "为适配器编写测试并验证分页、字段与错误语义"
+        ],
+        "prerequisites": [
+          "已安装并可使用opencli与jsluice命令",
+          "具备目标站点的浏览器会话访问能力",
+          "了解cli({...})接口与Strategy用法"
+        ],
+        "limits": [
+          "check只校验定义不执行适配器",
+          "静态分析只给出候选，不执行加载的脚本",
+          "写命令有真实副作用，包括通过adapter test执行时",
+          "不得猜测端点参数或用空成功结果掩盖失败",
+          "旧参考清单不是强制流程"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "后端",
+          "自动化",
+          "调研",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Build or improve an OpenCLI JS adapter using observed site behavior, existing adapters and browser API evidence."
+          },
+          {
+            "field": "does",
+            "quote": "opencli list --site example"
+          },
+          {
+            "field": "does",
+            "quote": "opencli browser network --session research"
+          },
+          {
+            "field": "does",
+            "quote": "Adapters are ordinary files under `~/.opencli/clis/<site>/<command>.js` or repository"
+          },
+          {
+            "field": "does",
+            "quote": "`check` validates definitions without executing adapters."
+          },
+          {
+            "field": "does",
+            "quote": "For repository changes, cover the core behavior and failure paths with focused"
+          },
+          {
+            "field": "does",
+            "quote": "Do not automatically replay a"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "allowed-tools: Bash(opencli:*), Bash(jsluice:*), Read, Edit, Write, Grep"
+          },
+          {
+            "field": "limits",
+            "quote": "Static analysis adds candidates"
+          },
+          {
+            "field": "limits",
+            "quote": "Write commands have real effects, including when run"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not guess endpoint parameters or"
+          },
+          {
+            "field": "limits",
+            "quote": "older reference checklists are not mandatory workflows."
+          },
+          {
+            "field": "outputs",
+            "quote": "Return business data; the CLI adds the JSON success envelope."
+          },
+          {
+            "field": "outputs",
+            "quote": "`--write-fixture`, `--update-fixture`"
+          },
+          {
+            "field": "inputs",
+            "quote": "args: [{ name: 'query', positional: true, required: true }],"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Choose the simplest implementation that reliably performs the requested task."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/opencli-autofix/SKILL.md",
+      "blob_sha": "bb3ca29962a094b67651fe603c6ef4199d57217d",
+      "source_url": "https://github.com/jackwener/OpenCLI/blob/249b403e4ba5f3fd899fa94f8571237e4b9afcbf/skills/opencli-autofix/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "opencli-autofix",
+        "description": "Automatically fix broken OpenCLI adapters when commands fail. Load this skill when an opencli command fails — it guides you through collecting a trace artifact, patching the adapter, retrying, and filing an upstream GitHub issue after a verified fix. Works with any AI agent."
+      },
+      "excerpt": "---\nname: opencli-autofix\ndescription: Automatically fix broken OpenCLI adapters when commands fail. Load this skill when an opencli command fails — it guides you through collecting a trace artifact, patching the adapter, retrying, and filing an upstream GitHub issue after a verified fix. Works with any AI agent.\nallowed-tools: Bash(opencli:*), Bash(gh:*), Read, Edit, Write\n---\n\n# OpenCLI AutoFix — Automatic Adapter Self-Repair\n\nWhen an `opencli` command fails because a website changed its DOM, API, or response schema, **automatically diagnose, fix the adapter, and retry** — don't just report the error.\n\n## Safety Boundaries\n\n**Before starting any repair, check these hard stops:**\n\n- **`AUTH_REQUIRED`** (exit code 77) — **STOP.** Do not modify code. Tell the user to log into the site in Chrome.\n- **`BROWSER_CONNECT`** (exit code 69) — **STOP.** Do not modify code. Tell the user to run `opencli doctor`.\n- **CAPTCHA / rate limiting** — **STOP.** Not an adapter issue.\n\n**Scope constraint:**\n- **Only modify the file at `adapterSourcePath` in the trace `summary.md` front matter** — this is the authoritative adapter location (may be `clis/<site>/` in repo or `~/.opencli/clis/<site>/` for npm installs)\n- **Never modify** `src/`, `extension/`, `tests/`, `package.json`, or `tsconfig.json`\n\n**Retry budget:** Max **3 repair rounds** per failure. If 3 rounds of diagnose → fix → retry don't resolve it, stop and report what was tried.\n\n## Prerequisites\n\n```bash\nopencli doctor    # Verify extension + daemon connectivity\n```\n\n## When to Use This Skill\n\nUse when `opencli <site> <command>` fails with repairable errors:\n- **SELECTOR** — element not found (DOM changed)\n- **EMPTY_RESULT** — no data returned (API response changed)\n- **API_ERROR** / **NETWORK** — endpoint moved or broke\n- **PAGE_CHANGED** — page structure no longer matches\n- **COMMAND_EXEC** — runtime error in adapter logic\n- **TIMEOUT** — page loads differently, adapter waits for wrong thing\n\n## Before Entering Repair: \"Empty\" ≠ \"Broken\"\n\n`EMPTY_RESULT` — and sometimes a structurally-valid `SELECTOR` that returns nothing — is often **not an adapter bug**. Platforms actively degrade results under anti-scrape heuristics, and a \"not found\" response from the site doesn't mean the content is actually missing. Rule this out **before** committing to a repair round:\n\n- **Retry with an alternative query or entry point.** If `opencli xiaohongshu search \"X\"` returns 0 but `opencli xiaohongshu search \"X 攻略\"` returns 20, the adapter is fine — the platform was shaping results for the first query.\n- **Spot-check in a normal Chrome tab.** If the data is visible in the user's own browser but the adapter comes back empty, the issue is usually authentication state, rate limiting, or a soft block — not a code bug. The fix is `opencli doctor` / re-login, not editing source.\n- **Look for soft 404s.** Sites like xiaohongshu / weibo / douyin return HTTP 200 with an empty payload instead of a real 404 when an item is hidden or deleted. The snapshot will look structurally correct. A retry 2-3 seconds later often distinguishes \"temporarily hidden\" from \"actually gone\".\n- **\"0 results\" from a search is an answer.** If the adapter successfully reached the search endpoint, got an HTTP 200, and the platform returned `results: []`, that is a valid answer — report it to the user as \"no matches for this query\" rather than patching the adapter.\n\nOnly proceed to Step 1 if the empty/selector-missing result is **reproducible across retries and alternative entry points**. Otherwise you're patching a working adapter to chase noise, and the patched version will break the next working path.\n\n## Step 1: Collect Trace Context\n\nRun the failing command with failure-retained trace enabled:\n\n```bash\nopencli <site> <command> [args...] --trace retain-on-failure 2>trace-error.yaml\n```\n\nOn failure, stderr contains the normal error envelope plus a small `trace` block:\n\n```yaml\nok: false\nerror:\n  code: SELECTOR\n  message: \"Could not find element: .old-selector\"\ntrace:\n  schemaVersion: 1\n  opencliVersion: \"...\"\n  traceId: \"...\"\n  dir: \"/path/to/.opencli/profiles/default/traces/...\"\n  summaryPath: \"/path/to/.opencli/profiles/default/traces/.../summary.md\"\n  receiptPath: \"/path/to/.opencli/profiles/default/traces/.../receipt.json\"\n```\n\nRead `summaryPath` first. It is the LLM-oriented entry point and includes front matter:\n\n```yaml\n---\nschemaVersion: 1\nopencliVersion: \"...\"\ntraceId: \"...\"\nstatus: failure\nsite: \"example\"\ncommand: \"example/search\"\nadapterSourcePath: \"/path/to/clis/example/search.js\"\nerrorCode: \"SELECTOR\"\nerrorMessage: \"Could not find element: .old-selector\"\n---\n```\n\nThe artifact directory contains:\n\n```text\nsummary.md      # start here\nreceipt.json    # machine-readable trace receipt\ntrace.jsonl     # full redacted timeline\nnetwork.jsonl   # redacted network events\nconsole.jsonl   # redacted console events\nstate/          # final snapshots when available\nscreenshots/    # final screenshots when available\n```\n\nIf you redirected stderr to a file, read that file and copy `trace.summaryPath`.\n\nDo not ask the user to rerun with legacy diagnostic env vars. Trace is the repair evidence path.\n\n## Step 2: Analyze the Failure\n\nRead the trace summary and the adapter source. Classify the root cause:\n\n| Error Code | Likely Cause | Repair Strategy |\n|-----------|-------------|-----------------|\n| SELECTOR | DOM restructured, class/id renamed | Explore current DOM → find new selector |\n| EMPTY_RESULT | API response schema changed, or data moved | Check network → find new response path |\n| API_ERROR | Endpoint URL changed, new params required | Discover new API via network intercept |\n| AUTH_REQUIRED | Login flow changed, cookies expired | **STOP** — tell user to log in, do not modify code |\n| TIMEOUT | Page loads differently, spinner/lazy-load | Add/update wait conditions |\n| PAGE_CHANGED | Major redesign | May need full adapter rewrite |\n\n**Key questions to answer:**\n1. What is the adapter trying to do? (Read the file at `adapterSourcePath`)\n2. What did the page look like when it failed? (Read `summary.md`, then `state/` if needed)\n3. What network requests happened? (Read `Failed Network` in `summary.md`, then `network.jsonl` if needed)\n4. What's the gap between what the adapter expects and what the page provides?\n\n## Step 3: Explore the Current Website\n\nUse `opencli browser` to inspect the live website. **Never use the broken adapter** — it will just fail again.\n\n### DOM changed (SELECTOR errors)\n\n```bash\n# Open the page and inspect current DOM\nopencli browser --session research open https://example.com/target-page && opencli browser --session research state\n\n# Look for elements that match the adapter's intent\n# Compare the snapshot with what the adapter expects\n```\n\n### API changed (API_ERROR, EMPTY_RESULT)\n\n```bash\n# Open page with network interceptor, then trigger the action manually\nopencli browser --session research open https://example.com/target-page && opencli browser --session research state\n\n# Interact to trigger API calls\nopencli browser --session research click <N> && opencli browser --session research network\n\n# Narrow to the request you care about by the fields its body should have\nopencli browser --session research network --filter author,text,likes\n\n# Inspect specific API response (key is the `key` field from the default JSON output)\nopencli browser --session research network --detail <key>\n```\n\n## Step 4: Patch the Adapter\n\nRead the adapter source file at `adapterSourcePath` from the trace summary front matter and make targeted fixes. This path is authoritative — it may be in the repo (`clis/`) or user-local (`~/.opencli/clis/`).\n\nUse the `Read` tool on the exact path from summary.md front matter.\n\n### Common Fixes\n\n**Selector update:**\n```typescript\n// Before: page.evaluate('document.querySelector(\".old-class\")...')\n// After:  page.evaluate('document.querySelector(\".new-class\")...')\n```\n\n**API endpoint change:**\n```typescript\n// Before: con",
+      "card": {
+        "title_zh": "OpenCLI适配器自动修复",
+        "purpose_zh": "当 opencli 命令因网站 DOM、API 或响应结构变化而失败时，引导收集 trace 证据、定位并修补适配器、重试，验证修复后向上游提交 GitHub issue。",
+        "does": [
+          "在命令失败时收集保留的 trace 产物并读取 summary.md 定位适配器源码路径",
+          "按错误码分类根因（SELECTOR、EMPTY_RESULT、API_ERROR、TIMEOUT 等）",
+          "用 opencli browser 检查线上页面 DOM 与网络请求以找出变化",
+          "仅对 adapterSourcePath 指向的适配器文件做针对性修补",
+          "修补后重试，最多 3 轮诊断-修复-重试",
+          "验证修复后向上游提交 GitHub issue"
+        ],
+        "inputs": [
+          "失败的 opencli 命令及其参数",
+          "带 --trace retain-on-failure 产生的 trace 产物（summary.md、receipt.json、network.jsonl 等）",
+          "adapterSourcePath 指向的适配器源码文件",
+          "线上网站页面与网络响应"
+        ],
+        "outputs": [
+          "根因分类结论",
+          "修补后的适配器源码文件",
+          "重试结果",
+          "上游 GitHub issue"
+        ],
+        "scenarios": [
+          "opencli 命令因网站 DOM 改版报 SELECTOR 错误",
+          "API 端点或响应结构变化导致 EMPTY_RESULT 或 API_ERROR",
+          "页面加载方式变化导致 TIMEOUT",
+          "页面大改版导致 PAGE_CHANGED"
+        ],
+        "prerequisites": [
+          "运行 opencli doctor 验证扩展与守护进程连通性",
+          "已安装并可使用 opencli 与 gh 命令",
+          "能读取 trace 产物与适配器源码"
+        ],
+        "limits": [
+          "遇到 AUTH_REQUIRED（退出码 77）、BROWSER_CONNECT（退出码 69）、CAPTCHA 或限流时必须停止，不改代码",
+          "只允许修改 trace summary.md 前置元数据中的 adapterSourcePath 文件",
+          "禁止修改 src/、extension/、tests/、package.json、tsconfig.json",
+          "每次失败最多 3 轮修复",
+          "空结果需先在重试和替代入口下复现，才进入修复流程"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "自动化",
+          "运维部署",
+          "后端"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "When an `opencli` command fails because a website changed its DOM, API, or response schema, **automatically diagnose, fix the adapter, and retry** — don't just report the error."
+          },
+          {
+            "field": "does",
+            "quote": "Read `summaryPath` first. It is the LLM-oriented entry point and includes front matter:"
+          },
+          {
+            "field": "does",
+            "quote": "Read the trace summary and the adapter source. Classify the root cause:"
+          },
+          {
+            "field": "does",
+            "quote": "Use `opencli browser` to inspect the live website. **Never use the broken adapter** — it will just fail again."
+          },
+          {
+            "field": "does",
+            "quote": "Read the adapter source file at `adapterSourcePath` from the trace summary front matter and make targeted fixes."
+          },
+          {
+            "field": "does",
+            "quote": "**Retry budget:** Max **3 repair rounds** per failure."
+          },
+          {
+            "field": "does",
+            "quote": "it guides you through collecting a trace artifact, patching the adapter, retrying, and filing an upstream GitHub issue after a verified fix."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "opencli doctor    # Verify extension + daemon connectivity"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "allowed-tools: Bash(opencli:*), Bash(gh:*), Read, Edit, Write"
+          },
+          {
+            "field": "limits",
+            "quote": "**`AUTH_REQUIRED`** (exit code 77) — **STOP.** Do not modify code."
+          },
+          {
+            "field": "limits",
+            "quote": "**`BROWSER_CONNECT`** (exit code 69) — **STOP.** Do not modify code."
+          },
+          {
+            "field": "limits",
+            "quote": "**Only modify the file at `adapterSourcePath` in the trace `summary.md` front matter**"
+          },
+          {
+            "field": "limits",
+            "quote": "**Never modify** `src/`, `extension/`, `tests/`, `package.json`, or `tsconfig.json`"
+          },
+          {
+            "field": "limits",
+            "quote": "Only proceed to Step 1 if the empty/selector-missing result is **reproducible across retries and alternative entry points**."
+          },
+          {
+            "field": "hosts",
+            "quote": "Works with any AI agent."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "opencli <site> <command> [args...] --trace retain-on-failure 2>trace-error.yaml"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "opencli browser --session research open https://example.com/target-page && opencli browser --session research state"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/opencli-browser/SKILL.md",
+      "blob_sha": "83b48d519e6c0fcd0af461f6c44fbf19e9e6cc42",
+      "source_url": "https://github.com/jackwener/OpenCLI/blob/249b403e4ba5f3fd899fa94f8571237e4b9afcbf/skills/opencli-browser/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "opencli-browser",
+        "description": "Drive Chrome with OpenCLI to inspect pages, interact with logged-in sites, capture API evidence, and manage native tabs, groups and windows. For reusable adapters, see opencli-adapter-author."
+      },
+      "excerpt": "---\nname: opencli-browser\ndescription: Drive Chrome with OpenCLI to inspect pages, interact with logged-in sites, capture API evidence, and manage native tabs, groups and windows. For reusable adapters, see opencli-adapter-author.\nallowed-tools: Bash(opencli:*), Read, Edit, Write\n---\n\n# Browser tools for agents\n\nUse the capability that fits the task. Discover commands with `opencli list <query>`;\nread exact arguments with `opencli browser <command> --help -f json`.\nRun `opencli doctor` when diagnosing a connection problem.\n\n## Scope and results\n\nPage commands require `--session <name>`. Reuse that name across a task; different\nsessions isolate page work. `--profile <name>` selects a Chrome profile when needed.\nOptions can follow command arguments:\n\n```sh\nopencli browser open https://example.com --session research\nopencli browser state --session research\nopencli browser click --role button --name Search --session research\nopencli browser close --session research\n```\n\nDefault output is one JSON value: `{ \"ok\": true, \"data\": ... }`.\nFailures return `{ \"ok\": false, \"error\": { \"code\": \"...\", \"message\": \"...\", \"hint\": \"...\" } }`\nand a nonzero exit code. Diagnostic logs go to stderr. `network --follow` and\n`console --follow` stream one envelope per line. Help, version and shell completion\nare inspection/export surfaces; structured help uses `--help -f json`.\n\nRead the returned data and error fields. When `error.outcome` is `unknown`, inspect\nthe affected state before retrying a write.\n\n## Page targets and interaction\n\n- `state` returns URL and interactive element refs. `--diagnostics` also reports\n  page title and available initial-state globals; `--source ax` selects the AX tree.\n- `find` locates elements. Interaction targets accept a ref, CSS selector, or\n  semantic flags such as `--role`, `--name`, `--label`, `--text`, `--testid`.\n- Use `--nth` to resolve deliberate multiple matches. On stale refs, read fresh\n  state or locate the element again; refs describe the observed page.\n- `fill` replaces a field and verifies its value; `type` types text. Other actions\n  include `click`, `select`, `check`, `upload`, `drag`, `keys` and `dialog`.\n- `get text|value|attributes|html`, `extract`, `screenshot` and `eval` expose page data.\n  `eval` executes JavaScript in the page and can mutate state.\n- `wait xhr|selector|text|download` observes an expected condition. Consult help for\n  timeouts and matching rules.\n- `tab list|new|select|close` manages session tabs. `--tab` accepts the page identity\n  returned by these commands; these are different from numeric native Chrome IDs.\n- `frames` lists frame targets; `eval --frame` evaluates in a selected frame.\n\n`bind --session research` attaches the current user tab. Bound sessions permit\nnavigation but block tab creation, selection and closure. `unbind` releases the\nbinding without closing the user tab. Owned sessions keep leased tabs until\n`close` or idle expiry. `--window foreground|background` controls owned windows.\n\nA plain `opencli browser close --session <name>` releases the lease and parks an\nidle placeholder tab so the owned container window stays warm for reuse (the default\nbehavior). When the user explicitly asks to remove the owned tab/window rather than\nkeeping the reusable container open, opt in with `OPENCLI_CLOSE_OWNED_TAB=1` —\nbound user tabs are never closed, only released:\n\n```sh\nOPENCLI_CLOSE_OWNED_TAB=1 opencli browser close --session research\n```\n\nOlder Browser Bridge extensions that predate `close-owned-tab` reject this request\nwithout releasing the lease; if that occurs, fall back to plain\n`opencli browser close --session <name>`.\n\n## Network and scripts\n\n```sh\nopencli browser network --session research\nopencli browser network --detail RequestKey --session research\nopencli browser network --static --session research\n```\n\n`network` returns captured request keys and response shapes. `--detail` reads a\ncached request; `--filter` selects shapes; `--raw` exposes response bodies.\n`--static` adds Acorn AST candidates from loaded scripts, with source locations,\nmethods, query/body parameter names and observed request evidence. `EXPR` means\nan unresolved expression. Static candidates are not executed or proven APIs.\nCheck `analysisComplete`, script errors, omitted scripts and `networkSource`.\nAn empty live capture can reuse a recent cache; reported provenance distinguishes it.\n\n## Native Chrome management\n\nNative calls need no session and do not attach a page:\n\n```sh\nopencli browser chrome describe\nopencli browser chrome describe tabs.group\nopencli browser chrome call tabs.query '[{}]'\nopencli browser chrome call tabs.group '[{\"tabIds\":[123,456],\"createProperties\":{\"windowId\":10}}]'\nopencli browser chrome call tabGroups.update '[789,{\"title\":\"Research\",\"color\":\"blue\"}]'\n```\n\nUse numeric IDs returned by Chrome, replacing the example IDs. `describe` lists\nsupported methods, signatures, live permissions and official documentation.\nNative-created tabs/windows persist. Mutations touching active OpenCLI session\ntabs or managed groups return `managed_resource_conflict`; ordinary groups can be\ncreated, renamed, recolored, moved and dissolved with `tabs.ungroup`.\n",
+      "card": {
+        "title_zh": "OpenCLI 浏览器操控",
+        "purpose_zh": "用 OpenCLI 驱动 Chrome，检查页面、与已登录站点交互、采集 API 证据，并管理原生标签页、标签组和窗口。",
+        "does": [
+          "通过 opencli browser 命令打开页面、读取页面状态与可交互元素引用",
+          "执行点击、填写、选择、勾选、上传、拖拽、按键和对话框等页面交互",
+          "获取文本、值、属性、HTML，提取数据、截图并在页面内执行 JavaScript",
+          "捕获网络请求与响应，读取请求详情、原始响应体和静态脚本分析候选",
+          "管理会话标签页、frame 与原生 Chrome 标签页、标签组和窗口",
+          "绑定当前用户标签页，或关闭会话时释放租约并保留可复用容器窗口"
+        ],
+        "inputs": [
+          "会话名 --session",
+          "Chrome 配置文件 --profile",
+          "页面 URL 或元素引用、CSS 选择器、语义定位参数",
+          "opencli 子命令及参数，如 state、click、fill、network、chrome call",
+          "环境变量 OPENCLI_CLOSE_OWNED_TAB"
+        ],
+        "outputs": [
+          "默认单个 JSON 值，含 ok 与 data 或 error 字段",
+          "失败时返回错误码、消息与提示，并以非零状态退出",
+          "network --follow 与 console --follow 按行流式输出信封",
+          "截图、页面文本/值/属性/HTML 与提取结果",
+          "网络请求键、响应形状、原始响应体与静态分析候选"
+        ],
+        "scenarios": [
+          "检查页面结构与可交互元素",
+          "在已登录站点上执行点击、填写等操作",
+          "采集网络请求作为 API 证据",
+          "管理标签页、标签组与窗口",
+          "诊断 OpenCLI 连接问题"
+        ],
+        "prerequisites": [
+          "已安装并可使用 opencli 命令",
+          "需要 Chrome 浏览器及相应 Browser Bridge 扩展",
+          "页面命令需提供 --session 会话名"
+        ],
+        "limits": [
+          "页面命令必须带 --session",
+          "绑定会话允许导航但禁止创建、选择和关闭标签页",
+          "原生变更若触及 OpenCLI 会话标签页或受管标签组会返回 managed_resource_conflict",
+          "旧版 Browser Bridge 扩展可能拒绝 close-owned-tab 请求",
+          "静态分析候选未被执行，也不被证明为 API",
+          "eval 会在页面中执行 JavaScript 并可能改变状态"
+        ],
+        "hosts": [
+          "claude-code"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "自动化",
+          "测试",
+          "调研",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Drive Chrome with OpenCLI to inspect pages, interact with logged-in sites, capture API evidence, and manage native tabs, groups and windows."
+          },
+          {
+            "field": "does",
+            "quote": "`get text|value|attributes|html`, `extract`, `screenshot` and `eval` expose page data."
+          },
+          {
+            "field": "does",
+            "quote": "`network` returns captured request keys and response shapes."
+          },
+          {
+            "field": "does",
+            "quote": "`tab list|new|select|close` manages session tabs."
+          },
+          {
+            "field": "does",
+            "quote": "Native calls need no session and do not attach a page:"
+          },
+          {
+            "field": "does",
+            "quote": "`bind --session research` attaches the current user tab."
+          },
+          {
+            "field": "inputs",
+            "quote": "Page commands require `--session <name>`."
+          },
+          {
+            "field": "inputs",
+            "quote": "`--profile <name>` selects a Chrome profile when needed."
+          },
+          {
+            "field": "outputs",
+            "quote": "Default output is one JSON value: `{ \"ok\": true, \"data\": ... }`."
+          },
+          {
+            "field": "outputs",
+            "quote": "Failures return `{ \"ok\": false, \"error\": { \"code\": \"...\", \"message\": \"...\", \"hint\": \"...\" } }`"
+          },
+          {
+            "field": "outputs",
+            "quote": "`network --follow` and `console --follow` stream one envelope per line."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use the capability that fits the task."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Run `opencli doctor` when diagnosing a connection problem."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Older Browser Bridge extensions that predate `close-owned-tab` reject this request without releasing the lease"
+          },
+          {
+            "field": "limits",
+            "quote": "Bound sessions permit navigation but block tab creation, selection and closure."
+          },
+          {
+            "field": "limits",
+            "quote": "Static candidates are not executed or proven APIs."
+          },
+          {
+            "field": "limits",
+            "quote": "`eval` executes JavaScript in the page and can mutate state."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`eval` executes JavaScript in the page and can mutate state."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/opencli-usage/SKILL.md",
+      "blob_sha": "76e851563e1a38615402d28559daffbbd80a322a",
+      "source_url": "https://github.com/jackwener/OpenCLI/blob/249b403e4ba5f3fd899fa94f8571237e4b9afcbf/skills/opencli-usage/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "opencli-usage",
+        "description": "Discover and invoke OpenCLI capabilities for websites and Chrome. Find commands, inspect schemas, interpret results and choose browser or adapter tools."
+      },
+      "excerpt": "---\nname: opencli-usage\ndescription: Discover and invoke OpenCLI capabilities for websites and Chrome. Find commands, inspect schemas, interpret results and choose browser or adapter tools.\nallowed-tools: Bash(opencli:*), Read\n---\n\n# OpenCLI\n\nOpenCLI exposes reusable website adapters and direct Chrome tools to agents.\n\n```sh\nopencli list                           # every registered command, paginated\nopencli list <query>                   # one positional: filters command names/descriptions\nopencli list --site github --limit 20  # one site's adapters\nopencli github search --help -f json   # exact args for one command\n```\n\n`list` takes at most one positional query — it has no `search` subcommand, and a\nsecond positional fails with `commander.excessArguments`. The query matches command\nnames and descriptions (whitespace inside one quoted query is AND-ed); `--site <site>`\nrestricts results to one adapter site. Results are compact and paginated:\n`{ok:true,data:{commands,total,nextOffset?}}`. Pass `--offset <nextOffset>` to continue.\nInspect exact inputs using command help. Do not hard-code the adapter catalog or dump\nall commands into context.\n\n## Results\n\nCommands default to JSON: `{ok:true,data:...}`. Failures produce a nonzero exit\ncode and `{ok:false,error:{code,message,hint?,...}}` on stdout. Logs use stderr.\nExplicit `-f table|yaml|csv|md|plain` exports are available where command help lists\nthem. Help, version, completion and explicit plain exports retain their own formats.\nBrowser follow modes stream one JSON envelope per line.\n\nUse error codes and supplied candidates/keys to recover. Unknown write outcomes\nrequire inspecting state before repeating an action. An empty successful result\nis distinct from an execution failure.\n\n## Browser\n\n```sh\nopencli browser open https://example.com --session research\nopencli browser state --session research\nopencli browser close --session research\nopencli browser chrome describe\n```\n\nPage commands use `--session`; native Chrome methods need no session. `--profile`\nselects a connected Chrome profile. `profile list` discovers profiles and\n`profile use <name>` selects the default. Use `doctor` for connection diagnosis.\nSee `opencli-browser` for interaction, API evidence and tab/group management.\n\n## Adapters and installation\n\n```sh\nopencli adapter init example/search\nopencli adapter check example/search\nopencli adapter test example/search --args '{\"query\":\"hello\"}'\nopencli adapter status\n```\n\nSee `opencli-adapter-author` for implementation. `adapter eject` makes an official\nsite editable locally; `adapter reset` removes that local override. Adapter tests\nexecute real commands and can perform writes.\n\n`plugin list|install|update|uninstall|create` manages plugin packages. `auth status`\nreports website login facts; `auth refresh` touches sessions. `daemon status|restart|stop`\nmanages the bridge process. Read help for the selected capability.\n\nBundled skill content is available through `skills list` and\n`skills read opencli-browser -f plain` (omit `-f plain` for JSON).\n",
+      "card": {
+        "title_zh": "OpenCLI 使用指南",
+        "purpose_zh": "指导代理发现并调用 OpenCLI 的网站适配器与 Chrome 工具，包括查找命令、查看参数结构、解读结果，以及在浏览器工具和适配器工具之间做选择。",
+        "does": [
+          "用 `opencli list` 分页列出已注册命令，并按查询词或站点过滤",
+          "用命令帮助查看某个命令的准确参数",
+          "默认以 JSON 返回结果，失败时给出错误码和提示，并支持导出为 table、yaml、csv、md、plain 格式",
+          "用 `opencli browser` 打开页面、查看状态、关闭会话，并诊断 Chrome 连接",
+          "用 `opencli adapter` 初始化、检查、测试适配器，并查看状态",
+          "用 `plugin`、`auth`、`daemon`、`skills` 管理插件、登录状态、桥接进程和技能内容"
+        ],
+        "inputs": [
+          "命令名或查询词",
+          "`--site` 站点过滤参数",
+          "`--limit` 与 `--offset` 分页参数",
+          "`--session` 浏览器会话名",
+          "`--profile` Chrome 配置文件",
+          "适配器测试的 `--args` JSON 参数",
+          "`-f` 输出格式选项"
+        ],
+        "outputs": [
+          "JSON 结果 `{ok:true,data:...}`",
+          "失败时的 `{ok:false,error:{code,message,hint?}}` 及非零退出码",
+          "分页结构 `{ok:true,data:{commands,total,nextOffset?}}`",
+          "table、yaml、csv、md、plain 格式导出",
+          "浏览器跟随模式每行一个 JSON 信封"
+        ],
+        "scenarios": [
+          "查找某网站可用的适配器命令",
+          "查看某命令的准确参数后再调用",
+          "诊断 Chrome 连接或管理浏览器会话",
+          "初始化、检查并测试网站适配器",
+          "管理插件包、登录状态或桥接进程"
+        ],
+        "prerequisites": [
+          "环境中已安装并可使用 `opencli` 命令",
+          "需要浏览器功能时，需有可连接的 Chrome 及配置文件"
+        ],
+        "limits": [
+          "`list` 最多接受一个位置查询参数，没有 `search` 子命令",
+          "不应硬编码适配器目录，也不应把所有命令都塞进上下文",
+          "适配器测试会执行真实命令，可能产生写操作",
+          "未知写操作结果需先检查状态再重试"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "自动化",
+          "调研",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Discover and invoke OpenCLI capabilities for websites and Chrome. Find commands, inspect schemas, interpret results and choose browser or adapter tools."
+          },
+          {
+            "field": "does",
+            "quote": "opencli list                           # every registered command, paginated"
+          },
+          {
+            "field": "does",
+            "quote": "opencli list --site github --limit 20  # one site's adapters"
+          },
+          {
+            "field": "does",
+            "quote": "opencli github search --help -f json   # exact args for one command"
+          },
+          {
+            "field": "does",
+            "quote": "Commands default to JSON: `{ok:true,data:...}`. Failures produce a nonzero exit"
+          },
+          {
+            "field": "does",
+            "quote": "opencli browser open https://example.com --session research"
+          },
+          {
+            "field": "does",
+            "quote": "opencli adapter test example/search --args '{\"query\":\"hello\"}'"
+          },
+          {
+            "field": "does",
+            "quote": "`plugin list|install|update|uninstall|create` manages plugin packages."
+          },
+          {
+            "field": "inputs",
+            "quote": "`--site <site>`\nrestricts results to one adapter site."
+          },
+          {
+            "field": "inputs",
+            "quote": "Pass `--offset <nextOffset>` to continue."
+          },
+          {
+            "field": "inputs",
+            "quote": "Page commands use `--session`; native Chrome methods need no session. `--profile`\nselects a connected Chrome profile."
+          },
+          {
+            "field": "outputs",
+            "quote": "`{ok:true,data:{commands,total,nextOffset?}}`"
+          },
+          {
+            "field": "outputs",
+            "quote": "Explicit `-f table|yaml|csv|md|plain` exports are available where command help lists\nthem."
+          },
+          {
+            "field": "outputs",
+            "quote": "Browser follow modes stream one JSON envelope per line."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use `doctor` for connection diagnosis."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "allowed-tools: Bash(opencli:*), Read"
+          },
+          {
+            "field": "limits",
+            "quote": "`list` takes at most one positional query — it has no `search` subcommand, and a\nsecond positional fails with `commander.excessArguments`."
+          },
+          {
+            "field": "limits",
+            "quote": "Adapter tests\nexecute real commands and can perform writes."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/smart-search/SKILL.md",
+      "blob_sha": "413fe8edf42eb242738cc0052cbd1dcd2dde25fd",
+      "source_url": "https://github.com/jackwener/OpenCLI/blob/249b403e4ba5f3fd899fa94f8571237e4b9afcbf/skills/smart-search/SKILL.md",
+      "fetched_at": "2026-12-12T00:18:16.084Z",
+      "generated_at": "2026-12-12T00:18:16.084Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "smart-search",
+        "description": "基于 opencli 命令的智能搜索路由器。当用户想要使用 OpenCLI、CLI 或 API 搜索、查询、查找或研究信息时，尤其是涉及指定网站、社交媒体、技术资料、新闻、购物、旅游、求职、金融或中文内容时，务必使用此 skill"
+      },
+      "excerpt": "---\nname: smart-search\ndescription: 基于 opencli 命令的智能搜索路由器。当用户想要使用 OpenCLI、CLI 或 API 搜索、查询、查找或研究信息时，尤其是涉及指定网站、社交媒体、技术资料、新闻、购物、旅游、求职、金融或中文内容时，务必使用此 skill\n---\n\n# 智能搜索路由器\n\n根据话题和场景，将查询路由到最佳的 opencli 搜索源。此 skill 的核心目标不是记忆命令，而是先定位数据源，再让 Agent 通过 `opencli` 自己读取实时帮助，避免文档漂移。\n\n## 强制预检\n\n每次使用前，必须先做下面两步：\n\n- 运行 `opencli list -f yaml`\n- 用 live registry 确认候选站点是否存在，并检查 `strategy`、`browser`、`domain`\n\n选定站点后，必须再做下面两步：\n\n- 运行 `opencli <site> -h` 查看该站点有哪些子命令\n- 若已锁定某个子命令，再运行 `opencli <site> <command> -h` 查看参数、输出列、策略\n\n不要在 skill 文档里硬编码参数或假设命令签名；以 `opencli ... -h` 的实时输出为准。\n\n## 主路由规则\n\n只使用这一条规则，不再维护多套优先级：\n\n1. 当用户明确指定网站、平台或数据源时，直接使用对应网站。\n2. 当用户没有指定网站时，优先只选择一个 AI 源：`grok`、`doubao`、`gemini` 三选一。\n3. 当 AI 返回内容不足、缺少原始数据、需要权威佐证或需要垂直结果时，再补充 1-2 个专用源。\n\n## 单题预算与频率限制\n\n把“单个用户问题”理解为同一意图链路下的一次问题求解；同一轮追问、澄清、补充条件，若核心问题未变，仍算同一题。\n\n先建立一份站点调用台账。每次真正执行搜索命令后，立刻更新：\n\n- `site`\n- `query`\n- `count`\n- `status`\n\n计数规则：\n\n- `opencli list -f yaml`、`opencli <site> -h`、`opencli <site> <command> -h` 属于预检与帮助，不计入搜索次数\n- 一次真正的 `opencli <site> ...` 搜索/查询执行，计为该站点 1 次调用\n- 同站点因为报错、超时、验证码、反爬、登录态异常而失败，也算 1 次调用，不要无限重试\n\n频率上限：\n\n- AI 站点硬限制：同一题内，每个 AI 站点最多调用 1 次\n- 默认策略仍然是只选 1 个 AI 站点，不要把多个 AI 站点串成常规流程\n- 只有当用户明确要求比较多个 AI 站点时，才可以额外调用其他 AI 站点；但每个被点名的 AI 站点仍然最多 1 次\n- 非 AI 站点默认最多调用 2 次\n- 非 AI 站点第 2 次调用必须有明确理由，例如第一次结果过宽，需要加时间、地区、类别、排序或关键词限定\n- 非 AI 站点不要进行第 3 次调用；若信息仍不足，停止扩搜并明确说明缺口\n\n触发限频后的处理：\n\n- 记录：「已跳过：<site> 达到频率上限」\n- 优先改用其他同类站点\n- 若没有合适替代源，则直接基于已收集信息回答，并说明覆盖范围与缺口\n\n## 查询结束汇报\n\n每次查询结束后，回答末尾必须追加一段简短的“搜索摘要”，至少包含下面三项：\n\n- 使用了什么网站搜索\n- 每个网站搜了什么词\n- 每个网站搜了几次\n\n如果有被限频跳过的站点，也要明确写出。\n\n建议使用下面的固定格式：\n\n```md\n搜索摘要\n- 网站：<site1> | 查询词：<term1> | 次数：<n>\n- 网站：<site2> | 查询词：<term2>；<term3> | 次数：<n>\n- 已跳过：<site3>，原因：达到频率上限\n```\n\n## AI 源选择\n\n- `grok`\n  适合实时讨论、英文互联网舆论、Twitter/X 语境、热点追踪。\n- `doubao`\n  适合中文语境、字节抖音生态、生活方式内容、中文热点与泛中文问答。\n- `gemini`\n  适合全球网页、英文资料、通用信息检索、背景综述。\n\n如果用户没有指定网站，默认先判断语言和语境，再从这三个里只选一个。\n\n一旦某个 AI 站点已经执行过一次真实查询，就不要在同一题里改写关键词后再次调用该 AI 站点。若答案不足，优先补专用源，不要反复追打同一个 AI 站点。\n\n## AI 查询词建议\n\n当使用 AI 源时，不要只丢一个过短关键词。优先构造成“主题 + 目标 + 限定条件”的查询。\n\n- 主题\n  用户真正要查的对象、事件、产品、人物、公司、技术名词。\n- 目标\n  想要什么结果，例如总结、对比、原因、趋势、推荐、原始线索。\n- 限定条件\n  语言、地区、时间范围、平台范围、受众、价格带、岗位地点、是否要引用原始来源。\n\n优先使用下面这种表达方式：\n\n- `<主题> + <你要回答的问题>`\n- `<主题> + <时间范围/地区/语言>`\n- `<主题> + <平台或来源范围>`\n- `<主题> + <输出要求>`\n\n避免只输入：\n\n- 单个名词\n- 没有时间范围的热点问题\n- 没有地区限制的购物、求职、旅游问题\n- 没有平台限制的社交媒体问题\n\n## 专用源补充时机\n\n当出现以下任一情况时，再补充专用源：\n\n- AI 给出的是摘要，但你需要原始帖子、原始视频、原始商品或原始职位结果\n- AI 覆盖面不足，漏掉垂直站点信息\n- 需要更高权威性或更强领域相关性\n- 用户明确要求“从某个平台找”\n\n单次查询通常控制在 1 个 AI 源 + 1 到 2 个专用源，避免结果过载。\n\n## 处理不可用的源\n\n当站点不可用时：\n\n- 不要因为单个源失败而中止整个搜索\n- 记录：「已跳过：<site> 不可用」\n- 回退到同类其他站点，或回退到一个 AI 源\n- 始终以 `opencli list -f yaml` 与 `opencli <site> -h` 的实际结果为准\n\n不要假设任何站点“绝对可用”。即使是公开站点，也以当前环境中的 live help 和执行结果为准。\n\n## 参考文件\n\n根据需要读取对应文件：\n\n- **`references/sources-ai.md`** — AI 默认源\n- **`references/sources-tech.md`** — 技术 / 学术\n- **`references/sources-social.md`** — 社交媒体\n- **`references/sources-media.md`** — 媒体 / 娱乐\n- **`references/sources-info.md`** — 资讯 / 知识\n- **`references/sources-shopping.md`** — 购物\n- **`references/sources-travel.md`** — 旅游\n- **`references/sources-other.md`** — 其他垂直源\n\n只读与当前查询相关的文件，无需全部加载。\n",
+      "card": {
+        "title_zh": "智能搜索路由器",
+        "purpose_zh": "基于 opencli 命令，按话题与场景把搜索查询路由到合适的 opencli 搜索源，并通过实时帮助确认站点与子命令，避免文档漂移。",
+        "does": [
+          "强制预检：运行 `opencli list -f yaml` 确认候选站点及 strategy、browser、domain",
+          "选定站点后运行 `opencli [site] -h` 与 `opencli [site] [command] -h` 查看子命令与参数",
+          "按主路由规则选择数据源：用户指定网站则直用，否则从 grok、doubao、gemini 中只选一个 AI 源",
+          "AI 结果不足时补充 1-2 个专用源（技术、社交、媒体、资讯、购物、旅游等）",
+          "维护站点调用台账并执行频率上限：每个 AI 站点每题最多 1 次，非 AI 站点最多 2 次",
+          "查询结束后输出包含网站、查询词、次数的搜索摘要，并标注被限频跳过的站点"
+        ],
+        "inputs": [
+          "用户的搜索、查询、查找或研究需求",
+          "用户指定的网站、平台或数据源（可选）",
+          "语言、地区、时间范围、平台范围等限定条件"
+        ],
+        "outputs": [
+          "基于所选 opencli 源收集的搜索结果与回答",
+          "回答末尾的搜索摘要（网站、查询词、次数、跳过原因）"
+        ],
+        "scenarios": [
+          "用户要求使用 OpenCLI、CLI 或 API 搜索、查询或研究信息",
+          "涉及指定网站、社交媒体、技术资料、新闻、购物、旅游、求职、金融或中文内容的查询",
+          "需要原始帖子、原始视频、原始商品或原始职位结果而非摘要",
+          "需要比较多个 AI 站点（用户明确要求时）"
+        ],
+        "prerequisites": [
+          "环境中可运行 `opencli` 命令",
+          "使用前必须先运行 `opencli list -f yaml` 做预检",
+          "选定站点后需运行 `opencli [site] -h` 查看子命令"
+        ],
+        "limits": [
+          "AI 站点同一题内每个最多调用 1 次，默认只选 1 个 AI 站点",
+          "非 AI 站点默认最多调用 2 次，不做第 3 次调用",
+          "单次查询通常控制在 1 个 AI 源 + 1 到 2 个专用源",
+          "不硬编码参数或假设命令签名，以 `opencli ... -h` 实时输出为准",
+          "不假设任何站点绝对可用，以 live help 与执行结果为准"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "调研",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "根据话题和场景，将查询路由到最佳的 opencli 搜索源。"
+          },
+          {
+            "field": "does",
+            "quote": "运行 `opencli list -f yaml`"
+          },
+          {
+            "field": "does",
+            "quote": "运行 `opencli <site> -h` 查看该站点有哪些子命令"
+          },
+          {
+            "field": "does",
+            "quote": "当用户没有指定网站时，优先只选择一个 AI 源：`grok`、`doubao`、`gemini` 三选一。"
+          },
+          {
+            "field": "does",
+            "quote": "当 AI 返回内容不足、缺少原始数据、需要权威佐证或需要垂直结果时，再补充 1-2 个专用源。"
+          },
+          {
+            "field": "does",
+            "quote": "AI 站点硬限制：同一题内，每个 AI 站点最多调用 1 次"
+          },
+          {
+            "field": "does",
+            "quote": "每次查询结束后，回答末尾必须追加一段简短的“搜索摘要”"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "每次使用前，必须先做下面两步："
+          },
+          {
+            "field": "prerequisites",
+            "quote": "选定站点后，必须再做下面两步："
+          },
+          {
+            "field": "limits",
+            "quote": "单次查询通常控制在 1 个 AI 源 + 1 到 2 个专用源，避免结果过载。"
+          },
+          {
+            "field": "limits",
+            "quote": "不要在 skill 文档里硬编码参数或假设命令签名；以 `opencli ... -h` 的实时输出为准。"
+          },
+          {
+            "field": "limits",
+            "quote": "不要假设任何站点“绝对可用”。"
+          },
+          {
+            "field": "scenarios",
+            "quote": "当用户想要使用 OpenCLI、CLI 或 API 搜索、查询、查找或研究信息时"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "运行 `opencli list -f yaml`"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
