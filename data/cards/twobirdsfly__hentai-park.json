@@ -1,0 +1,444 @@
+{
+  "schema": 1,
+  "repo": "twobirdsfly/Hentai-Park",
+  "tree_sha": "288c15489f09fe4cccf054d9e1f9628d061fe36b",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": ".agents/skills/add-source/SKILL.md",
+      "blob_sha": "0fb69a5b5df5fe656a25929d3808729b2380e20e",
+      "source_url": "https://github.com/twobirdsfly/Hentai-Park/blob/5b382d354ecf5914ed7a91d0aef20a9273cc027d/.agents/skills/add-source/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "add-source",
+        "description": "新增或大改一个 HentaiPark 站点插件（assets/sources/*.js）。在用户要求接入新站点、为站点补充浏览/搜索/播放能力，或重写某个插件时使用。"
+      },
+      "excerpt": "---\nname: add-source\ndescription: 新增或大改一个 HentaiPark 站点插件（assets/sources/*.js）。在用户要求接入新站点、为站点补充浏览/搜索/播放能力，或重写某个插件时使用。\n---\n\n# 新增站点插件\n\n协议细节以 `docs/SOURCE_API.md` 为准。\n\n## 1. 先调查，再声明\n\n- 通过真实请求确认站点能力：首页有哪些入口（推荐 / 排行 / 热门 / 最新）、分页方式（页号还是游标）、搜索接口、详情结构、图片或视频地址、是否需要登录、Cloudflare 或年龄确认。\n- 必须评估是否需要项目已有的无感交互框架，并记录判断依据；结合验证页、跳转和会话要求检查，不能仅凭一次 HTTP 200 判定不需要。框架通过隐藏浏览器会话处理支持的站点验证，能力与限制见 `docs/SOURCE_API.md` 的网络章节。\n- 按内容行为选择 `type`，按站点分类选择 `category`。可用值见 `assets/public-contract.json` 的 `sourceProtocol.types` 和 `sourceProtocol.categories`。\n- `defaultFeed` 按 **推荐 > 排行榜 > 热门** 选择，只有原站未提供上述入口时才使用最新或其他有效栏目。不得写没有验证过的接口。\n- 中国大陆可能需要代理的站点声明 `network.vpnHint: true`。\n- `domains` 只写站点自己的可注册域名；图片 CDN、媒体域名分别放进 `imageNetwork` / `media`，不要为了省事扩大 `domains`。\n\n## 2. 编写插件\n\n- 新建 `assets/sources/<key>.js`，`key` 只用 `[A-Za-z0-9_-]`，文件名必须是 `<key>.js`。参考能力相近的现有插件。优先依据正文边界、稳定标识和媒体配置解析；修改共享模板时验证受影响的站点及已知的新旧结构。\n- 站点规则全部写在插件里，不要去 Dart 里按站点名加特例。\n- 需要无感交互时必须完成接入：按协议选择 `network.mode`、`network.origin`，并按实际年龄门实现 `network.confirmation` 的识别、自动操作与完成条件；Cloudflare 复用框架能力。通用能力缺陷在框架修复，不以手动确认提示代替应实现的接入，也不将年龄确认规则用于登录、付费或回复操作。\n- 所有界面文案（名称、说明、标签名、选项、提示、错误）用简体中文原文。只属于本插件的词写进 manifest 的 `i18n` 块（`zh-Hant`、`ja`、`ko`、`en`、`es`、`ru`、`ar` 七种），通用词（排序、最新、热门…）直接复用应用的翻译。占位符写法必须一致。\n- 错误用 `Park.error(code, '中文模板 {name}', { params: { name } })`，不要把变量拼进消息字符串。\n- 混合类型的站点给每个作品填写 `mediaKind`；小说和游戏作品总是填写。\n- 不在 ID、封面地址或游标里放凭据；日志只用 `this.log({ code, host, transport, reason })`。\n\n## 3. 登记\n\n- 在 `assets/sources/index.json` 登记 `key`、`name`、`version`、`minAppVersion`、`type`、`category`、`file` 和 `description`。版本及最低本体版本与脚本声明保持一致。\n- 修改已有插件时，同时提高脚本里的 `version` 和 `index.json` 中的版本（补丁位 +1）。插件版本与应用版本分开，不要动 `pubspec.yaml`。\n- 新增站点或变更站点能力时，更新 `docs/SITES.md` 及其七份译文。协议有变化时同步更新 `docs/SOURCE_API.md` 及其译文。\n\n## 4. 验证\n\n- 用 `verify-source` 技能对新插件做真实请求验证（首页、第二页、搜索、详情、封面解码、章节或媒体）。封面 HTTP 200 不等于可用，必须能解码。\n- 需要无感交互的站点，在无预置验证 Cookie 的隔离设备会话中验证“触发验证 → 自动完成 → 原业务请求成功”；失败时优先修复对应站点的无感交互，再继续业务验证。Node 请求成功不能代替设备上的自动交互证据；环境不具备时明确标注未验证。\n- 运行离线校验：`node tools/publish_sources.mjs --commit <HEAD 提交号> --output test/checks/official-source-index.json`。\n- 有条件时在模拟器上实际打开一次站点页、详情和阅读/播放。\n- 完成说明里列出验证证据，以及没有验证到的部分（例如需要登录的功能）。\n\n## 不要做\n\n- 不要关闭 TLS 校验、放宽跨域重定向限制或共享 Cookie 来“修好”请求。\n- 不要伪造推荐/排行接口或用空结果掩盖解析失败。\n- 测试脚本只放在根目录 `test/`，不提交。\n",
+      "card": {
+        "title_zh": "新增站点插件",
+        "purpose_zh": "指导为 HentaiPark 新增或大改站点插件：先真实请求调查站点能力，再编写 assets/sources 下的插件脚本、登记索引、更新文档并做真实请求与离线校验。",
+        "does": [
+          "调查站点入口、分页、搜索、详情、媒体地址及验证要求",
+          "按协议编写 assets/sources 下的站点插件脚本",
+          "在 index.json 登记插件并同步版本号",
+          "更新 SITES.md、SOURCE_API.md 及译文",
+          "用 verify-source 做真实请求验证并运行离线校验脚本"
+        ],
+        "inputs": [
+          "站点地址与站点能力调查结果",
+          "docs/SOURCE_API.md 协议细节",
+          "assets/public-contract.json 中的 types 与 categories",
+          "现有相近插件作为参考",
+          "HEAD 提交号"
+        ],
+        "outputs": [
+          "assets/sources 下的新插件脚本",
+          "更新后的 assets/sources/index.json",
+          "更新后的 docs/SITES.md 与 docs/SOURCE_API.md 及译文",
+          "验证证据与未验证部分说明",
+          "离线校验输出 test/checks/official-source-index.json"
+        ],
+        "scenarios": [
+          "用户要求接入新站点",
+          "为已有站点补充浏览、搜索或播放能力",
+          "重写某个站点插件"
+        ],
+        "prerequisites": [
+          "已阅读 docs/SOURCE_API.md 协议细节",
+          "能对目标站点发起真实请求",
+          "了解 assets/public-contract.json 中的可用类型与分类",
+          "具备 Node 环境运行离线校验脚本"
+        ],
+        "limits": [
+          "不得写未验证过的接口",
+          "不得关闭 TLS 校验或放宽跨域重定向限制",
+          "不得共享 Cookie 修请求",
+          "不得伪造推荐或排行接口",
+          "不得用空结果掩盖解析失败",
+          "测试脚本只放根目录 test 且不提交",
+          "不得修改 pubspec.yaml"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "后端",
+          "文档",
+          "测试",
+          "调研"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "新增或大改一个 HentaiPark 站点插件（assets/sources/*.js）。"
+          },
+          {
+            "field": "does",
+            "quote": "通过真实请求确认站点能力：首页有哪些入口（推荐 / 排行 / 热门 / 最新）、分页方式（页号还是游标）、搜索接口、详情结构、图片或视频地址、是否需要登录、Cloudflare 或年龄确认。"
+          },
+          {
+            "field": "does",
+            "quote": "新建 `assets/sources/<key>.js`，`key` 只用 `[A-Za-z0-9_-]`，文件名必须是 `<key>.js`。"
+          },
+          {
+            "field": "does",
+            "quote": "在 `assets/sources/index.json` 登记 `key`、`name`、`version`、`minAppVersion`、`type`、`category`、`file` 和 `description`。"
+          },
+          {
+            "field": "does",
+            "quote": "新增站点或变更站点能力时，更新 `docs/SITES.md` 及其七份译文。"
+          },
+          {
+            "field": "does",
+            "quote": "用 `verify-source` 技能对新插件做真实请求验证（首页、第二页、搜索、详情、封面解码、章节或媒体）。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "协议细节以 `docs/SOURCE_API.md` 为准。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "可用值见 `assets/public-contract.json` 的 `sourceProtocol.types` 和 `sourceProtocol.categories`。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "运行离线校验：`node tools/publish_sources.mjs --commit <HEAD 提交号> --output test/checks/official-source-index.json`。"
+          },
+          {
+            "field": "limits",
+            "quote": "不得写没有验证过的接口。"
+          },
+          {
+            "field": "limits",
+            "quote": "不要关闭 TLS 校验、放宽跨域重定向限制或共享 Cookie 来“修好”请求。"
+          },
+          {
+            "field": "limits",
+            "quote": "不要伪造推荐/排行接口或用空结果掩盖解析失败。"
+          },
+          {
+            "field": "limits",
+            "quote": "测试脚本只放在根目录 `test/`，不提交。"
+          },
+          {
+            "field": "limits",
+            "quote": "插件版本与应用版本分开，不要动 `pubspec.yaml`。"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "通过真实请求确认站点能力"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "运行离线校验：`node tools/publish_sources.mjs --commit <HEAD 提交号> --output test/checks/official-source-index.json`。"
+          },
+          {
+            "field": "scenarios",
+            "quote": "在用户要求接入新站点、为站点补充浏览/搜索/播放能力，或重写某个插件时使用。"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/release-check/SKILL.md",
+      "blob_sha": "ee480160dbfcbb9595cf64a139f6e2c530aafe8c",
+      "source_url": "https://github.com/twobirdsfly/Hentai-Park/blob/5b382d354ecf5914ed7a91d0aef20a9273cc027d/.agents/skills/release-check/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "release-check",
+        "description": "HentaiPark 发布前的检查清单（应用 APK 或官方插件）。在用户准备发版、打 tag、生成发布说明，或问“可以发布了吗”时使用。只检查和报告，不提交、不推送、不发布。"
+      },
+      "excerpt": "---\nname: release-check\ndescription: HentaiPark 发布前的检查清单（应用 APK 或官方插件）。在用户准备发版、打 tag、生成发布说明，或问“可以发布了吗”时使用。只检查和报告，不提交、不推送、不发布。\n---\n\n# 发布前检查\n\n输出可发布项、阻塞项和未验证范围。实际发布是独立操作。\n\n## 1. 工作区\n\n- `git status`：列出将要发布的改动；确认 `/test/` 仍在 `.gitignore` 中，`test/` 下没有被跟踪的文件（`git ls-files test` 应为空）。\n- 不要提交与本次发布无关的本地修改（例如 Flutter 生成的机器相关文件）。\n- 检查跟踪文件、暂存内容和待发布附件：不含真实凭据、签名私钥、用户备份、会话导出、抓包、原始日志和本机信息；确认 `.gitignore` 对这些本地产物有效。文档不附会话提取教程或逆向调试记录，截图使用演示数据。公开协议字段、功能所需的公开客户端常量与上游许可证不当作用户秘密删除；发现真实泄露凭据必须先撤销或轮换。\n\n## 2. 自动检查\n\n```powershell\n.\\tools\\check.ps1\n```\n\n必须全部通过：八语言文案、样式令牌、`flutter analyze`、`dart format`、官方插件离线校验。\n\n## 3. 插件\n\n- 每个改动过的插件：脚本 `version` 与 `assets/sources/index.json` 一致，且比上次发布更高（补丁位 +1 即可）。用 `git diff <上次发布> -- assets/sources` 找出改动过的插件。\n- 每个改动过的插件都用 `verify-source` 技能做过真实请求验证，结果写进给用户的检查报告，不写进发布正文。\n- 依据发布范围核对文档：协议变更见 `docs/SOURCE_API.md`，新增站点或能力变更见 `docs/SITES.md`。确认相应译文已同步。\n\n## 4. 应用\n\n- 版本号只在用户要求时修改；核对 `pubspec.yaml` 的 versionName / versionCode 递增、包名不变。\n- 正式构建需要 `android/key.properties` 与正式证书：`flutter build apk --release --split-per-abi`。\n- 在真机或模拟器上覆盖安装旧版本，确认书库、进度、Cookie 登录、下载、备份恢复都还在（旧数据完整可读）。\n- 更新产品演示素材时，检查各语言 README 中的演示链接。\n\n## 5. 发布说明\n\n按[开发说明的发布说明格式](../../../docs/DEVELOPMENT.md)核对标题、中英两节、允许的小节和单行条目。发布正文描述用户能感受到的变化；测试结果、签名检查及设备限制写入检查报告。若范围涉及 Windows、iOS 或 Web，再按对应工作流检查产物架构、签名或镜像标签。\n",
+      "card": {
+        "title_zh": "发布前检查清单",
+        "purpose_zh": "在准备发版、打 tag、生成发布说明或询问能否发布时，对 HentaiPark 应用 APK 或官方插件做发布前检查，只输出可发布项、阻塞项和未验证范围，不提交、不推送、不发布。",
+        "does": [
+          "检查工作区改动与 test 目录跟踪状态，确认 .gitignore 生效",
+          "排查跟踪文件、暂存内容和附件中的凭据、私钥、用户数据等敏感信息",
+          "运行自动检查脚本，要求八语言文案、样式令牌、flutter analyze、dart format、插件离线校验全部通过",
+          "核对改动插件的版本号一致性与递增，并确认已做真实请求验证",
+          "核对应用版本号、包名、正式签名构建与旧版本覆盖安装后的数据完整性",
+          "按格式核对发布说明标题、中英两节与条目，并检查各语言 README 演示链接"
+        ],
+        "inputs": [
+          "待发布的工作区改动与暂存内容",
+          "上次发布版本（用于 git diff 对比插件改动）",
+          "插件脚本 version 与 assets/sources/index.json",
+          "pubspec.yaml 的 versionName / versionCode",
+          "android/key.properties 与正式证书",
+          "docs/SOURCE_API.md、docs/SITES.md 及对应译文",
+          "docs/DEVELOPMENT.md 的发布说明格式"
+        ],
+        "outputs": [
+          "可发布项、阻塞项和未验证范围的检查报告",
+          "插件真实请求验证结果（写入检查报告而非发布正文）",
+          "发布说明格式核对结论"
+        ],
+        "scenarios": [
+          "用户准备发版或打 tag 前",
+          "用户要生成发布说明时",
+          "用户询问可以发布了吗",
+          "改动插件后需核对版本与文档",
+          "更新产品演示素材后检查演示链接"
+        ],
+        "prerequisites": [
+          "具备 git 工作区与上次发布版本信息",
+          "可运行 PowerShell 脚本 tools/check.ps1",
+          "正式构建需 android/key.properties 与正式证书",
+          "有真机或模拟器用于覆盖安装验证",
+          "已用 verify-source 技能对改动插件做真实请求验证"
+        ],
+        "limits": [
+          "只检查和报告，不提交、不推送、不发布",
+          "实际发布是独立操作",
+          "版本号只在用户要求时修改",
+          "测试结果、签名检查及设备限制写入检查报告，不写进发布正文",
+          "发现真实泄露凭据必须先撤销或轮换",
+          "文档不附会话提取教程或逆向调试记录，截图使用演示数据"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "测试",
+          "文档",
+          "运维部署"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "HentaiPark 发布前的检查清单（应用 APK 或官方插件）。在用户准备发版、打 tag、生成发布说明，或问“可以发布了吗”时使用。只检查和报告，不提交、不推送、不发布。"
+          },
+          {
+            "field": "does",
+            "quote": "`git status`：列出将要发布的改动；确认 `/test/` 仍在 `.gitignore` 中，`test/` 下没有被跟踪的文件（`git ls-files test` 应为空）。"
+          },
+          {
+            "field": "does",
+            "quote": "检查跟踪文件、暂存内容和待发布附件：不含真实凭据、签名私钥、用户备份、会话导出、抓包、原始日志和本机信息"
+          },
+          {
+            "field": "does",
+            "quote": "必须全部通过：八语言文案、样式令牌、`flutter analyze`、`dart format`、官方插件离线校验。"
+          },
+          {
+            "field": "does",
+            "quote": "每个改动过的插件：脚本 `version` 与 `assets/sources/index.json` 一致，且比上次发布更高（补丁位 +1 即可）。"
+          },
+          {
+            "field": "does",
+            "quote": "在真机或模拟器上覆盖安装旧版本，确认书库、进度、Cookie 登录、下载、备份恢复都还在（旧数据完整可读）。"
+          },
+          {
+            "field": "does",
+            "quote": "按[开发说明的发布说明格式](../../../docs/DEVELOPMENT.md)核对标题、中英两节、允许的小节和单行条目。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "正式构建需要 `android/key.properties` 与正式证书：`flutter build apk --release --split-per-abi`。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "每个改动过的插件都用 `verify-source` 技能做过真实请求验证，结果写进给用户的检查报告，不写进发布正文。"
+          },
+          {
+            "field": "limits",
+            "quote": "输出可发布项、阻塞项和未验证范围。实际发布是独立操作。"
+          },
+          {
+            "field": "limits",
+            "quote": "版本号只在用户要求时修改"
+          },
+          {
+            "field": "limits",
+            "quote": "发现真实泄露凭据必须先撤销或轮换。"
+          },
+          {
+            "field": "limits",
+            "quote": "文档不附会话提取教程或逆向调试记录，截图使用演示数据。"
+          },
+          {
+            "field": "risk_flags",
+            "quote": ".\\tools\\check.ps1"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/verify-source/SKILL.md",
+      "blob_sha": "876d2402c6f635c164a4203f8e27953ac028f4db",
+      "source_url": "https://github.com/twobirdsfly/Hentai-Park/blob/5b382d354ecf5914ed7a91d0aef20a9273cc027d/.agents/skills/verify-source/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "verify-source",
+        "description": "用真实请求验证一个或多个 HentaiPark 站点插件是否可用（首页、分页、搜索、详情、封面解码、章节/视频/正文/游戏资源）。修改插件后、发布前，或用户报告某站点失效时使用。"
+      },
+      "excerpt": "---\nname: verify-source\ndescription: 用真实请求验证一个或多个 HentaiPark 站点插件是否可用（首页、分页、搜索、详情、封面解码、章节/视频/正文/游戏资源）。修改插件后、发布前，或用户报告某站点失效时使用。\n---\n\n# 验证站点插件\n\n按插件实际声明选择验证路径。记录可复现的输入、业务结果和受限条件。离线校验只验证清单与脚本；收到 HTTP 200 后还要检查实际内容。\n\n## 准备\n\n```powershell\nnpm ci --prefix 'tools/source-runner'\n```\n\n验证脚本放在被忽略的 `test/` 下（例如 `test/verify_source.mjs`），不提交。脚本基于共享运行时：\n\n```js\nimport { loadSource } from '../tools/source-runner/host.mjs';\nconst { manifest, call } = await loadSource('<key>.js');\nconst page1 = await call('feed', manifest.defaultFeed, { page: 1, options: {} });\n```\n\n普通浏览站点按声明验证以下入口。独立排行榜验证榜单和条目，反搜使用可公开上传的演示图片验证候选及续载，资料插件验证搜索、详情及声明的磁链能力。未声明的方法记为不适用。\n\n1. **首页**：`feed(defaultFeed, { page: 1 })` 有结果。\n2. **第二页**：`hasNext` 为真时用 `page: 2`（游标站点传回 `cursor`），结果不能和第一页完全相同。\n3. **搜索**：用首页某个作品标题里的词搜索，有结果。没有搜索接口的站点不声明 `search`。\n4. **详情**：`detail(id, preview)` 返回标题、章节或单章 ID。\n5. **封面**：按 `manifest.imageHeaders` 下载图片，对匹配 `imageDecrypt` 的响应先按声明解密，再用图像解码器读取完整像素数据，记录格式与尺寸。\n6. **内容**：\n   - 漫画/图集：`chapter()` 有页面，第一页图片能解码（`token` 页先调 `resolveImage`；`transform` 表示需要还原的切条图）。\n   - 视频：声明 `videos` 时调用 `videos(id, episodeId)`，检查返回的媒体能否在目标播放器开始播放。若环境只能探测 MP4 文件头或 HLS 清单，分别记录探测结果和实播未验证。仅支持原站播放时检查原站入口。\n   - 小说：`textChapter()` 的 `paragraphs` 非空。\n   - 游戏：`gameResources()` 返回资源和渠道；不要调用 `resolveGameResource` 之外的写操作，也不要触发回复解锁。\n\n## 解读结果\n\n- `CLOUDFLARE`、`CONFIRM_REQUIRED` 或 HTTP 200 验证页：优先使用项目已有的无感交互框架处理，按 `docs/SOURCE_API.md` 的网络章节检查插件的 `network.mode`、`network.origin` 与 `network.confirmation`。Node 运行时无法完成浏览器验证，应转到具备框架能力的设备环境验证，不能直接判定插件失效。\n- 自动验证失败时定位插件接入、识别或完成条件，并复核原请求。修复任务中，站点规则改在插件，通用问题改在框架；保留 TLS 校验、域名限制和会话隔离。\n- 无感交互使用无预置验证 Cookie 的隔离设备会话，检查验证自动完成且原业务请求得到真实内容，再继续上述检查。保持框架的只读重试和写操作不重放限制；年龄确认遵守应用已确认成年的前提，不自动执行登录、付费或回复。\n- 缺少设备时记录已检查的规则、失败步骤和仍需设备验证的行为。\n- `LOGIN_REQUIRED`：需要账号的功能，记录为未验证；不要使用或索要用户的真实账号。\n- `NETWORK` / 超时：先确认是不是需要代理（`network.vpnHint`），换网络重试一次再下结论。\n- 若能复现解析失败、第二页重复或图片无法解码，记录最小复现与预期结果。任务包含修复时更新插件和清单版本，并重跑失败的步骤。\n\n## 汇报\n\n用表格列出每个站点每一步的结果和关键数据（条数、图片格式与尺寸、媒体类型），并单独列出没有验证到的步骤和原因。\n\n遇到站点验证时，补充无感交互所用平台、验证类型、自动处理结果及原业务请求结果；失败时说明根因、修复与复验结果，未解决时说明具体阻塞。\n",
+      "card": {
+        "title_zh": "站点插件可用性验证",
+        "purpose_zh": "用真实请求验证一个或多个 HentaiPark 站点插件是否可用，覆盖首页、分页、搜索、详情、封面解码及章节/视频/正文/游戏资源，并记录可复现输入、业务结果与受限条件。",
+        "does": [
+          "按插件声明选择验证路径，离线校验清单与脚本，收到 HTTP 200 后检查实际内容",
+          "用共享运行时 loadSource 加载插件并调用 feed、detail 等入口",
+          "验证首页、第二页、搜索、详情、封面解码与各内容类型资源",
+          "解读 CLOUDFLARE、CONFIRM_REQUIRED、LOGIN_REQUIRED、NETWORK 等结果并给出处理方向",
+          "复现解析失败、第二页重复或图片无法解码时记录最小复现与预期结果",
+          "用表格汇报每站点每步结果、关键数据及未验证步骤与原因"
+        ],
+        "inputs": [
+          "插件文件（如 [key].js）及其清单声明",
+          "验证脚本（如 test/verify_source.mjs，放在被忽略的 test/ 下）",
+          "首页作品标题中的搜索词",
+          "可公开上传的演示图片（反搜验证用）",
+          "目标播放器环境（视频实播验证用）"
+        ],
+        "outputs": [
+          "每站点每一步的验证结果表格",
+          "关键数据：条数、图片格式与尺寸、媒体类型",
+          "未验证步骤及原因清单",
+          "最小复现与预期结果记录",
+          "无感交互平台、验证类型、自动处理结果及原业务请求结果说明"
+        ],
+        "scenarios": [
+          "修改插件后验证是否仍可用",
+          "发布前验证站点插件",
+          "用户报告某站点失效时排查",
+          "验证封面解码、章节、视频、正文或游戏资源入口",
+          "复核无感交互自动完成后的原业务请求结果"
+        ],
+        "prerequisites": [
+          "执行 npm ci --prefix 'tools/source-runner' 安装共享运行时",
+          "验证脚本放在被忽略的 test/ 下且不提交",
+          "具备浏览器验证能力的设备环境（Node 运行时无法完成浏览器验证）",
+          "无预置验证 Cookie 的隔离设备会话（无感交互验证用）",
+          "应用已确认成年的前提（年龄确认场景）"
+        ],
+        "limits": [
+          "Node 运行时无法完成浏览器验证，需转到具备框架能力的设备环境",
+          "缺少设备时只能记录已检查规则、失败步骤和仍需设备验证的行为",
+          "需要账号的功能记为未验证，不得使用或索要用户真实账号",
+          "不自动执行登录、付费或回复，不触发回复解锁",
+          "不调用 resolveGameResource 之外的写操作",
+          "保持框架的只读重试和写操作不重放限制，保留 TLS 校验、域名限制和会话隔离",
+          "未声明的方法记为不适用",
+          "网络失败先确认是否需代理，换网络重试一次再下结论"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "测试",
+          "调研",
+          "文档",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "用真实请求验证一个或多个 HentaiPark 站点插件是否可用（首页、分页、搜索、详情、封面解码、章节/视频/正文/游戏资源）。"
+          },
+          {
+            "field": "does",
+            "quote": "按插件实际声明选择验证路径。记录可复现的输入、业务结果和受限条件。离线校验只验证清单与脚本；收到 HTTP 200 后还要检查实际内容。"
+          },
+          {
+            "field": "does",
+            "quote": "const { manifest, call } = await loadSource('<key>.js');"
+          },
+          {
+            "field": "does",
+            "quote": "**首页**：`feed(defaultFeed, { page: 1 })` 有结果。"
+          },
+          {
+            "field": "does",
+            "quote": "**第二页**：`hasNext` 为真时用 `page: 2`（游标站点传回 `cursor`），结果不能和第一页完全相同。"
+          },
+          {
+            "field": "does",
+            "quote": "**封面**：按 `manifest.imageHeaders` 下载图片，对匹配 `imageDecrypt` 的响应先按声明解密，再用图像解码器读取完整像素数据，记录格式与尺寸。"
+          },
+          {
+            "field": "does",
+            "quote": "若能复现解析失败、第二页重复或图片无法解码，记录最小复现与预期结果。"
+          },
+          {
+            "field": "does",
+            "quote": "用表格列出每个站点每一步的结果和关键数据（条数、图片格式与尺寸、媒体类型），并单独列出没有验证到的步骤和原因。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "npm ci --prefix 'tools/source-runner'"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "验证脚本放在被忽略的 `test/` 下（例如 `test/verify_source.mjs`），不提交。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Node 运行时无法完成浏览器验证，应转到具备框架能力的设备环境验证，不能直接判定插件失效。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "无感交互使用无预置验证 Cookie 的隔离设备会话"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "年龄确认遵守应用已确认成年的前提，不自动执行登录、付费或回复。"
+          },
+          {
+            "field": "limits",
+            "quote": "缺少设备时记录已检查的规则、失败步骤和仍需设备验证的行为。"
+          },
+          {
+            "field": "limits",
+            "quote": "`LOGIN_REQUIRED`：需要账号的功能，记录为未验证；不要使用或索要用户的真实账号。"
+          },
+          {
+            "field": "limits",
+            "quote": "不要调用 `resolveGameResource` 之外的写操作，也不要触发回复解锁。"
+          },
+          {
+            "field": "limits",
+            "quote": "保持框架的只读重试和写操作不重放限制"
+          },
+          {
+            "field": "limits",
+            "quote": "`NETWORK` / 超时：先确认是不是需要代理（`network.vpnHint`），换网络重试一次再下结论。"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

@@ -1,0 +1,159 @@
+{
+  "schema": 1,
+  "repo": "Arekejoker/qwen21-nsfw-pose-skill",
+  "tree_sha": "73aa7c2f10901af869b10c3533971b68f8c339e7",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "SKILL.md",
+      "blob_sha": "fa972f427a71cc4f1f5d5af377bc4c7d7ea4173c",
+      "source_url": "https://github.com/Arekejoker/qwen21-nsfw-pose-skill/blob/c01e92c24d4a555cc6a4999baad2dcbbcf02f54f/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "qwen21-nsfw-pose",
+        "description": "Use when generating sexy/NSFW or posed images with local Qwen-Image 2.1 — pose/NSFW LoRAs (tawsLoRa femaledVaginus, TheseAlpacas, posture-v3), pose transfer from an existing image, exact pose control via VNCCS PoseStudio 3D pose library, searching the 1,439-render online pose reference atlas, or picking portraits/outfits/scenes from the 12-collection character reference library. Triggers: 性感姿势, 摆姿势, NSFW 出图, 换姿势, 姿势控制, pose transfer, pose lora, VNCCS, 人偶姿势, 姿势库, 姿势参考, pose reference, 服装参考, 场景参考,"
+      },
+      "excerpt": "---\nname: qwen21-nsfw-pose\ndescription: >-\n  Use when generating sexy/NSFW or posed images with local Qwen-Image 2.1 — pose/NSFW LoRAs (tawsLoRa femaledVaginus, TheseAlpacas, posture-v3), pose transfer from an existing image, exact pose control via VNCCS PoseStudio 3D pose library, searching the 1,439-render online pose reference atlas, or picking portraits/outfits/scenes from the 12-collection character reference library. Triggers: 性感姿势, 摆姿势, NSFW 出图, 换姿势, 姿势控制, pose transfer, pose lora, VNCCS, 人偶姿势, 姿势库, 姿势参考, pose reference, 服装参考, 场景参考, 人像参考, character reference. Independent of any general image-generation skill (which handles SFW text/edit/cutout work).\nlicense: Apache-2.0\n---\n\n# Qwen-Image 2.1 NSFW / Pose Pipeline\n\nLocal photorealistic NSFW + pose control: ComfyUI + Qwen-Image 2.1 (int8 convrot)\n+ NSFW LoRAs + a 136-pose VNCCS 3D bone library + a 1,439-render online pose\nreference atlas (288 multi-angle groups) + a 12-collection character reference\ncatalog (5,703 entries: portraits, outfits, scenes, lighting, props, furniture).\n\n**Path convention:** everything in this skill is relative to the skill root\n(this directory). Scripts in `scripts/`, workflow graphs in `workflows/`,\nauthor prompts in `prompts/`, reference images in `references/`,\nauthor sample data (originals + metadata) in `downloads/samples/`.\nThe online atlas catalog lives in `pose_library/gallery_poses/`; renders are\ndownloaded there on demand and are not committed. The 12-collection catalogs\nlive in `reference_library/catalog/`, with downloads under\n`reference_library/cache/` (git-ignored).\nComfyUI-side locations (models, LoRAs, pose library) are configurable via env\nvars — see `install/setup.md` and §2. The default host for ComfyUI is\n`http://127.0.0.1:8188` (override with `COMFYUI_URL`).\n\nThis file is self-contained: setup, recipe, pose selection, and a first-run\nauthor case are all inside.\n\n## CLI — stable entry point (`qpose`)\n\nPrefer the unified CLI over calling individual scripts: it is the stable,\nagent-friendly contract. Every `qpose` command supports `--json` and returns\n`{\"ok\": true, \"command\": \"...\", \"data\": ...}`; errors return\n`{\"ok\": false, \"command\": \"...\", \"error\": {\"message\": \"...\"}}`. The scripts\nunder `scripts/` keep their own interfaces; call them directly only when you\nneed a script-level flag that `qpose` does not expose. Start with\n`capabilities` to discover the full surface.\n\n```bash\npython3 qpose.py capabilities --json       # command manifest for agents\npython3 qpose.py doctor --json             # environment self-check\n\npython3 qpose.py pose list --query crawl   # 55 bundled VNCCS 3D poses\npython3 qpose.py pose show Crawling --json\npython3 qpose.py pose view Crawling        # 3D viewer deep link (needs `qpose serve`)\n\npython3 qpose.py gallery list --query 跪 --json\npython3 qpose.py gallery fetch --id full_sexy_P001_front --json\n\npython3 qpose.py ref collections --json\npython3 qpose.py ref list --collection costume --query 连衣裙 --json\npython3 qpose.py ref fetch --collection scene --id E001 --variant thumb --json\n\npython3 qpose.py card --viewer-base http://127.0.0.1:8787 --json   # 2D side-panel HTML\npython3 qpose.py generate t2i --name test --prompt \"...\" --out outputs/test.png --json\npython3 qpose.py generate transfer --char references/src_standing.png \\\n  --gallery-pose full_sexy_P001_front --out outputs/pose.png --json\n```\n\nThe CLI delegates to `scripts/`; both interfaces stay valid. `qpose serve`\n(or any static server at the repository root) enables the 3D viewer and the\n12-library picker.\n\n## 0. First run — follow the author's case (recommended)\n\nThe fastest way to trust the pipeline is re-running the author's own sample\nprompt and comparing against the author's published image (verified 2026-10-12):\n\n```bash\npython3 scripts/qwen_pose_test.py \\\n  --mode t2i --name author_case_shower \\\n  --prompt \"$(cat prompts/taws_v13_shower.txt)\" \\\n  --seed 80964 \\\n  --steps 50 --cfg 2.5 --sampler er_sde --scheduler beta \\\n  --width 1152 --height 1728 \\\n  --lora \"qwen2_1-femaledVaginus-nsfw-v1_3-fine_L22-31.safetensors\" \\\n  --lora-strength 1.0 \\\n  --out outputs/author_case/shower.png\n```\n\n- Other cases: `prompts/taws_v13_massage.txt` (30 steps, same seed, per its\n  `.params.json`) and `prompts/thesealpacas_v2_selfie.txt` (CFG 4.0 +\n  `thesealpacas-nsfw-v2` @0.8; its `.txt` ends with a `[negative]` section —\n  pass that to `--negative`).\n- Author originals to compare against: `downloads/samples/*_author.jpg`\n  (shower / massage / selfie). Full author metadata (prompts/params/seed/\n  complete ComfyUI graph) in `downloads/samples/phase5_meta.json`.\n\n## 1. Routing\n\n| Request | Route | Tool |\n| --- | --- | --- |\n| New sexy/NSFW image from a text idea | ① T2I + NSFW LoRA (mandatory) | `scripts/qwen_pose_test.py --mode t2i` |\n| Change pose of an existing character image (keep face/clothes) | ② Edit | `scripts/qwen_pose_test.py --mode edit` |\n| Change pose from a 3D mannequin render (script, no browser) | ③ Pose transfer | `scripts/run_pose_transfer.py` |\n| Exact pose from the 3D pose library (136 poses) | ④ VNCCS PoseStudio | `scripts/run_vnccs_ui.py` (browser automation) |\n| Do NOT use: a plain photo or illustration **of a person** as pose reference — the model composites it as a second person, or redraws the reference person entirely (tested twice); use a textureless 3D mannequin render with route ③/④ instead | | |\n\nPose lookup (not a generation route): `scripts/gallery_poses.py list/fetch` searches the\nonline atlas — 288 groups / 1,439 white-model renders, up to 5 angles each, plus depth maps.\nRoute ④ still owns the 136 VNCCS bone poses; the atlas is image references.\n\nOutputs land under `./outputs/` (the scripts create directories as needed).\n\n## 2. Setup — what this package contains and what to install\n\n### 2.1 In this package\n\n| Path | Content |\n| --- | --- |\n| `SKILL.md` | this file |\n| `scripts/` | `doctor.py` (read-only environment self-check: ComfyUI, models, LoRAs, VNCCS, pose library, browser stack — every check degrades to WARN/SKIP with a fix hint), `qwen_pose_test.py` (routes ①②), `run_pose_transfer.py` (route ③: pose transfer from a 3D mannequin render, no browser), `run_vnccs_ui.py` (route ④), `make_custom_pose.py` (new pose from a library pose by bone rotation), `gallery_poses.py` (search/sync the online pose atlas, fetch renders on demand), `reference_library.py` (the 12-collection character reference catalog), `run_phase5.py` + `build_phase5_sheet.py` (case re-run & comparison sheet), `media_lock.py` (shared media lock, bundled), `browser_fallback.py` (standalone CDP fallback when the OpenClaw adapter is absent), `validate_package.py` (offline package integrity check) |\n| `workflows/` | `qwen21_t2i.json`, `qwen21_edit.json` (official Qwen-Image 2.1 graphs), `VNCCS_PoseStudio_QI2.1.json` |\n| `prompts/` | the 3 author prompts + `.params.json` (the exact local-test settings) |\n| `references/` | `pose_examples/` (L0/L1/L2 seaside examples), `src_standing.png` (default character for route ④) |\n| `downloads/samples/` | author originals `*_author.jpg` (shower/massage/selfie) + `phase5_meta.json` (prompt, params, seed, complete graph JSONs) + the 3 raw ComfyUI graph files — used by `scripts/run_phase5.py` & `build_phase5_sheet.py` |\n| `pose_library/local_user_poses/Uncategorized/` | 55 curated extra pose JSONs + previews — copy into ComfyUI's `PoseLibrary/local_user_poses/Uncategorized/` after installing the node |\n| `pose_library/gallery_poses/` | `catalog.json`: 1,439 entries / 288 multi-angle groups from the online atlas; fetched white-model renders and depth maps land here (git-ignored, not shipped) |\n| `reference_library/` | 10 PoseWear catalogs (costume, anime, portrait, dynasty, expression, hair, scene, light, prop, furniture) + `cache/` for on-demand downloads; pose/depth reuse the gallery above |\n| `install/setup.md` | full install guide (models, LoRAs, node, pose repos, commands) |\n\n### 2.2 ComfyUI-side dependencies (see `install/setup.md` for exact ",
+      "card": {
+        "title_zh": "Qwen图像姿势与NSFW管线",
+        "purpose_zh": "用本地 ComfyUI + Qwen-Image 2.1 生成性感/NSFW 或指定姿势图像，支持姿势迁移、3D 姿势库与在线姿势/角色参考检索。",
+        "does": [
+          "文生图生成性感/NSFW 图像并加载 NSFW LoRA",
+          "对已有角色图做换姿势编辑，保留脸与服装",
+          "从 3D 人偶渲染图做姿势迁移",
+          "通过 VNCCS PoseStudio 3D 姿势库精确控制姿势",
+          "检索在线姿势参考图集与 12 类角色参考目录并按需下载",
+          "提供统一 qpose CLI 与环境自检、生成卡片等辅助命令"
+        ],
+        "inputs": [
+          "文本提示词",
+          "已有角色图像",
+          "3D 人偶渲染图",
+          "姿势库姿势名称或 ID",
+          "在线图集/参考库查询关键词与集合名",
+          "LoRA 名称与强度、种子、步数、CFG、采样器等参数"
+        ],
+        "outputs": [
+          "生成的图像文件（默认写入 outputs/ 目录）",
+          "JSON 格式命令结果（ok/command/data 或 error）",
+          "按需下载的姿势渲染图与深度图",
+          "2D 侧栏 HTML 卡片"
+        ],
+        "scenarios": [
+          "从文字创意生成性感/NSFW 图像",
+          "给已有角色图更换姿势",
+          "用 3D 姿势库精确复现指定姿势",
+          "查找姿势参考图或服装/场景/人像参考",
+          "复跑作者样例并对比原图验证管线"
+        ],
+        "prerequisites": [
+          "本地安装 ComfyUI，默认地址 http://127.0.0.1:8188，可用 COMFYUI_URL 覆盖",
+          "安装 Qwen-Image 2.1 模型与相应 NSFW LoRA",
+          "安装 VNCCS 姿势节点并复制姿势 JSON 到 ComfyUI 姿势库",
+          "按 install/setup.md 完成模型、LoRA、节点、姿势仓库安装",
+          "运行 qpose doctor 做环境自检"
+        ],
+        "limits": [
+          "姿势参考不要用真人照片或插画，模型会合成第二个人或重绘参考人物",
+          "在线图集渲染图按需下载且不随包提交",
+          "3D 查看器与 12 库选择器需要 qpose serve 或静态服务器",
+          "与通用图像生成技能相互独立，后者负责 SFW 文本/编辑/抠图"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "图像",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Local photorealistic NSFW + pose control: ComfyUI + Qwen-Image 2.1 (int8 convrot)"
+          },
+          {
+            "field": "does",
+            "quote": "New sexy/NSFW image from a text idea | ① T2I + NSFW LoRA (mandatory)"
+          },
+          {
+            "field": "does",
+            "quote": "Change pose of an existing character image (keep face/clothes) | ② Edit"
+          },
+          {
+            "field": "does",
+            "quote": "Change pose from a 3D mannequin render (script, no browser) | ③ Pose transfer"
+          },
+          {
+            "field": "does",
+            "quote": "Exact pose from the 3D pose library (136 poses) | ④ VNCCS PoseStudio"
+          },
+          {
+            "field": "does",
+            "quote": "Pose lookup (not a generation route): `scripts/gallery_poses.py list/fetch` searches the online atlas"
+          },
+          {
+            "field": "does",
+            "quote": "Prefer the unified CLI over calling individual scripts: it is the stable, agent-friendly contract."
+          },
+          {
+            "field": "inputs",
+            "quote": "python3 qpose.py generate t2i --name test --prompt \"...\" --out outputs/test.png --json"
+          },
+          {
+            "field": "inputs",
+            "quote": "--lora \"qwen2_1-femaledVaginus-nsfw-v1_3-fine_L22-31.safetensors\" \\"
+          },
+          {
+            "field": "outputs",
+            "quote": "Outputs land under `./outputs/` (the scripts create directories as needed)."
+          },
+          {
+            "field": "outputs",
+            "quote": "Every `qpose` command supports `--json` and returns `{\"ok\": true, \"command\": \"...\", \"data\": ...}`"
+          },
+          {
+            "field": "scenarios",
+            "quote": "The fastest way to trust the pipeline is re-running the author's own sample prompt and comparing against the author's published image"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The default host for ComfyUI is `http://127.0.0.1:8188` (override with `COMFYUI_URL`)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "copy into ComfyUI's `PoseLibrary/local_user_poses/Uncategorized/` after installing the node"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`install/setup.md` | full install guide (models, LoRAs, node, pose repos, commands)"
+          },
+          {
+            "field": "limits",
+            "quote": "Do NOT use: a plain photo or illustration **of a person** as pose reference — the model composites it as a second person, or redraws the reference person entirely (tested twice)"
+          },
+          {
+            "field": "limits",
+            "quote": "renders are downloaded there on demand and are not committed"
+          },
+          {
+            "field": "limits",
+            "quote": "Independent of any general image-generation skill (which handles SFW text/edit/cutout work)."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

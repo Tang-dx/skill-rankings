@@ -1,0 +1,692 @@
+{
+  "schema": 1,
+  "repo": "zed-industries/gpui",
+  "tree_sha": "498b48641510a7d8f7c735c1188409f1527d1bd8",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": ".agents/skills/gpui-bench-contributing/SKILL.md",
+      "blob_sha": "19d16aa7f2575342d66821c5b3bb4cb96e918188",
+      "source_url": "https://github.com/zed-industries/gpui/blob/084c9de8a5343bceee6ef5c39368877d31f698d2/.agents/skills/gpui-bench-contributing/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "gpui-bench-contributing",
+        "description": "Use together with gpui-bench when adding, changing, or comparing benchmarks inside the GPUI repository itself: bench-support seams in GPUI crates, bench_metrics in workspace crates such as sum_tree and gpui_scheduler, and script/gpui-bench-compare for baseline/candidate runs of GPUI's own renderer and frame benchmarks."
+      },
+      "excerpt": "---\nname: gpui-bench-contributing\ndescription: >-\n  Use together with gpui-bench when adding, changing, or comparing benchmarks\n  inside the GPUI repository itself: bench-support seams in GPUI crates,\n  bench_metrics in workspace crates such as sum_tree and gpui_scheduler, and\n  script/gpui-bench-compare for baseline/candidate runs of GPUI's own\n  renderer and frame benchmarks.\n---\n\n# Benchmarks in the GPUI repository\n\nThis skill adds the GPUI-repository specifics to `gpui-bench`. Load `gpui-bench` first: its methodology, APIs, rules, and checklist all apply here.\n\n## Feature names in GPUI crates\n\nGPUI crates use these feature names:\n\n- `bench-support`: benchmark infrastructure and narrow, production-faithful constructors or external-boundary seams.\n- `test-support`: test doubles, mutation hooks, failure injection, and test harnesses. It is forbidden in benchmark graphs.\n\nThe `#[gpui::bench]` attribute keeps its existing name. The Cargo feature describes support consumed by benchmark targets, not the benchmark declaration itself. `gpui`'s `bench` feature is a compatibility alias kept for applications that still use it; don't use it inside the repository.\n\n`gpui_platform/bench-support` forwards to `gpui`, `gpui_platform_macos`, and `gpui_renderer_wgpu`. When adding a seam to a backend crate, add a `bench-support` feature there, forward it from `gpui_platform`, and gate the seam with `#[cfg(any(test, feature = \"bench-support\"))]`. Then check that `cargo tree -p gpui_platform -e normal,build,dev,features --features bench-support` contains no `test-support`.\n\nGPUI's own GPUI benchmarks live in `crates/gpui_platform/benches`. Declare new ones there with `harness = false` and `required-features = [\"bench-support\"]`.\n\nThe `#[gpui::bench]` expansion names `gpui_platform` directly and must reach everything else through `::gpui` and `::gpui::private`, so applications need only `gpui` and `gpui_platform`. Keep it that way when changing the macro.\n\n## `bench_metrics` in workspace crates\n\n`bench_metrics` has no GPUI dependency, so any Criterion benchmark in the workspace (`sum_tree`, `gpui_scheduler`, ...) gets the same metrics and the same `BENCH_MEASUREMENT` switch. Add `bench_metrics.workspace = true` to `[dev-dependencies]`, take `&mut Criterion<bench_metrics::BenchMeasurement>` in the benchmark functions, and register them with:\n\n```rust\ncriterion_group! {\n    name = benches;\n    config = Criterion::default()\n        .with_measurement(bench_metrics::BenchMeasurement::from_env_or_exit());\n    targets = sum_tree_benchmarks\n}\n```\n\nTo print the per-iteration secondaries, run each routine through a `MetricReport`:\n\n```rust\nlet report = bench_metrics::MetricReport::new();\ngroup.bench_function(\"from_iter\", |b| report.iter(b, || build_tree(&items)));\nreport.print(\"  \");\n```\n\nFor exact allocation counts, install `bench_metrics::CountingAllocator` as the binary's `#[global_allocator]`.\n\nTests that read the machine's hardware or OS counters are `#[ignore]`d, because shared CI runners make them flaky. Before trusting measurements on a new machine, run them with `cargo test -p gpui_bench_metrics --lib -- --include-ignored`; `script/gpui-bench-compare` does this before it builds. Mark new tests of that kind `#[ignore]` too.\n\n## Comparing revisions\n\nFor GPUI's own renderer and frame benchmarks in `gpui_platform`, `script/gpui-bench-compare BASELINE CANDIDATE` does steps 3 to 7 of `gpui-bench`'s before-and-after method: it builds both revisions once with the invoking checkout's benchmark code, alternates bounded runs with foreground instructions as the primary metric, and keeps raw logs and a `summary.json` under `target/gpui-bench-compare`. Narrow it with `--filter '<criterion regex>'`, and run `script/gpui-bench-compare --help` for the other options. It requires Python 3.12+ on Linux or macOS.\n\n## Pull requests\n\nA performance fix should include or extend a benchmark that reproduces its problem, or the PR should explain why not. Don't open the PR until the benchmark reproduces the symptom on the baseline and validates the candidate. Put the before/after numbers, platform, and headless renderer used in the PR description.\n",
+      "card": {
+        "title_zh": "GPUI 基准测试贡献",
+        "purpose_zh": "在 GPUI 仓库内新增、修改或对比基准测试时，配合 gpui-bench 使用，说明 bench-support 特性、bench_metrics 用法及基线/候选版本对比脚本。",
+        "does": [
+          "说明 GPUI crate 中 bench-support 与 test-support 特性的区别与禁用规则",
+          "指导为后端 crate 添加 bench-support 特性并从 gpui_platform 转发、用 cfg 门控 seam",
+          "说明在 workspace crate 中用 bench_metrics 与 Criterion 注册基准并输出指标",
+          "说明用 MetricReport 打印每轮次要指标、用 CountingAllocator 统计分配",
+          "说明用 script/gpui-bench-compare 对比基线与候选版本的渲染器和帧基准",
+          "给出性能修复 PR 的基准测试与描述要求"
+        ],
+        "inputs": [
+          "GPUI 仓库中的基准测试代码或改动",
+          "基线版本与候选版本（用于 gpui-bench-compare）",
+          "可选的 Criterion 过滤正则（--filter）"
+        ],
+        "outputs": [
+          "符合规范的基准测试代码与特性配置",
+          "target/gpui-bench-compare 下的原始日志与 summary.json",
+          "PR 描述中的前后对比数字、平台与所用无头渲染器"
+        ],
+        "scenarios": [
+          "在 GPUI 仓库内新增渲染器或帧基准测试",
+          "为后端 crate 添加 bench-support seam 并检查依赖树不含 test-support",
+          "在 sum_tree、gpui_scheduler 等 workspace crate 中添加 Criterion 基准",
+          "对比两个修订版本的 GPUI 自身基准性能",
+          "提交性能修复 PR 时附带可复现问题的基准"
+        ],
+        "prerequisites": [
+          "先加载 gpui-bench 技能，其方法论、API、规则与检查清单均适用",
+          "运行 script/gpui-bench-compare 需要 Linux 或 macOS 上的 Python 3.12+",
+          "新机器上先运行 cargo test -p gpui_bench_metrics --lib -- --include-ignored 验证测量"
+        ],
+        "limits": [
+          "test-support 特性禁止出现在基准依赖图中",
+          "仓库内不应使用 gpui 的 bench 兼容别名特性",
+          "读取硬件或操作系统计数器的测试需标记 #[ignore]，因共享 CI 运行器不稳定",
+          "gpui-bench-compare 仅适用于 gpui_platform 中 GPUI 自身的渲染器与帧基准",
+          "gpui-bench-compare 仅支持 Linux 或 macOS"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "测试",
+          "后端",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Use together with gpui-bench when adding, changing, or comparing benchmarks inside the GPUI repository itself"
+          },
+          {
+            "field": "does",
+            "quote": "`gpui_platform/bench-support` forwards to `gpui`, `gpui_platform_macos`, and `gpui_renderer_wgpu`."
+          },
+          {
+            "field": "does",
+            "quote": "Add `bench_metrics.workspace = true` to `[dev-dependencies]`, take `&mut Criterion<bench_metrics::BenchMeasurement>` in the benchmark functions"
+          },
+          {
+            "field": "does",
+            "quote": "To print the per-iteration secondaries, run each routine through a `MetricReport`"
+          },
+          {
+            "field": "does",
+            "quote": "For exact allocation counts, install `bench_metrics::CountingAllocator` as the binary's `#[global_allocator]`."
+          },
+          {
+            "field": "does",
+            "quote": "`script/gpui-bench-compare BASELINE CANDIDATE` does steps 3 to 7 of `gpui-bench`'s before-and-after method"
+          },
+          {
+            "field": "does",
+            "quote": "A performance fix should include or extend a benchmark that reproduces its problem, or the PR should explain why not."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Load `gpui-bench` first: its methodology, APIs, rules, and checklist all apply here."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "It requires Python 3.12+ on Linux or macOS."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Before trusting measurements on a new machine, run them with `cargo test -p gpui_bench_metrics --lib -- --include-ignored`"
+          },
+          {
+            "field": "limits",
+            "quote": "`test-support`: test doubles, mutation hooks, failure injection, and test harnesses. It is forbidden in benchmark graphs."
+          },
+          {
+            "field": "limits",
+            "quote": "`gpui`'s `bench` feature is a compatibility alias kept for applications that still use it; don't use it inside the repository."
+          },
+          {
+            "field": "limits",
+            "quote": "Tests that read the machine's hardware or OS counters are `#[ignore]`d, because shared CI runners make them flaky."
+          },
+          {
+            "field": "limits",
+            "quote": "For GPUI's own renderer and frame benchmarks in `gpui_platform`"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "run `script/gpui-bench-compare --help` for the other options"
+          },
+          {
+            "field": "outputs",
+            "quote": "keeps raw logs and a `summary.json` under `target/gpui-bench-compare`"
+          },
+          {
+            "field": "outputs",
+            "quote": "Put the before/after numbers, platform, and headless renderer used in the PR description."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/gpui-bench/SKILL.md",
+      "blob_sha": "d563c87b55e6da1d9d9f86cc83b384d0cd9e6866",
+      "source_url": "https://github.com/zed-industries/gpui/blob/084c9de8a5343bceee6ef5c39368877d31f698d2/.agents/skills/gpui-bench/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "gpui-bench",
+        "description": "Design, write, review, run, and interpret production-shaped Criterion benchmarks of GPUI code, in an application or library built on GPUI or in GPUI itself, including gpui::bench, BenchAppContext, renderer and task benchmarks, headless GPU frame data, responsiveness and hang regressions, feature isolation from test-support, and before/after performance evidence."
+      },
+      "excerpt": "---\nname: gpui-bench\ndescription: >-\n  Design, write, review, run, and interpret production-shaped Criterion\n  benchmarks of GPUI code, in an application or library built on GPUI or in\n  GPUI itself, including gpui::bench, BenchAppContext, renderer and task\n  benchmarks, headless GPU frame data, responsiveness and hang regressions,\n  feature isolation from test-support, and before/after performance evidence.\n---\n\n# GPUI Benchmarks\n\nUse this skill when a user asks to benchmark GPUI code, reproduce a UI hang or frame drop, evaluate a performance fix, use `#[gpui::bench]`, interpret `BenchReport`, or review whether a GPUI benchmark represents production.\n\nThe primary goal is UI responsiveness. Throughput matters, but a UI that finishes work quickly while blocking input and frames is still regressed.\n\nWhen working inside the GPUI repository itself, also load the `gpui-bench-contributing` skill for GPUI's own feature seams, workspace crates, and comparison script.\n\n## Setup\n\nA crate with GPUI benchmarks needs `gpui_platform` with `bench-support`, which also turns on `gpui/bench-support` and supplies the headless renderer and text system that `#[gpui::bench]` calls into. Declare each benchmark target with the Criterion harness:\n\n```toml\n[dev-dependencies]\ngpui_platform = { version = \"...\", features = [\"bench-support\"] }\n\n[[bench]]\nname = \"<target>\"\nharness = false\n```\n\nUse the same GPUI source and version as the regular `gpui` dependency. `#[gpui::bench]`, `gpui::bench_group!`, and `gpui::bench_main!` reach Criterion through gpui, so the crate needs no `criterion` dependency of its own for them. Run with `cargo bench --bench <target>`.\n\n## Start with the performance question\n\nBefore editing, establish or derive:\n\n1. What user-visible problem is being reproduced: slow computation, long foreground poll, delayed input, frame drops, scrolling hitch, GPU draw cost, or a true hang?\n2. What production event starts the work, and what path performs it?\n3. What competing UI work must remain responsive? Prefer a rendered progress indicator, cursor, spinner, or scrolling frame when practical.\n4. What target frame rate applies? GPUI defaults to 120 FPS, an 8.33 ms frame budget. At 60 FPS the budget is 16.67 ms.\n5. What fixed workload sizes expose a progression from normal to degraded to severe?\n6. What state proves the workload completed without dropping, duplicating, or reordering work?\n7. Which commits are the baseline and candidate, and can the exact same benchmark code run on both?\n\nAsk only for inputs that cannot be derived from the repository, issue, trace, or existing benchmark.\n\n## Non-negotiable rules\n\n- A benchmark must not enable any crate's `test-support` feature, directly or transitively.\n- Use production constructors, storage, executors, rendering, synchronization, and data sizes whenever practical.\n- Do not use `TestAppContext`, deterministic test executors, reduced test-only settings, fake clocks, fake filesystems, or fake services merely because setup is easier.\n- A narrow benchmark seam may simulate an external boundary such as a PTY, server, or filesystem event, but everything after that boundary should follow the production path.\n- A performance fix should normally include or extend a benchmark that reproduces its problem. If it does not, explain why before implementing the fix.\n- Every benchmark or profile command run by an agent must have a hard timeout of at most five minutes.\n- Run smoke and quick modes before measured runs. Never start an unbounded profile or Criterion run.\n- Do not run measured benchmarks concurrently. Parallel benchmark processes contaminate each other's results.\n- Preserve correctness assertions in benchmark fixtures. Faster output that loses work is not an improvement.\n- Never invent timing, frame, percentile, or throughput results.\n\n## Verify feature isolation first\n\nEnable GPUI's benchmark APIs with its `bench-support` feature. The older `bench` feature is a temporary compatibility alias; new code should not use it. Neither feature enables `test-support`, but your own dependencies or dev-dependencies can.\n\nInspect the complete feature graph for the actual benchmark package:\n\n```sh\nfeature_tree=\"$(cargo tree -p <benchmark-package> -e normal,build,dev,features)\"\nif grep -F 'feature \"test-support\"' <<<\"${feature_tree}\"; then\n  echo 'benchmark graph contains test-support' >&2\n  exit 1\nfi\n```\n\nAlso use inverse feature trees when diagnosing a leak:\n\n```sh\ncargo tree -p <benchmark-package> -e features -i gpui\ncargo tree -p <benchmark-package> -e features -i <crate-under-benchmark>\n```\n\nCargo unifies features across every target in one package. If an unrelated benchmark needs `test-support`, move the production benchmark to a separate package when necessary; selecting one `--bench` target does not undo package-wide feature unification.\n\nAdd a script or CI check for important isolation rules. Do not rely only on a one-time manual `cargo tree` inspection.\n\n## Benchmark-only APIs in your crates\n\nKeep two kinds of support code apart in the crates you benchmark:\n\n- benchmark support: narrow, production-faithful constructors or external-boundary seams, behind a feature that benchmarks enable (GPUI names its own `bench-support`);\n- test support: test doubles, mutation hooks, failure injection, and test harnesses. It is forbidden in benchmark graphs.\n\nWhen a useful function is currently test-gated:\n\n1. Determine whether its behavior is production-safe or whether it is a fake.\n2. Extract shared production logic into a private primitive when possible.\n3. Expose the smallest wrapper under the benchmark feature, e.g. `#[cfg(any(test, feature = \"bench-support\"))]`.\n4. Keep mutations, failure injection, and fake global state test-only unless the benchmark specifically models that production boundary.\n5. Add a parity test when the benchmark wrapper must match an existing test helper.\n6. Verify that enabling the benchmark feature alone brings in no `test-support` feature.\n\nPrefer a seam that supplies bytes or events to a production pipeline over widening an entire fake test harness.\n\n## Model the production path\n\nMap the workload before constructing the fixture:\n\n```text\nproduction trigger\n    -> queue or event boundary\n    -> background preparation\n    -> foreground application\n    -> invalidation\n    -> layout\n    -> prepaint\n    -> paint\n    -> present\n    -> observable completion\n```\n\nKeep each relevant boundary in the benchmark. For a queue or stream, drive enough work to exceed capacity and let a concurrent producer refill it while the consumer drains. A burst that fits entirely in the queue cannot reproduce sustained backpressure.\n\nUse realistic expensive shapes, not only easy append-only inputs. For rendering, include representative text lengths, styles, images, element counts, viewport sizes, and invalidation patterns. Change one workload dimension at a time so scaling remains interpretable.\n\nSeparate each iteration into:\n\n1. **Prepare:** construct or reset state outside timing.\n2. **Measure:** perform the production operation.\n3. **Validate:** assert output, work counts, ordering, and completion outside timing when possible.\n\nState whether caches, glyph atlases, storage, and other fixtures are cold or warm. Do not accidentally compare a cold baseline with a warm candidate.\n\n## Choose the right GPUI measurement API\n\n`#[gpui::bench]` creates a Criterion benchmark using `BenchAppContext` and a production-style threaded dispatcher. The benchmark function itself is synchronous; use the context's task APIs for asynchronous work.\n\nThe attribute supports options such as:\n\n```rust\n#[gpui::bench(\n    fps = 120,\n    inputs = workload_sizes(),\n    input_name = \"items\",\n    group = \"Streaming update\",\n    sample_size = 10\n)]\n```\n\nCheck the macro (`crates/gpui_macros/src/bench.rs` in the GPUI source you depend on) before relying on an option, because the API is evolving.\n\nFor randomized workloads, take a `StdRng` parameter (by value) and draw the ",
+      "card": {
+        "title_zh": "GPUI 基准测试",
+        "purpose_zh": "设计、编写、审查、运行并解读 GPUI 代码的生产形态 Criterion 基准测试，核心目标是 UI 响应性，覆盖渲染、任务、帧数据与前后性能证据。",
+        "does": [
+          "设计并编写基于 Criterion 的 GPUI 基准测试",
+          "使用 `#[gpui::bench]`、`gpui::bench_group!`、`gpui::bench_main!` 组织基准",
+          "检查基准依赖图中是否混入 `test-support` 特性",
+          "按生产路径建模工作负载并区分准备、测量、验证阶段",
+          "运行冒烟与快速模式后再执行受测基准，并设置超时",
+          "解读 `BenchReport` 与帧、百分位、吞吐数据，评估性能修复"
+        ],
+        "inputs": [
+          "要复现的用户可见性能问题（慢计算、输入延迟、掉帧、卡顿或挂起）",
+          "生产触发事件与执行路径",
+          "基准目标 crate 与 GPUI 版本",
+          "固定工作负载规模与目标帧率",
+          "基线与候选提交",
+          "仓库、issue、trace 或现有基准中无法推导的输入"
+        ],
+        "outputs": [
+          "Criterion 基准测试代码与基准目标配置",
+          "特性隔离检查脚本或 CI 检查",
+          "前后性能对比证据",
+          "对基准是否代表生产环境的审查结论"
+        ],
+        "scenarios": [
+          "为 GPUI 代码编写或审查基准测试",
+          "复现 UI 挂起或掉帧",
+          "评估某项性能修复",
+          "使用 `#[gpui::bench]` 并解读 `BenchReport`",
+          "检查基准是否混入 `test-support` 特性"
+        ],
+        "prerequisites": [
+          "基准 crate 需启用 `gpui_platform` 的 `bench-support` 特性",
+          "在 Cargo 配置中用 Criterion harness 声明每个基准目标（`harness = false`）",
+          "使用与常规 `gpui` 依赖相同的 GPUI 源码和版本",
+          "运行命令为 `cargo bench --bench [target]`"
+        ],
+        "limits": [
+          "基准不得直接或间接启用任何 crate 的 `test-support` 特性",
+          "不得使用 `TestAppContext`、确定性测试执行器、假时钟、假文件系统或假服务",
+          "代理运行的每条基准或 profile 命令必须有最多五分钟硬超时",
+          "不得并发运行受测基准",
+          "不得编造时间、帧、百分位或吞吐结果",
+          "Cargo 会在同一包内统一特性，必要时需拆分基准包",
+          "宏选项 API 仍在演进，依赖前需查看宏源码"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "测试",
+          "后端",
+          "数据分析"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Design, write, review, run, and interpret production-shaped Criterion benchmarks of GPUI code"
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "The primary goal is UI responsiveness."
+          },
+          {
+            "field": "does",
+            "quote": "`#[gpui::bench]` creates a Criterion benchmark using `BenchAppContext` and a production-style threaded dispatcher."
+          },
+          {
+            "field": "does",
+            "quote": "Inspect the complete feature graph for the actual benchmark package:"
+          },
+          {
+            "field": "does",
+            "quote": "Separate each iteration into:"
+          },
+          {
+            "field": "does",
+            "quote": "Run smoke and quick modes before measured runs. Never start an unbounded profile or Criterion run."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "A crate with GPUI benchmarks needs `gpui_platform` with `bench-support`, which also turns on `gpui/bench-support`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Declare each benchmark target with the Criterion harness:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use the same GPUI source and version as the regular `gpui` dependency."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Run with `cargo bench --bench <target>`."
+          },
+          {
+            "field": "limits",
+            "quote": "A benchmark must not enable any crate's `test-support` feature, directly or transitively."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not use `TestAppContext`, deterministic test executors, reduced test-only settings, fake clocks, fake filesystems, or fake services merely because setup is easier."
+          },
+          {
+            "field": "limits",
+            "quote": "Every benchmark or profile command run by an agent must have a hard timeout of at most five minutes."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not run measured benchmarks concurrently."
+          },
+          {
+            "field": "limits",
+            "quote": "Never invent timing, frame, percentile, or throughput results."
+          },
+          {
+            "field": "limits",
+            "quote": "Cargo unifies features across every target in one package."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "cargo tree -p <benchmark-package> -e normal,build,dev,features"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/gpui-test/SKILL.md",
+      "blob_sha": "7d074261ba548134b11992a2925b4d667205b978",
+      "source_url": "https://github.com/zed-industries/gpui/blob/084c9de8a5343bceee6ef5c39368877d31f698d2/.agents/skills/gpui-test/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "gpui-test",
+        "description": "Use when writing, debugging, or reproducing tests of GPUI code, in an application or library built on GPUI or in GPUI itself, including gpui::test arguments, TestAppContext parameters, scheduler seeds, ITERATIONS/SEED reproduction, parking failures, leak checks, and pending task traces."
+      },
+      "excerpt": "---\nname: gpui-test\ndescription: >-\n  Use when writing, debugging, or reproducing tests of GPUI code, in an\n  application or library built on GPUI or in GPUI itself, including gpui::test\n  arguments, TestAppContext parameters, scheduler seeds, ITERATIONS/SEED\n  reproduction, parking failures, leak checks, and pending task traces.\n---\n\n# GPUI Test Debugging\n\nUse this skill when the user asks about `#[gpui::test]`, GPUI test seeds or iterations, deterministic scheduler failures, parking/pending task failures, or how to reproduce a flaky GPUI test.\n\n## Setup\n\nEnable `test-support` on a `gpui` **dev-dependency**, using the same GPUI source and version as the regular dependency:\n\n```toml\n[dev-dependencies]\ngpui = { version = \"...\", features = [\"test-support\"] }\n```\n\nKeep `test-support` out of `[dependencies]`: it adds test doubles and hooks that production builds should not carry. Tests run on GPUI's test platform, so they need no `gpui_platform` dependency or display.\n\nInside the GPUI repository the crates already enable it for their own tests; run them with `cargo test -p <crate>`.\n\n## What `#[gpui::test]` does\n\n`#[gpui::test]` expands to a normal Rust `#[test]`, so it runs under standard Rust test runners such as `cargo test` and `cargo nextest`.\n\nIt wraps the body in GPUI's deterministic test dispatcher/scheduler and can run the same test multiple times with different seeds. The seed controls scheduler task interleavings and any `StdRng` argument injected into the test.\n\nThe macro supports both synchronous and asynchronous tests.\n\n### Supported function arguments\n\nThe macro recognizes arguments by type name:\n\n| Test kind | Supported arguments |\n| --- | --- |\n| Sync and async | `&TestAppContext`, `&mut TestAppContext`, `StdRng` |\n| Async only | `BackgroundExecutor` |\n| Sync only | `&App`, `&mut App` |\n\n`StdRng` is seeded from the current GPUI test seed, and `BackgroundExecutor` is backed by the same deterministic test dispatcher.\n\n### Attribute arguments\n\nUse these forms on `#[gpui::test(arguments)]`:\n\n- No arguments: runs once with seed `0`, unless `SEED` is set.\n- `seed = N`: adds a single explicit seed.\n- `seeds(...)`: adds multiple explicit seeds.\n- `iterations = N`: runs sequential seeds starting at `0` by default.\n- `retries = N`: retries a failing run up to `N` times before surfacing the failure.\n- `on_failure = \"path::to::function\"`: calls the function after final failure, before resuming the panic.\n- `iterations` can be combined with explicit `seed` / `seeds`; explicit seeds are appended to the `0..iterations` range.\n- If the `SEED` environment variable is set, it takes precedence over explicit seeds.\n- With `SEED=N` and `ITERATIONS=M` or `iterations = M`, the harness runs seeds `N..N+M`.\n\n## Environment variables\n\n### GPUI test macro / scheduler execution\n\n- `SEED=<u64>` — chooses the scheduler seed. Use this to reproduce a failure printed as `failing seed: N`. It also seeds injected `StdRng` arguments. For `#[gpui::property_test]`, it controls the scheduler seed and GPUI applies it to the proptest config for deterministic case generation.\n- `ITERATIONS=<usize>` — overrides the `iterations = ...` value at runtime. Use to sweep many seeds without editing the test.\n- `PENDING_TRACES=1` or `PENDING_TRACES=true` — captures and prints pending task traces when the test scheduler panics with `Parking forbidden`. Use this when `run_until_parked()` or teardown reports pending work.\n- `GPUI_RUN_UNTIL_PARKED_LOG=1` — logs when `allow_parking()` is enabled. Use to find tests that explicitly permit parking/pending work.\n- `DEBUG_SCHEDULER=1` — prints scheduler clock/timer debugging from `gpui_scheduler::TestScheduler`.\n\n### General Rust test debugging vars often useful with GPUI tests\n\n- `RUST_BACKTRACE=1` or `RUST_BACKTRACE=full` — show panic backtraces.\n- `RUST_LOG=<filter>` — enable logs when the test initializes logging.\n- `GPUI_HEADLESS=1` — on Linux, starts the headless platform instead of connecting to a display server; useful for tests that otherwise interact with platform/window setup.\n\nPrefer env vars over editing the test when narrowing a reproduction.\n\n## Reproducing a specific GPUI test\n\n1. Identify the package and test name. In a single-package app, drop `-p <crate-name>` from the commands below.\n\n2. Run the narrowest test filter first, skip to 3. if a failing seed is known.\n\n   ```sh\n   cargo -q test -p <crate-name> <test_name> -- --nocapture\n   ```\n\n3. If the failure mentions a seed, rerun exactly that seed.\n\n   ```sh\n   SEED=<seed> cargo -q test -p <crate-name> <test_name> -- --nocapture\n   ```\n\n4. If the failure is flaky and no seed is known, sweep seeds.\n\n   ```sh\n   ITERATIONS=100 cargo -q test -p <crate-name> <test_name> -- --nocapture\n   ```\n\n   When the harness prints `failing seed: <seed>`, switch to `SEED=<seed>` for all future debugging.\n\n5. If the failure is `Parking forbidden`, rerun with pending traces.\n\n   ```sh\n   PENDING_TRACES=1 cargo -q test -p <crate-name> <test_name> -- --nocapture\n   ```\n\n   If a failing seed was printed or is already known, include it too:\n\n   ```sh\n   SEED=<seed> PENDING_TRACES=1 cargo -q test -p <crate-name> <test_name> -- --nocapture\n   ```\n\n   Inspect the pending traces for a task that was spawned but not awaited, detached, completed, or intentionally allowed to park.\n\n6. If timing or timer advancement is involved, prefer GPUI scheduler timers in tests:\n\n   ```rust\n   cx.background_executor().timer(duration).await;\n   ```\n\n   Avoid real-time timers (`async_io::Timer`, `std::thread::sleep`, or any timer driven by the wall clock instead of GPUI's scheduler) in GPUI tests that rely on `run_until_parked()`, because the scheduler can neither see nor advance them.\n\n7. Minimize the reproduction.\n   - Keep the failing `SEED` fixed.\n   - Reduce `ITERATIONS` to `1` or remove it once a seed is known.\n   - Remove unrelated setup only after confirming the same seed still fails.\n   - Preserve scheduler-sensitive awaits/yields; removing them can mask the bug.\n   - If randomness is test-controlled via `StdRng`, log or assert the generated scenario after fixing the scheduler seed.\n\n8. Validate the fix.\n   - Run the fixed seed.\n   - Run a modest seed sweep, e.g. `ITERATIONS=20`, if the failure was scheduler-sensitive.\n   - Run the relevant crate's test filter or broader suite if the touched code has shared behavior.\n\n## Common diagnosis patterns\n\n### Seed-dependent assertion failure\n\nLikely caused by a scheduler interleaving or by `StdRng`-driven test data. Fix `SEED`, reproduce, and inspect which task or generated scenario differs.\n\n### `Parking forbidden`\n\nUsually means a foreground/background task is still pending when the scheduler expected the test to make progress or finish. Look for:\n\n- A task that should be awaited but was dropped.\n- A task that should be detached with error logging.\n- A timer or receiver that is waiting forever.\n- A missing `cx.run_until_parked()` after triggering async work in a test.\n- A missing `cx.advance_clock(...)` to wait for debounced work in a test.\n- Use of non-GPUI timers or executors that the test scheduler cannot drive.\n\nRerun with `PENDING_TRACES=1` before changing code.\n\n### Non-determinism / wrong thread\n\nThe scheduler can report activity from an unexpected thread. Look for work escaping GPUI's foreground/background executors, direct thread spawns, or external async runtimes not controlled by the test dispatcher.\n\n### Tests pass alone but fail in sweeps\n\nUse the failing seed from sweep output. Avoid assuming test order unless the runner is explicitly serial. Check globals, leaked entities/tasks, and state not reset by test initialization.\n\n## Writing GPUI tests\n\n- When fixing a bug, write the regression test first and confirm it fails, then make the fix and confirm the test passes. Drive the real event sequence rather than calling the fixed function directly.\n- Prefer `#[gpui::test]` for tests that need `TestAppContext`, deterministic executors, fake time, or scheduler in",
+      "card": {
+        "title_zh": "GPUI 测试调试",
+        "purpose_zh": "帮助编写、调试和复现基于 GPUI 的测试，涵盖 gpui::test 参数、TestAppContext、调度器种子、ITERATIONS/SEED 复现、parking 失败、泄漏检查与待处理任务追踪。",
+        "does": [
+          "说明如何为 gpui dev-dependency 启用 test-support 特性",
+          "解释 #[gpui::test] 宏支持的函数参数与属性参数",
+          "列出 SEED、ITERATIONS、PENDING_TRACES 等调试环境变量",
+          "给出按种子复现、种子扫描、待处理任务追踪的命令步骤",
+          "归纳种子相关断言失败、Parking forbidden、非确定性等诊断模式",
+          "提供编写 GPUI 测试与最小化复现的建议"
+        ],
+        "inputs": [
+          "GPUI 测试代码与测试名称",
+          "crate 包名",
+          "失败时打印的 seed 值",
+          "环境变量 SEED、ITERATIONS、PENDING_TRACES 等"
+        ],
+        "outputs": [
+          "测试复现与调试步骤",
+          "诊断结论与修复验证建议",
+          "待处理任务追踪输出（PENDING_TRACES 时）"
+        ],
+        "scenarios": [
+          "编写或调试使用 #[gpui::test] 的测试",
+          "复现种子相关的偶发失败",
+          "排查 Parking forbidden 与待处理任务",
+          "排查非确定性或错误线程问题",
+          "定位单独通过但扫描时失败的测试"
+        ],
+        "prerequisites": [
+          "在 gpui 的 dev-dependency 上启用 test-support 特性，且与常规依赖使用相同 GPUI 源码和版本",
+          "test-support 不应放入 [dependencies]",
+          "测试运行于 GPUI 测试平台，无需 gpui_platform 依赖或显示器"
+        ],
+        "limits": [
+          "原文仅覆盖 GPUI 测试相关主题，未涉及其他框架",
+          "部分环境变量如 GPUI_HEADLESS 仅说明在 Linux 上生效",
+          "原文未说明支持的其他宿主或平台范围"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "测试",
+          "代码审查",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Use when writing, debugging, or reproducing tests of GPUI code"
+          },
+          {
+            "field": "does",
+            "quote": "Enable `test-support` on a `gpui` **dev-dependency**, using the same GPUI source and version as the regular dependency"
+          },
+          {
+            "field": "does",
+            "quote": "The macro recognizes arguments by type name"
+          },
+          {
+            "field": "does",
+            "quote": "`SEED=<u64>` — chooses the scheduler seed. Use this to reproduce a failure printed as `failing seed: N`."
+          },
+          {
+            "field": "does",
+            "quote": "If the failure is `Parking forbidden`, rerun with pending traces."
+          },
+          {
+            "field": "does",
+            "quote": "### Seed-dependent assertion failure"
+          },
+          {
+            "field": "does",
+            "quote": "When fixing a bug, write the regression test first and confirm it fails, then make the fix and confirm the test passes."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Keep `test-support` out of `[dependencies]`: it adds test doubles and hooks that production builds should not carry."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Tests run on GPUI's test platform, so they need no `gpui_platform` dependency or display."
+          },
+          {
+            "field": "limits",
+            "quote": "`GPUI_HEADLESS=1` — on Linux, starts the headless platform instead of connecting to a display server"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "cargo -q test -p <crate-name> <test_name> -- --nocapture"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/merge/SKILL.md",
+      "blob_sha": "36dbf2ae0755811de9105eaa44de609793fb1587",
+      "source_url": "https://github.com/zed-industries/gpui/blob/084c9de8a5343bceee6ef5c39368877d31f698d2/.agents/skills/merge/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "merge",
+        "description": "Land a GPUI change on main: rebase onto the latest upstream main, verify locally, open or update the pull request, and watch CI until it passes, fixing failures the change caused. Invoke only when the user has explicitly asked to merge or land the change (Merge Change, /merge, or equivalent wording), not for review, preparation, getting checks to pass, or installing this skill."
+      },
+      "excerpt": "---\nname: merge\ndescription: >-\n  Land a GPUI change on main: rebase onto the latest upstream main, verify\n  locally, open or update the pull request, and watch CI until it passes,\n  fixing failures the change caused. Invoke only when the user has explicitly asked to merge or land the\n  change (Merge Change, /merge, or equivalent wording), not for review,\n  preparation, getting checks to pass, or installing this skill.\ndisable-model-invocation: true\nmetadata:\n  delta-action: land\n---\n\n# Merge a change into GPUI\n\nInvoking this skill is the user's request to merge. Carry it through without\nasking for permission again. Stop and report instead of guessing whenever a\nstep below says to stop.\n\nThe upstream repository is `zed-industries/gpui`. Changes reach `main` only\nthrough a pull request that a maintainer adds to GitHub's merge queue. This\nskill gets the pull request ready and its CI green; it never queues or merges\nthe PR itself. The user may be a maintainer\nworking in the upstream repository or an outside contributor working from a\nfork. Pass `--repo zed-industries/gpui` to every `gh` command that acts on the\npull request or the repository, because `gh` may otherwise default to a fork.\n\n## 1. Check the tools\n\nRequire `git`, `cargo` and an authenticated `gh`:\n\n```sh\ngit --version && cargo --version && gh auth status\n```\n\nStop if any of them fails. `bash` (for `./script/check-todos`) and `npx` (for\nprettier) are optional. If either is missing, note the checks you skipped and\nrely on CI for them.\n\n## 2. Find the remotes and the user's role\n\nRemote names vary, so discover them instead of assuming `origin`:\n\n- **Upstream remote:** run `git remote -v` and pick the remote whose URL points\n  at `zed-industries/gpui` on GitHub, over HTTPS or SSH. If none does, add one\n  named `upstream` with `git remote add upstream https://github.com/zed-industries/gpui`\n  (pick another name if `upstream` is taken).\n- **Role:** `gh api repos/zed-industries/gpui --jq .permissions` shows whether\n  the user can push (`push`) and is a maintainer (`maintain` or `admin`).\n- **Push remote:** if the current branch already tracks a remote branch\n  (`git rev-parse --abbrev-ref --symbolic-full-name @{push}`), push to that\n  remote. Otherwise, a user with push access pushes to the upstream remote. A\n  user without it pushes to the remote whose URL points at their own fork of\n  `zed-industries/gpui` (check with `gh repo view <owner>/<repo> --json isFork,parent`).\n  If they have no fork remote, stop and ask whether to fork the repository\n  with `gh repo fork --remote`; forking creates a repository on their account.\n\nBelow, `<upstream>` and `<push-remote>` stand for the names you found.\n\n## 3. Preflight\n\n1. Run `git fetch <upstream>`, and also `git fetch <push-remote>` if it's\n   different.\n2. Find the change: `git log --oneline <upstream>/main..HEAD` plus any\n   uncommitted work in `git status`.\n3. Commit uncommitted work that belongs to the change. Stop if the worktree\n   holds unrelated work you can't separate safely.\n4. Stop if the change is empty or already on `<upstream>/main`.\n5. A PR should be about one thing (`CONTRIBUTING.md`). Stop if the change\n   mixes unrelated features or refactoring, and suggest how to split it.\n6. If applications using GPUI could notice the change (see the top of\n   `RELEASE_NOTES.md`), make sure it adds an entry under **Unreleased**. Write\n   one from the diff if it's missing and commit it with the change. Once the PR\n   is open, link it from the entry and push that too.\n\n## 4. Branch and rebase\n\n- On `main` or a detached HEAD, create a topic branch with a short descriptive\n  name. Otherwise use the current branch.\n- Run `git rebase <upstream>/main` non-interactively.\n- On conflicts, resolve them when the intended result is clear from both\n  sides, keeping unrelated upstream work intact, then `git rebase --continue`.\n  When the intent is ambiguous, run `git rebase --abort` and report the\n  conflicting files and why you stopped.\n\n## 5. Verify locally\n\nScale the checks to what the change touches. These mirror\n`.github/workflows/run_tests.yml` and `native.yml`.\n\n- Always: `cargo fmt --all -- --check`, and `./script/check-todos` if `bash` is\n  available.\n- Rust changes, on the affected crates (`-p <crate>`):\n  - `cargo clippy --locked --release --all-targets --all-features -- --deny warnings`\n  - `cargo nextest run --locked` if nextest is installed, otherwise\n    `cargo test --locked`.\n  - Follow `AGENTS.md`: build or test on the affected platform target, and\n    check `x11` and `wayland` independently when touching Linux feature gates,\n    e.g. `cargo check --locked -p gpui_platform --no-default-features --features x11`.\n    If you can't build for the affected target here, record it as a testing\n    gap.\n- Docs changes (`docs/`): `npx --yes prettier@3.5.0 --check src/` from `docs/`\n  if `npx` is available.\n- Web gallery changes (`crates/gpui_platform_web/examples/hello_web`): test from that\n  directory; it has its own workspace and toolchain.\n\nNever skip, silence or work around a failing check. Fix failures your change\ncaused and commit the fix. Stop if you can't fix one, and report failures your\nchange didn't cause with evidence.\n\n## 6. Write the pull request\n\nFollow `CONTRIBUTING.md` and `.github/pull_request_template.md`.\n\n- **Title:** follow \"Pull request titles\" in `CONTRIBUTING.md`: prefix with the\n  crate or directory the change centers on (`ci:` for `.github/`), or no prefix\n  for cross-cutting changes, then an imperative, sentence-case description with\n  no trailing period and identifiers in backticks, e.g.\n  `gpui_platform_windows: Apply mouse wheel setting changes without restarting`.\n- **Summary:** what problem the change solves, how, and why it matters. Write\n  it from the diff and the user's request. If the PR already has a summary,\n  keep it and update it only where the change has moved on. Add `Closes #N` for\n  each resolved issue. Public API changes must link the prior discussion.\n- **Testing:** list the checks you actually ran, the platforms and display\n  backends they ran on, and any gaps. Visual changes need screenshots or a\n  video; stop and ask the user for them if none were provided.\n- **Self-review:** tick a box only after the user has confirmed it. Leave it\n  unticked otherwise.\n- If the user isn't a GPUI maintainer, confirm the CLA is signed and that\n  feature or public API work has maintainer agreement in an issue or\n  discussion. Stop if either is missing.\n\n## 7. Push and open the PR\n\n- Push the branch to `<push-remote>`. After a rebase, use\n  `git push --force-with-lease` on this branch only. Never force-push `main`\n  or someone else's branch.\n- Find an existing PR with\n  `gh pr list --repo zed-industries/gpui --head <branch> --state open`. If one\n  exists, update its title or body with `gh pr edit` only where you changed\n  something.\n- Otherwise open one with\n  `gh pr create --repo zed-industries/gpui --base main --head <head> --body-file <file>`,\n  where `<head>` is `<branch>` when pushing to upstream and\n  `<fork-owner>:<branch>` when pushing to a fork.\n\n## 8. Watch CI\n\nThe required check is `tests_pass`, the aggregate job in\n`.github/workflows/run_tests.yml`. If the repository's rulesets now name other\nrequired checks, watch those too.\n\n- Watch all checks on the PR's current head commit with\n  `gh pr checks <number> --repo zed-industries/gpui --watch`, then read the\n  required ones with `--required` once the watch ends. Right after a push,\n  `tests_pass` doesn't exist yet because it runs last, so `--required --watch`\n  exits at once with \"no required checks reported\". Treat that as pending,\n  not as success.\n- Only a successful run on the current head counts. Pending, missing, skipped,\n  cancelled or unverifiable checks never count as success.\n- CI on a first-time contributor's PR may wait for a maintainer to approve the\n  workflow run. Report that as pending, not as a failure.\n- If a check fails, read the failing job's log\n",
+      "card": {
+        "title_zh": "GPUI 变更合并",
+        "purpose_zh": "将 GPUI 变更落到 main：变基到最新上游 main、本地验证、创建或更新 PR，并持续观察 CI 直到通过，修复由该变更引起的失败。",
+        "does": [
+          "检查 git、cargo 与已认证的 gh 是否可用",
+          "发现上游与推送远端，判断用户是否为维护者",
+          "预检变更：提交未提交工作、检查变更是否单一、补写 RELEASE_NOTES 条目",
+          "创建主题分支并变基到上游 main，处理冲突",
+          "按变更范围运行格式、clippy、测试、文档等本地检查",
+          "编写 PR 标题与说明，推送分支并创建或更新 PR，观察 CI 结果"
+        ],
+        "inputs": [
+          "用户明确要求合并或落地变更的指令",
+          "当前仓库工作区与分支状态",
+          "上游仓库 zed-industries/gpui 及推送远端信息",
+          "已认证的 gh 凭据",
+          "变更相关的截图或视频（视觉变更时）"
+        ],
+        "outputs": [
+          "变基后的主题分支",
+          "已推送的远端分支",
+          "创建或更新的拉取请求（标题、摘要、测试说明）",
+          "CI 检查结果报告与失败原因说明"
+        ],
+        "scenarios": [
+          "维护者或外部贡献者准备将 GPUI 变更合入 main",
+          "需要把本地变更变基到最新上游 main 并解决冲突",
+          "需要按仓库规范撰写 PR 标题、摘要与测试说明",
+          "需要观察 PR 的 CI 检查直到通过并修复自身引起的失败"
+        ],
+        "prerequisites": [
+          "已安装 git、cargo，且 gh 已认证",
+          "用户已明确要求合并或落地变更",
+          "外部贡献者需已签署 CLA，功能或公共 API 变更需维护者事先同意",
+          "视觉变更需提供截图或视频"
+        ],
+        "limits": [
+          "该技能不会自行排队或合并 PR，只让 PR 就绪且 CI 通过",
+          "仅在用户明确要求合并时调用，不用于审查、准备或让检查通过",
+          "无法修复的检查失败需停止并报告",
+          "无法在受影响目标平台构建时只能记录为测试缺口",
+          "首次贡献者的 CI 可能需维护者批准工作流运行，只能报告为待定"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "代码审查",
+          "测试",
+          "运维部署",
+          "文档",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Land a GPUI change on main: rebase onto the latest upstream main, verify locally, open or update the pull request, and watch CI until it passes, fixing failures the change caused."
+          },
+          {
+            "field": "does",
+            "quote": "Require `git`, `cargo` and an authenticated `gh`:"
+          },
+          {
+            "field": "does",
+            "quote": "Remote names vary, so discover them instead of assuming `origin`:"
+          },
+          {
+            "field": "does",
+            "quote": "Commit uncommitted work that belongs to the change."
+          },
+          {
+            "field": "does",
+            "quote": "Run `git rebase <upstream>/main` non-interactively."
+          },
+          {
+            "field": "does",
+            "quote": "Scale the checks to what the change touches."
+          },
+          {
+            "field": "does",
+            "quote": "Watch all checks on the PR's current head commit with"
+          },
+          {
+            "field": "inputs",
+            "quote": "Invoking this skill is the user's request to merge."
+          },
+          {
+            "field": "inputs",
+            "quote": "Visual changes need screenshots or a video; stop and ask the user for them if none were provided."
+          },
+          {
+            "field": "outputs",
+            "quote": "Otherwise open one with"
+          },
+          {
+            "field": "outputs",
+            "quote": "If a check fails, read the failing job's log"
+          },
+          {
+            "field": "scenarios",
+            "quote": "The user may be a maintainer working in the upstream repository or an outside contributor working from a fork."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If the user isn't a GPUI maintainer, confirm the CLA is signed and that feature or public API work has maintainer agreement in an issue or discussion."
+          },
+          {
+            "field": "limits",
+            "quote": "This skill gets the pull request ready and its CI green; it never queues or merges the PR itself."
+          },
+          {
+            "field": "limits",
+            "quote": "Invoke only when the user has explicitly asked to merge or land the change (Merge Change, /merge, or equivalent wording), not for review, preparation, getting checks to pass, or installing this skill."
+          },
+          {
+            "field": "limits",
+            "quote": "Never skip, silence or work around a failing check."
+          },
+          {
+            "field": "limits",
+            "quote": "CI on a first-time contributor's PR may wait for a maintainer to approve the workflow run. Report that as pending, not as a failure."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Push the branch to `<push-remote>`. After a rebase, use `git push --force-with-lease` on this branch only."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".agents/skills/pr-review/SKILL.md",
+      "blob_sha": "573449119f5ea2075f1d5b3e0d8e8a9fe0c9f538",
+      "source_url": "https://github.com/zed-industries/gpui/blob/084c9de8a5343bceee6ef5c39368877d31f698d2/.agents/skills/pr-review/SKILL.md",
+      "fetched_at": "2026-12-13T16:02:51.331Z",
+      "generated_at": "2026-12-13T16:02:51.331Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "pr-review",
+        "description": "Review a GPUI pull request by number: check it out, rebase it onto the latest upstream main, explain the problem it solves and the approach it takes, run an agent code review, and rename the Delta thread to \"PR Review <number>: <title>\". Invoke only when the user runs /pr-review <number> or explicitly asks for this workflow."
+      },
+      "excerpt": "---\nname: pr-review\ndescription: >-\n  Review a GPUI pull request by number: check it out, rebase it onto the\n  latest upstream main, explain the problem it solves and the approach it\n  takes, run an agent code review, and rename the Delta thread to\n  \"PR Review <number>: <title>\". Invoke only when the user runs\n  /pr-review <number> or explicitly asks for this workflow.\nargument-hint: <pr-number> [review-level]\ndisable-model-invocation: true\n---\n\n# Review a pull request\n\nArguments: `<pr-number>` (required) and an optional review level\n(`low`, `medium`, `high` or `xhigh`; default `high`). Stop and ask if no PR\nnumber was given.\n\nThe upstream repository is `zed-industries/gpui`. Pass\n`--repo zed-industries/gpui` to every `gh` command. This workflow is read-only\ntoward GitHub: never push, comment, approve, or edit the PR.\n\n## 1. Fetch the PR\n\n1. Find the upstream remote: the one in `git remote -v` whose URL points at\n   `zed-industries/gpui`. Below it is `<upstream>`.\n2. Read the PR metadata:\n\n   ```sh\n   gh pr view <n> --repo zed-industries/gpui --json number,title,author,state,isDraft,baseRefName,headRefName,headRepositoryOwner,body,url,closingIssuesReferences,labels,reviewDecision,commits,files\n   ```\n\n   Stop if the PR doesn't exist. Note if it is closed, merged or a draft, and\n   continue.\n3. Fetch the PR head and the latest main. This works for PRs from forks too:\n\n   ```sh\n   git fetch <upstream> main \"+pull/<n>/head:refs/heads/pr-review/<n>\"\n   ```\n\n## 2. Check out and rebase onto main\n\nIf the repository has a `.jj` directory, use jj:\n\n```sh\njj --no-pager git import\njj --no-pager rebase -b pr-review/<n> -d main@<upstream>\njj --no-pager new pr-review/<n>\n```\n\nOtherwise use git:\n\n```sh\ngit switch pr-review/<n>\ngit rebase <upstream>/main\n```\n\nDon't save or discard uncommitted work in the worktree yourself. If any\nexists, stop and ask first.\n\nIf the rebase conflicts, don't resolve the conflicts. With git, run\n`git rebase --abort` and review the PR at its original base\n(`git switch pr-review/<n>`). With jj, the conflicts are recorded in the\nrebased commits. In both cases, list the conflicting files in the rundown.\nConflicts mean the PR needs an update before it can land.\n\nThen, if the PR touches Rust code, run `cargo check --locked` on the affected\ncrates (`-p <crate>`) to catch breakage that the rebase caused. Report a\nfailure. Don't fix it.\n\n## 3. Understand the change\n\nBefore you write anything, read:\n\n- The PR body and its linked issues\n  (`gh issue view <m> --repo zed-industries/gpui --comments`).\n- The discussion so far:\n  `gh pr view <n> --repo zed-industries/gpui --comments` and inline review\n  comments\n  (`gh api repos/zed-industries/gpui/pulls/<n>/comments --paginate`).\n- The full diff against main (`git diff <upstream>/main...HEAD`, or\n  `jj --no-pager diff --git -r 'main@<upstream>..at'`). Also read the\n  surrounding code that the diff relies on, not only the hunks.\n\n## 4. Give the rundown\n\nPresent this to the user:\n\n- **Problem:** what is broken or missing, who notices it and how, and which\n  platforms or backends it affects. Base this on the issue and the code, not\n  only on the PR description. If the PR's claim doesn't match what the code\n  shows, say so.\n- **Approach:** how the change solves the problem, the key files and types it\n  touches (link to them), and any design choices or alternatives worth\n  noting. Also say whether it follows `AGENTS.md` and `CONTRIBUTING.md`: does\n  it add a `RELEASE_NOTES.md` entry when applications would notice the\n  change, cover every backend, and include a regression test?\n- **Status:** rebase result (clean, conflicting files, or a failed check),\n  draft or open state, existing review decisions, and unresolved reviewer\n  threads.\n\n## 5. Agent review\n\nInvoke the `code-review` skill with the review level on the local rebased\nchange. If the rebase failed, use the original PR head instead. Don't pass\n`--comment`, `--fix` or `--post`. Never use `max` or `ultra` unless the user\nasked for that level. If the `code-review` skill isn't available, spawn one\nreview subagent instead. Give it the diff range and the PR description, not\nyour own conclusions, and ask it for correctness bugs and `AGENTS.md`\nviolations.\n\nPresent the findings after the rundown, most severe first, and add a\none-line verdict.\n\n## 6. Rename the thread\n\nAs the last step, rename this Delta thread with the `delta_thread` tool. Do\nthis even if an earlier step stopped, as long as you have the PR title:\n\n```\nrename current 'PR Review <n>: <title>'\n```\n\nUse the PR title exactly as GitHub shows it. Escape any single quotes in it\nfor the shell-style quoting. If the tool is unavailable, tell the user that\nthe thread wasn't renamed.\n\nLeave the `pr-review/<n>` branch and the checkout in place so that the user\ncan keep exploring.\n",
+      "card": {
+        "title_zh": "GPUI PR 审查流程",
+        "purpose_zh": "按编号审查 GPUI 拉取请求：检出并变基到上游 main，说明问题与方案，运行代码审查，并重命名会话线程。",
+        "does": [
+          "用 gh 读取 PR 元数据、评论与关联 issue",
+          "拉取 PR head 与最新 main，并用 git 或 jj 变基",
+          "对受影响的 Rust crate 运行 cargo check --locked",
+          "整理问题、方案与状态三部分说明",
+          "调用 code-review 技能或子代理做代码审查",
+          "用 delta_thread 工具重命名当前线程"
+        ],
+        "inputs": [
+          "PR 编号（必填）",
+          "审查级别 low/medium/high/xhigh（默认 high）"
+        ],
+        "outputs": [
+          "问题、方案、状态三部分说明",
+          "按严重程度排序的审查发现与一行结论",
+          "重命名后的线程标题"
+        ],
+        "scenarios": [
+          "审查 zed-industries/gpui 仓库的指定 PR",
+          "检查 PR 变基到最新 main 后是否仍可编译",
+          "在合并前获取代码审查意见"
+        ],
+        "prerequisites": [
+          "本地仓库已配置指向 zed-industries/gpui 的上游 remote",
+          "已安装并登录 gh CLI",
+          "工作区无未提交改动，否则需先询问",
+          "Rust 代码需本地有 cargo 环境"
+        ],
+        "limits": [
+          "对 GitHub 只读：不推送、不评论、不批准、不编辑 PR",
+          "变基冲突时不解决冲突，只列出冲突文件",
+          "cargo check 失败只报告不修复",
+          "未给 PR 编号时停止并询问",
+          "code-review 技能不可用时改用单个审查子代理"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "代码审查",
+          "后端",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Review a GPUI pull request by number: check it out, rebase it onto the latest upstream main, explain the problem it solves and the approach it takes, run an agent code review"
+          },
+          {
+            "field": "does",
+            "quote": "gh pr view <n> --repo zed-industries/gpui --json number,title,author,state,isDraft,baseRefName,headRefName,headRepositoryOwner,body,url,closingIssuesReferences,labels,reviewDecision,commits,files"
+          },
+          {
+            "field": "does",
+            "quote": "git fetch <upstream> main \"+pull/<n>/head:refs/heads/pr-review/<n>\""
+          },
+          {
+            "field": "does",
+            "quote": "run `cargo check --locked` on the affected crates"
+          },
+          {
+            "field": "does",
+            "quote": "Invoke the `code-review` skill with the review level on the local rebased change."
+          },
+          {
+            "field": "does",
+            "quote": "rename current 'PR Review <n>: <title>'"
+          },
+          {
+            "field": "inputs",
+            "quote": "Arguments: `<pr-number>` (required) and an optional review level (`low`, `medium`, `high` or `xhigh`; default `high`)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Find the upstream remote: the one in `git remote -v` whose URL points at `zed-industries/gpui`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Don't save or discard uncommitted work in the worktree yourself. If any exists, stop and ask first."
+          },
+          {
+            "field": "limits",
+            "quote": "This workflow is read-only toward GitHub: never push, comment, approve, or edit the PR."
+          },
+          {
+            "field": "limits",
+            "quote": "If the rebase conflicts, don't resolve the conflicts."
+          },
+          {
+            "field": "limits",
+            "quote": "Report a failure. Don't fix it."
+          },
+          {
+            "field": "limits",
+            "quote": "Stop and ask if no PR number was given."
+          },
+          {
+            "field": "limits",
+            "quote": "If the `code-review` skill isn't available, spawn one review subagent instead."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "git switch pr-review/<n>"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "gh api repos/zed-industries/gpui/pulls/<n>/comments --paginate"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
