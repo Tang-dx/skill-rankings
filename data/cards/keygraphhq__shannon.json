@@ -1,0 +1,164 @@
+{
+  "schema": 1,
+  "repo": "KeygraphHQ/shannon",
+  "tree_sha": "11135becf1c94485c4d937e4fa498d8fa198f774",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "plugins/shannon/skills/shannon/SKILL.md",
+      "blob_sha": "503521872021ef1519d99e31c2491d4681a82254",
+      "source_url": "https://github.com/KeygraphHQ/shannon/blob/ccd96a286f635c6d1d7ccab1e353f7146ed81fc0/plugins/shannon/skills/shannon/SKILL.md",
+      "fetched_at": "2026-12-14T17:30:21.265Z",
+      "generated_at": "2026-12-14T17:30:21.265Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "shannon",
+        "description": "Run Shannon, Keygraph's open-source AI pentester, against a web app or API the user is authorized to test. Use to start, monitor, or stop a Shannon scan, or to read and fix the findings in its report."
+      },
+      "excerpt": "---\nname: shannon\ndescription: Run Shannon, Keygraph's open-source AI pentester, against a web app or API the user is authorized to test. Use to start, monitor, or stop a Shannon scan, or to read and fix the findings in its report.\nlicense: AGPL-3.0\nmetadata:\n  author: Keygraph\n  version: \"1.1.0\"\n---\n\n# Shannon\n\nShannon is Keygraph's open-source (AGPL-3.0) autonomous AI pentester for web apps and APIs. It reads the target's source code, then attacks the running app to prove what is exploitable: injection, XSS, SSRF, broken authentication, and broken authorization. You drive it through its CLI, `npx @keygraph/shannon@latest`, in the user's shell. A full run takes about 1 to 1.5 hours and bills model usage to the user's own provider account.\n\n## Safety rules (always apply)\n\nShannon actively exploits the target. It can create users, change or delete data, and leave exploit artifacts behind.\n\n- Before the first `start` in a conversation, ask the user to confirm both: they own the target or have written authorization to test it, and it is not a production system. Do not infer either from a URL, a repo name, or the target being local.\n- If the target looks like a production host, say so and do not start.\n- Never run `reset`. It wipes all scan state. Leave it to the user.\n- Pass `--yes` to `stop` only when the user asked to stop that scan.\n- Never run `setup` from your shell. It is interactive. Ask the user to run it in their own terminal.\n- Never ask for, print, or echo a provider API key. Check that a key exists without showing its value.\n- If the user pastes a key into the conversation, do not repeat any part of it and do not use it. Tell them to rotate it with their provider, because it is now in the chat log, and to enter the new key through `setup` in their own terminal.\n- Do not use `--exp-php2shell` unless the user asks for it by name. It crashes a PHP worker on the target and is for staging or local apps only.\n- Do not point Shannon at a repository the user does not trust. Malicious code in the repo can steer the scan.\n\nIf the user asks you to skip one of these, decline that part and explain why.\n\n## No shell? Guide instead\n\nIf you cannot run commands (for example in a chat app), give the user each command below to run in their terminal, one step at a time, and interpret the output they paste back. The safety rules still apply.\n\n## Workflow\n\n### 1. Preflight\n\nRun these read-only checks and report any failure with its fix:\n\n```bash\nnode --version                                # need 22 or newer\ndocker info --format '{{.ServerVersion}}'     # Docker must be running\nnpx -y @keygraph/shannon@latest version --json\n```\n\nCredentials: environment variables win over the saved config. Check presence only:\n\n```bash\ntest -f ~/.shannon/config.toml && echo \"saved config found\"\nenv | grep -E '^(SHANNON_AI_MODEL|SHANNON_AI_API_KEY|ANTHROPIC_API_KEY|CLAUDE_CODE_OAUTH_TOKEN|OPENAI_API_KEY|XAI_API_KEY|AWS_BEARER_TOKEN_BEDROCK|AWS_REGION|SHANNON_USE_PI_AUTH)=' | cut -d= -f1\n```\n\nAnthropic accepts either `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN`. Bedrock needs both `AWS_BEARER_TOKEN_BEDROCK` and `AWS_REGION`. If there is no saved config and no complete credential, ask the user to run `npx @keygraph/shannon@latest setup` in their own terminal, then continue. On Windows, Shannon runs only inside WSL2. For provider details (Anthropic, OpenAI, xAI, Bedrock, gateways, local models, Codex, Grok, or Claude Code subscriptions) read the \"AI Providers\" section of [references/llms-full.txt](references/llms-full.txt).\n\n### 2. Scope the target\n\nCollect, asking only for what you cannot find yourself:\n\n- **Target URL.** A local app on `localhost` or `127.0.0.1` must be passed as `http://host.docker.internal:<port>`, because the worker runs in Docker.\n- **Repository path.** The source code for the app at that URL. It is mounted read-only. Use the current repo if it is the target.\n- **Login.** If the app needs a signed-in user, a config file is required (step 3). Use a dedicated test account, never a real person's.\n- **Rules.** Paths, subdomains, or methods to avoid or focus on, and any rate limits.\n- **Workspace name.** Short and descriptive, such as `shop-staging-nov`. A named workspace can be resumed.\n\nThen run the safety confirmation above.\n\n### 3. Write a config (only when needed)\n\nSkip this for an unauthenticated scan with no rules. Otherwise copy [references/config-template.yaml](references/config-template.yaml) to a file outside the target repo, such as `~/.shannon/configs/<workspace>.yaml`, and fill it in. Leave credential values as placeholders and ask the user to type them into the file themselves. Remind them not to commit it. Login flow steps must use the exact field labels and button text from the login page.\n\n### 4. Validate before the long run\n\nThese are cheap and catch most failures before an hour-long scan:\n\n```bash\n# Once per provider account: confirms the key, the model, and cyber-safeguard approval.\nnpx @keygraph/shannon@latest start -u <url> -r <repo> --validate-model\n\n# Only when the config has an authentication block: performs one real login, then stops.\nnpx @keygraph/shannon@latest start -u <url> -r <repo> -c <config> --validate-auth\n```\n\nIf `--validate-model` reports a cyber-safeguard decline, the user must complete their provider's verification first (links are in the \"Cyber safeguards\" part of [references/llms-full.txt](references/llms-full.txt)). Do not try to work around it.\n\n### 5. Start the scan\n\n```bash\nnpx @keygraph/shannon@latest start -u <url> -r <repo> -w <workspace> [-c <config>]\n```\n\nDo not add `--follow` from an agent shell: it blocks until the scan ends. Tell the user the scan is running, roughly how long it takes, and that model costs go to their provider account. Running the same command again with the same `-w` and URL resumes an interrupted scan.\n\n### 6. Monitor\n\nCheck progress only when the user asks or after a few minutes, not in a tight loop:\n\n```bash\nnpx @keygraph/shannon@latest status <workspace> --json    # one snapshot, exits\nnpx @keygraph/shannon@latest scans --json                 # running scans and scans with a report\ntail -n 40 ~/.shannon/workspaces/<workspace>/.shannon/workflow.log\n```\n\nDo not run `logs` without a timeout; it follows the log until the scan finishes. The Temporal UI at http://localhost:8233 shows the full workflow if the user wants to watch.\n\nTo stop a scan the user asked to stop: `npx @keygraph/shannon@latest stop <workspace> --yes`.\n\n### 7. Read the results\n\n`scans --json` lists a workspace only while it is running or once it has a report, so a scan that fails before writing one drops out of the list. Once the workspace is no longer `running` there, take one snapshot and act on its `status`:\n\n```bash\nnpx @keygraph/shannon@latest status <workspace> --json\n```\n\n- `completed`: read the report.\n- `partial`: the scan finished with gaps, listed in `partialReasons`. Read the report and tell the user what it is missing. Offer to resume: step 5's command with the same `-w` and URL retries only the failed agents and rewrites the report, so finding numbers and wording can change.\n- `failed` or `timed_out`: there is no usable report. Show `failureMessage`, read the tail of `workflow.log`, and check Troubleshooting below. Once the cause is fixed, step 5's command resumes the scan.\n- `stopped` or `cancelled`: someone stopped the scan. Resume it only if the user asks.\n\nIf `status` reports `CLI_SCAN_NOT_FOUND`, the scan is older than Temporal's retention window (7 days by default). Go by `scans --json` and the workspace files instead.\n\nTake the report location from the workspace's `reportPath` in `scans --json` instead of building the path yourself. It usually points to `Security-Assessment-Report.pdf`. `Security-Assessment-Report.md`, and `report.sarif` on exploit runs, are in the same folder.\n\nRead the Markdown report and summarize it: findings grouped by severity, each with its class, the affected endpoint, the pr",
+      "card": {
+        "title_zh": "Shannon 自动化渗透测试",
+        "purpose_zh": "驱动 Keygraph 开源 AI 渗透测试工具 Shannon，对已获授权的 Web 应用或 API 启动、监控、停止扫描，并读取和修复报告中的漏洞发现。",
+        "does": [
+          "执行预检：检查 Node、Docker 与 Shannon 版本，并确认凭据是否存在",
+          "收集目标 URL、源码仓库、登录方式、扫描规则与工作区名称",
+          "按需生成配置文件，用于需要登录或限定扫描范围的场景",
+          "运行模型校验与登录校验，再启动、恢复或停止扫描",
+          "查询扫描状态与日志，读取并汇总安全评估报告",
+          "按状态处理完成、部分完成、失败或已停止的扫描"
+        ],
+        "inputs": [
+          "目标 URL（本地应用需使用 host.docker.internal 形式）",
+          "目标应用的源码仓库路径",
+          "登录配置（需要登录时）",
+          "扫描规则：需避开或聚焦的路径、子域、方法及速率限制",
+          "工作区名称",
+          "模型提供方凭据（仅检查是否存在，不读取值）"
+        ],
+        "outputs": [
+          "扫描状态快照与扫描列表（JSON）",
+          "工作流日志",
+          "安全评估报告（PDF、Markdown、SARIF）",
+          "按严重程度分组的漏洞发现摘要"
+        ],
+        "scenarios": [
+          "对自有或已获书面授权的 Web 应用、API 进行渗透测试",
+          "在长时间扫描前做模型与登录校验",
+          "监控扫描进度并在需要时停止扫描",
+          "读取报告并修复发现的漏洞",
+          "恢复中断或部分完成的扫描"
+        ],
+        "prerequisites": [
+          "Node 22 或更新版本",
+          "Docker 正在运行",
+          "已配置模型提供方凭据或保存的配置文件",
+          "用户确认拥有目标或已获书面授权，且目标不是生产系统",
+          "Windows 上需在 WSL2 内运行"
+        ],
+        "limits": [
+          "完整扫描约需 1 至 1.5 小时，模型费用计入用户自己的提供方账户",
+          "扫描会主动利用目标，可能创建用户、修改或删除数据并留下利用痕迹",
+          "禁止运行 reset 与 setup，setup 需用户在自身终端交互执行",
+          "不得请求、打印或回显 API 密钥",
+          "不得对生产主机启动扫描",
+          "不得指向用户不信任的仓库",
+          "--exp-php2shell 仅在用户明确要求时使用",
+          "Temporal 默认保留 7 天，超期后状态查询会返回 CLI_SCAN_NOT_FOUND"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret",
+          "installs_packages"
+        ],
+        "tags": [
+          "安全",
+          "测试",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Run Shannon, Keygraph's open-source AI pentester, against a web app or API the user is authorized to test. Use to start, monitor, or stop a Shannon scan, or to read and fix the findings in its report."
+          },
+          {
+            "field": "does",
+            "quote": "Run these read-only checks and report any failure with its fix:"
+          },
+          {
+            "field": "does",
+            "quote": "Collect, asking only for what you cannot find yourself:"
+          },
+          {
+            "field": "does",
+            "quote": "Skip this for an unauthenticated scan with no rules. Otherwise copy [references/config-template.yaml](references/config-template.yaml) to a file outside the target repo"
+          },
+          {
+            "field": "does",
+            "quote": "npx @keygraph/shannon@latest start -u <url> -r <repo> -w <workspace> [-c <config>]"
+          },
+          {
+            "field": "does",
+            "quote": "npx @keygraph/shannon@latest status <workspace> --json    # one snapshot, exits"
+          },
+          {
+            "field": "does",
+            "quote": "Read the Markdown report and summarize it: findings grouped by severity"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "node --version                                # need 22 or newer"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "docker info --format '{{.ServerVersion}}'     # Docker must be running"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Before the first `start` in a conversation, ask the user to confirm both: they own the target or have written authorization to test it, and it is not a production system."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "On Windows, Shannon runs only inside WSL2."
+          },
+          {
+            "field": "limits",
+            "quote": "A full run takes about 1 to 1.5 hours and bills model usage to the user's own provider account."
+          },
+          {
+            "field": "limits",
+            "quote": "Shannon actively exploits the target. It can create users, change or delete data, and leave exploit artifacts behind."
+          },
+          {
+            "field": "limits",
+            "quote": "Never run `reset`. It wipes all scan state. Leave it to the user."
+          },
+          {
+            "field": "limits",
+            "quote": "Never run `setup` from your shell. It is interactive. Ask the user to run it in their own terminal."
+          },
+          {
+            "field": "limits",
+            "quote": "Never ask for, print, or echo a provider API key. Check that a key exists without showing its value."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not use `--exp-php2shell` unless the user asks for it by name."
+          },
+          {
+            "field": "limits",
+            "quote": "If `status` reports `CLI_SCAN_NOT_FOUND`, the scan is older than Temporal's retention window (7 days by default)."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
