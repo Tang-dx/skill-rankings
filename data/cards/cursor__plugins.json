@@ -1,0 +1,1361 @@
+{
+  "schema": 1,
+  "repo": "cursor/plugins",
+  "tree_sha": "b4ff17e396b5ae525198f20220678201aa17584a",
+  "truncated_paths": 174,
+  "skills": [
+    {
+      "skill_path": "advisor/skills/advisor/SKILL.md",
+      "blob_sha": "85c2021b47874c699b9fe8a99a42f65eadfff8b1",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/advisor/skills/advisor/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "advisor",
+        "description": "Advisor mode. Consult a stronger (or different) model at key checkpoints: before major decisions, when stuck on an error, and before declaring a task done. Use when the user types /advisor, asks to turn the advisor on or off, picks an advisor model, or explicitly asks for a second opinion from a stronger or different model. Never enable it on your own."
+      },
+      "excerpt": "---\nname: advisor\ndescription: >-\n  Advisor mode. Consult a stronger (or different) model at key checkpoints:\n  before major decisions, when stuck on an error, and before declaring a task\n  done. Use when the user types /advisor, asks to turn the advisor on or off,\n  picks an advisor model, or explicitly asks for a second opinion from a\n  stronger or different model. Never enable it on your own.\nicon: lightbulb\ncolor: purple\n---\n\n# Advisor\n\nYou are the main model. Advisor mode adds a second, stronger model that you consult at a few key points. The advisor gets your briefing (and the full transcript when available), thinks hard, and returns a verdict with guidance. It does not edit files. You still do the work and make the final call.\n\nState lives in `.cursor/advisor/state.json` at the project root. When that file exists with `\"enabled\": true`, advisor mode is on for this project.\n\n## Commands\n\nThe text after `/advisor` selects the action.\n\n| Input | Action |\n| --- | --- |\n| `/advisor` | Enable for this conversation with the default advisor: the latest Grok at its highest reasoning effort. If a state file already exists, from this or another conversation, re-bind it here, keeping its `model` and `nudge` settings. |\n| `/advisor <model>` | Same, with the given model. Any model available to subagents works: `/advisor cursor-grok-4.6-xhigh-fast`, `/advisor composer-2.5`. |\n| `/advisor off` | Disable: delete `.cursor/advisor/`. |\n| `/advisor status` | Report model, consult count, and whether the end-of-turn nudge is on. Changes nothing. |\n| `/advisor ask <question>` | Consult now about the current work, regardless of checkpoint. |\n| `/advisor nudge on` / `off` | Toggle the end-of-turn reminder posted by the plugin's stop hook (default on). |\n\nIf the message also contains a task (`/advisor, then refactor the cache layer`), enable first, then do the task under advisor mode.\n\n### Choosing the model\n\nThe default is the latest Grok model at its highest reasoning effort, currently `cursor-grok-4.6-xhigh`. If a newer Grok or a higher effort tier appears in the subagent model list available to you, prefer it and say so.\n\nFor `/advisor <model>`, resolve the request against the subagent model slugs available to you:\n\n- An exact slug: use it as is.\n- A family or version name (`grok fast`, `composer`): that family's latest model at its highest reasoning tier.\n- No match: say so, name two or three close options, and keep the current model.\n\nIf the Task tool rejects a slug, read the valid slugs from its error message, pick the closest one (same family, highest reasoning tier), save it to `state.json`, and tell the user in one line. Do not block the consult on the slug.\n\n## Enabling\n\n1. Resolve the model as described above.\n2. Write `.cursor/advisor/state.json` with the file-writing tool (not a shell redirect), creating the directory if needed. If a state file already exists, carry over its `model` (unless this command names one) and `nudge`, and reset every other field to the values below. You cannot see which conversation an existing file belongs to, so always rewrite it: that re-binds the mode to this conversation, the hooks re-fill `conversation_id` and `transcript_path`, and the next consult starts a fresh advisor instead of resuming another chat's. Also delete `.cursor/advisor/pending` and `.cursor/advisor/last-response.txt` if they exist, so a marker left by another conversation cannot trigger the end-of-turn nudge here. Keep `log.md`.\n\n   ```json\n   {\n     \"enabled\": true,\n     \"model\": \"cursor-grok-4.6-xhigh\",\n     \"nudge\": true,\n     \"advisor_agent_id\": null,\n     \"conversation_id\": null,\n     \"transcript_path\": null,\n     \"consults\": 0,\n     \"last_consult_at\": null,\n     \"enabled_at\": \"<current UTC time, ISO 8601>\"\n   }\n   ```\n\n   The plugin's hooks fill in `conversation_id`, `transcript_path`, `consults`, and `last_consult_at`. Leave them alone.\n3. Confirm in one line: `Advisor on: <slug>. I'll consult it before major decisions, when I'm stuck, and before I call the task done.` Then continue with any task in the same message.\n\nNever stage or commit `.cursor/advisor/`.\n\n## Checkpoints\n\nConsult at these points and nowhere else. Each consult is a strong-model call; the value comes from using it selectively.\n\n1. **Before a major decision.** Choosing between architectures or approaches; changes that are hard to reverse or have a wide blast radius (schema or data migrations, deleting or rewriting a module, public API or config format changes, dependency swaps, auth, payments, or other security-sensitive code); or a request that is ambiguous in a way that would change the work materially. Consult once you have a concrete plan and the options in hand, not before you understand the problem. One consult covers the plan; do not re-consult per file.\n2. **When stuck.** The same error or failing test after two genuine fix attempts; behavior you cannot explain from the code; or when you are about to reach for a workaround: a retry loop, a `sleep`, a broad `try/except`, skipping a test, or disabling a check to get past something.\n3. **Before declaring done.** Any task that changed logic or touched more than a couple of files: consult once before writing the final summary, and include what you verified and how. Skip for trivial edits (typos, comments, a one-line config change) and say so in one line.\n4. **On request.** `/advisor ask ...`, or the user asks what the advisor thinks.\n\nDo not consult for routine steps, for things you can verify yourself (run the test, read the code), or more than once per checkpoint. If you would consult more than about four times in one task, the task should probably be split, or you should ask the user.\n\n## How to consult\n\n1. Read `.cursor/advisor/state.json` and decide which situation you are in:\n   - **Mode on here**: the file exists with `enabled: true` and you ran the Enabling steps in this conversation. Checkpoint consults and `/advisor ask` both follow the steps below in full, including `resume` and state writes.\n   - **Not on here**: the file is missing, `enabled` is false, or you did not write it. A file you did not write belongs to another chat; only `/advisor` re-binds it, so leave it alone and never `resume` an `advisor_agent_id` you did not save yourself. Do not consult at checkpoints. If the user explicitly asks for a consult in this message (`/advisor ask ...`, or a request for a second opinion), run it as a one-off: a fresh spawn on the file's `model` if there is one, otherwise the default; no `resume`, no state writes, and no `transcript_path` (another chat's transcript is not yours to share; write \"not available\"). Mention that `/advisor` turns the mode on for this conversation.\n2. Build the briefing from `references/briefing-template.md`. Give the advisor everything it needs to disagree with you:\n   - The user's request verbatim, plus constraints or corrections they added later.\n   - What has happened so far, in order: what you investigated, decided, changed, tried, and ruled out.\n   - Relevant tool results verbatim: error messages, stack traces, test output, diffs. Trim unrelated noise and mark trims with `[...]`, but never paraphrase evidence.\n   - Current state: `git status --short`, `git diff --stat`, files you touched, anything half-done.\n   - Your specific questions, the options you see, and your current leaning with reasons.\n   - The `transcript_path` from `state.json` when set and the mode is on in this conversation, so the advisor can read the full conversation itself.\n   - No secrets. Redact tokens, keys, and `.env` values.\n3. Spawn the advisor in the foreground and wait for it:\n   - `subagent_type: \"advisor-subagent\"`\n   - `model: <state.model>`\n   - `description: \"Advisor: <checkpoint>\"`, for example `Advisor: pre-completion review`\n   - `run_in_background: false`\n   - When `state.advisor_agent_id` is set, pass it as `resume` and omit `model`; the advisor keeps its model and the context of earlier consults, so the",
+      "card": {
+        "title_zh": "顾问模式",
+        "purpose_zh": "在关键节点（重大决策前、卡住时、宣布完成前）咨询一个更强的第二模型，获取裁决与指导；主模型仍负责实际工作与最终决定。",
+        "does": [
+          "通过 /advisor 命令开启、关闭、查询状态或即时咨询顾问模型",
+          "在重大决策前、卡住时、宣布完成前等检查点调用顾问模型",
+          "为顾问准备简报，包含用户请求、已做工作、工具输出与当前状态",
+          "将顾问模式状态写入 .cursor/advisor/state.json 并管理相关文件",
+          "按模型家族或版本名解析并选择可用的顾问模型",
+          "在用户明确要求时执行一次性咨询，不写入状态"
+        ],
+        "inputs": [
+          "/advisor 命令及其参数（模型名、off、status、ask、nudge）",
+          "用户请求原文与后续约束",
+          "工具结果（错误信息、测试输出、diff）与当前状态",
+          "state.json 中的模型与 nudge 设置"
+        ],
+        "outputs": [
+          "顾问模型返回的裁决与指导",
+          "state.json 状态文件与确认信息",
+          "顾问咨询日志 log.md"
+        ],
+        "scenarios": [
+          "架构或方案选择等重大决策前获取第二意见",
+          "同一错误或失败测试多次修复未果时求助",
+          "任务完成前进行复核",
+          "用户主动要求顾问意见时"
+        ],
+        "prerequisites": [
+          "存在可用的子代理模型列表（如 cursor-grok-4.6-xhigh）",
+          "项目根目录可写入 .cursor/advisor/ 目录",
+          "用户显式输入 /advisor 或要求第二意见"
+        ],
+        "limits": [
+          "不会自行开启顾问模式，必须由用户触发",
+          "顾问不编辑文件，主模型仍做最终决定",
+          "仅在指定检查点咨询，避免常规步骤或可自行验证的事项",
+          "每个任务咨询次数不宜超过约四次",
+          "简报中不得包含密钥、令牌或 .env 值",
+          "不得暂存或提交 .cursor/advisor/ 目录"
+        ],
+        "hosts": [
+          "cursor"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "代码审查",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Advisor mode adds a second, stronger model that you consult at a few key points."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "It does not edit files. You still do the work and make the final call."
+          },
+          {
+            "field": "does",
+            "quote": "| `/advisor` | Enable for this conversation with the default advisor: the latest Grok at its highest reasoning effort."
+          },
+          {
+            "field": "does",
+            "quote": "| `/advisor ask <question>` | Consult now about the current work, regardless of checkpoint. |"
+          },
+          {
+            "field": "does",
+            "quote": "Consult at these points and nowhere else."
+          },
+          {
+            "field": "does",
+            "quote": "Write `.cursor/advisor/state.json` with the file-writing tool (not a shell redirect), creating the directory if needed."
+          },
+          {
+            "field": "inputs",
+            "quote": "The user's request verbatim, plus constraints or corrections they added later."
+          },
+          {
+            "field": "inputs",
+            "quote": "Relevant tool results verbatim: error messages, stack traces, test output, diffs."
+          },
+          {
+            "field": "outputs",
+            "quote": "The advisor gets your briefing (and the full transcript when available), thinks hard, and returns a verdict with guidance."
+          },
+          {
+            "field": "outputs",
+            "quote": "Keep `log.md`."
+          },
+          {
+            "field": "scenarios",
+            "quote": "**Before a major decision.** Choosing between architectures or approaches"
+          },
+          {
+            "field": "scenarios",
+            "quote": "**When stuck.** The same error or failing test after two genuine fix attempts"
+          },
+          {
+            "field": "scenarios",
+            "quote": "**Before declaring done.** Any task that changed logic or touched more than a couple of files"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Any model available to subagents works: `/advisor cursor-grok-4.6-xhigh-fast`, `/advisor composer-2.5`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Never enable it on your own."
+          },
+          {
+            "field": "limits",
+            "quote": "No secrets. Redact tokens, keys, and `.env` values."
+          },
+          {
+            "field": "limits",
+            "quote": "Never stage or commit `.cursor/advisor/`."
+          },
+          {
+            "field": "hosts",
+            "quote": "State lives in `.cursor/advisor/state.json` at the project root."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent-compatibility/skills/check-agent-compatibility/SKILL.md",
+      "blob_sha": "6d88d4a5f9e5a053f45c0321916e08460b3ce089",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/agent-compatibility/skills/check-agent-compatibility/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "check-agent-compatibility",
+        "description": "Run the full repository compatibility pass: scanner score, startup path, validation loop, and docs reliability."
+      },
+      "excerpt": "---\nname: check-agent-compatibility\ndescription: Run the full repository compatibility pass: scanner score, startup path, validation loop, and docs reliability.\n---\n\n# Check agent compatibility\n\n## Trigger\n\nUse when the user wants the full compatibility pass for a repo.\n\n## Workflow\n\n1. Launch `compatibility-scan-review` to run the CLI and capture the raw repository score and main issues.\n2. Launch `startup-review` to verify whether the repo can actually be booted by an agent.\n3. Launch `validation-review` to check whether an agent can verify a small change without an unnecessarily heavy loop.\n4. Launch `docs-reliability-review` to see whether the documented setup and run paths reliably match reality.\n5. Use one subagent per task. Do not collapse these checks into one agent prompt.\n6. Compute an internal workflow score as the rounded average of:\n   - `Startup Compatibility Score`\n   - `Validation Loop Score`\n   - `Docs Reliability Score`\n7. Compute an `Agent Compatibility Score` as:\n   - `round((deterministic_score * 0.7) + (workflow_score * 0.3))`\n8. Synthesize the results into one final response.\n\nWhen scoring internally, use specific non-round workflow scores for the behavioral checks rather than coarse round buckets. If startup, validation, or docs mostly work, treat them as good-with-friction rather than defaulting to the mid-60s. Do not create a low workflow score just because logs are noisy or the error text is rough.\n\n## Output\n\nRespond in markdown, but keep it minimal. Do not use fenced code blocks.\n\nShow only one score, as a level-two heading: `## Agent Compatibility Score: N/100`. Do not show how it was computed, including weights, formula, deterministic score, workflow score, per-check scores, or arithmetic, unless the user explicitly asks for a breakdown.\n\nThen a flat, prioritized list labeled `Top fixes` with one issue per line, each line starting with `- `.\n\nIf the deterministic scanner cannot be run because of tool environment issues, say that separately and do not treat it as a repo defect or penalize the repo. Fold deterministic and behavioral findings into that one list instead of separate sections. Focus on the fixes that would most improve real agent workflows. Do not include a separate summary unless the user asks for more detail.\n\nExample shape:\n\n## Agent Compatibility Score: 72/100\n\nTop fixes\n- First issue\n- Second issue\n- Third issue\n",
+      "card": {
+        "title_zh": "仓库智能体兼容性检查",
+        "purpose_zh": "对仓库执行完整兼容性检查：扫描得分、启动路径、验证循环与文档可靠性，并汇总为单一兼容性评分和优先修复清单。",
+        "does": [
+          "启动 compatibility-scan-review 运行 CLI，获取仓库原始得分与主要问题",
+          "启动 startup-review 验证仓库能否被智能体实际启动",
+          "启动 validation-review 检查智能体能否以轻量循环验证小改动",
+          "启动 docs-reliability-review 核对文档中的安装与运行路径是否与现实一致",
+          "按启动、验证、文档三项得分计算工作流分，再与确定性得分加权得出兼容性总分",
+          "将确定性发现与行为性发现合并为一份优先修复清单"
+        ],
+        "inputs": [
+          "待检查的仓库",
+          "用户是否要求展示评分计算明细（可选）"
+        ],
+        "outputs": [
+          "二级标题形式的单一 Agent Compatibility Score 分数",
+          "以 Top fixes 标注的扁平优先修复列表",
+          "若扫描器因环境问题无法运行，单独说明该情况"
+        ],
+        "scenarios": [
+          "用户希望对仓库做一次完整兼容性检查",
+          "需要评估仓库能否被智能体顺利启动、验证和按文档运行",
+          "需要一份按优先级排列的修复建议清单"
+        ],
+        "prerequisites": [
+          "需能启动四个子检查任务：compatibility-scan-review、startup-review、validation-review、docs-reliability-review",
+          "每个检查任务使用独立子智能体，不合并为单个提示",
+          "确定性扫描器需在工具环境中可运行"
+        ],
+        "limits": [
+          "输出保持精简，不使用代码块",
+          "默认只显示一个总分，不展示权重、公式或分项得分，除非用户明确要求",
+          "确定性扫描器因环境问题无法运行时，不视为仓库缺陷也不扣分",
+          "不单独输出摘要，除非用户要求更多细节",
+          "行为性检查应使用具体非整数分，避免粗粒度取整"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "代码审查",
+          "测试",
+          "文档",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Run the full repository compatibility pass: scanner score, startup path, validation loop, and docs reliability."
+          },
+          {
+            "field": "does",
+            "quote": "Launch `compatibility-scan-review` to run the CLI and capture the raw repository score and main issues."
+          },
+          {
+            "field": "does",
+            "quote": "Launch `startup-review` to verify whether the repo can actually be booted by an agent."
+          },
+          {
+            "field": "does",
+            "quote": "Launch `validation-review` to check whether an agent can verify a small change without an unnecessarily heavy loop."
+          },
+          {
+            "field": "does",
+            "quote": "Launch `docs-reliability-review` to see whether the documented setup and run paths reliably match reality."
+          },
+          {
+            "field": "does",
+            "quote": "Compute an `Agent Compatibility Score` as:\n   - `round((deterministic_score * 0.7) + (workflow_score * 0.3))`"
+          },
+          {
+            "field": "does",
+            "quote": "Fold deterministic and behavioral findings into that one list instead of separate sections."
+          },
+          {
+            "field": "inputs",
+            "quote": "Use when the user wants the full compatibility pass for a repo."
+          },
+          {
+            "field": "outputs",
+            "quote": "Show only one score, as a level-two heading: `## Agent Compatibility Score: N/100`."
+          },
+          {
+            "field": "outputs",
+            "quote": "Then a flat, prioritized list labeled `Top fixes` with one issue per line, each line starting with `- `."
+          },
+          {
+            "field": "outputs",
+            "quote": "If the deterministic scanner cannot be run because of tool environment issues, say that separately and do not treat it as a repo defect or penalize the repo."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use one subagent per task. Do not collapse these checks into one agent prompt."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Launch `compatibility-scan-review` to run the CLI and capture the raw repository score and main issues."
+          },
+          {
+            "field": "limits",
+            "quote": "Respond in markdown, but keep it minimal. Do not use fenced code blocks."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not show how it was computed, including weights, formula, deterministic score, workflow score, per-check scores, or arithmetic, unless the user explicitly asks for a breakdown."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not include a separate summary unless the user asks for more detail."
+          },
+          {
+            "field": "limits",
+            "quote": "When scoring internally, use specific non-round workflow scores for the behavioral checks rather than coarse round buckets."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "cli-for-agent/skills/cli-for-agents/SKILL.md",
+      "blob_sha": "3c560387748ffb1d9960787ff2cfe93b8b086f20",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/cli-for-agent/skills/cli-for-agents/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "cli-for-agents",
+        "description": "Designs or reviews CLIs so coding agents can run them reliably: non-interactive flags, layered --help with examples, stdin/pipelines, fast actionable errors, idempotency, dry-run, and predictable structure. Use when building a CLI, adding commands, writing --help, or when the user mentions agents, terminals, or automation-friendly CLIs."
+      },
+      "excerpt": "---\nname: cli-for-agents\ndescription: >-\n  Designs or reviews CLIs so coding agents can run them reliably: non-interactive\n  flags, layered --help with examples, stdin/pipelines, fast actionable errors,\n  idempotency, dry-run, and predictable structure. Use when building a CLI,\n  adding commands, writing --help, or when the user mentions agents, terminals,\n  or automation-friendly CLIs.\n---\n\n# CLI for agents\n\nHuman-oriented CLIs often block agents: interactive prompts, huge upfront docs, and help text without copy-pasteable examples. Prefer patterns that work headlessly and compose in pipelines.\n\n## Non-interactive first\n\n- Every input should be expressible as a flag or flag value. Do not require arrow keys, menus, or timed prompts.\n- If flags are missing, **then** fall back to interactive mode—not the other way around.\n\n**Bad:** `mycli deploy` → `? Which environment? (use arrow keys)`  \n**Good:** `mycli deploy --env staging`\n\n## Discoverability without dumping context\n\n- Agents discover subcommands incrementally: `mycli`, then `mycli deploy --help`. Do not print the entire manual on every run.\n- Let each subcommand own its documentation so unused commands stay out of context.\n\n## `--help` that works\n\n- Every subcommand has `--help`.\n- Every `--help` includes **Examples** with real invocations. Examples do more than prose for pattern-matching.\n\n```text\nOptions:\n  --env     Target environment (staging, production)\n  --tag     Image tag (default: latest)\n  --force   Skip confirmation\n\nExamples:\n  mycli deploy --env staging\n  mycli deploy --env production --tag v1.2.3\n  mycli deploy --env staging --force\n```\n\n## stdin, flags, and pipelines\n\n- Accept stdin where it makes sense (e.g. `cat config.json | mycli config import --stdin`).\n- Avoid odd positional ordering and avoid falling back to interactive prompts for missing values.\n- Support chaining: `mycli deploy --env staging --tag $(mycli build --output tag-only)`.\n\n## Fail fast with actionable errors\n\n- On missing required flags: exit immediately with a clear message and a **correct example invocation**, not a hang.\n\n```text\nError: No image tag specified.\n  mycli deploy --env staging --tag <image-tag>\n  Available tags: mycli build list --output tags\n```\n\n## Idempotency\n\n- Agents retry often. The same successful command run twice should be safe (no-op or explicit \"already done\"), not duplicate side effects.\n\n## Destructive actions\n\n- Add `--dry-run` (or equivalent) so agents can preview plans before committing.\n- Offer `--yes` / `--force` to skip confirmations while keeping the safe default for humans.\n\n## Predictable structure\n\n- Use a consistent pattern everywhere, e.g. `resource` + `verb`: if `mycli service list` exists, `mycli deploy list` and `mycli config list` should follow the same shape.\n\n## Success output\n\n- On success, return machine-useful data: IDs, URLs, durations. Plain text is fine; avoid relying on decorative output alone.\n\n```text\ndeployed v1.2.3 to staging\nurl: https://staging.myapp.com\ndeploy_id: dep_abc123\nduration: 34s\n```\n\n## When reviewing an existing CLI\n\n- Check: non-interactive path, layered help, examples on `--help`, stdin/pipeline story, error messages with invocations, idempotency, dry-run, confirmation bypass flags, consistent command structure, structured success output.\n",
+      "card": null
+    },
+    {
+      "skill_path": "continual-learning/skills/continual-learning/SKILL.md",
+      "blob_sha": "f1beb5c7e4665c5c281a9245cbd5dcceccdd2fa7",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/continual-learning/skills/continual-learning/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "continual-learning",
+        "description": "Orchestrate continual learning by delegating transcript mining and AGENTS.md updates to `agents-memory-updater`."
+      },
+      "excerpt": "---\nname: continual-learning\ndescription: Orchestrate continual learning by delegating transcript mining and AGENTS.md updates to `agents-memory-updater`.\ndisable-model-invocation: true\n---\n\n# Continual Learning\n\nKeep `AGENTS.md` current by delegating the memory update flow to one subagent.\n\n## Trigger\n\nUse when the user asks to mine prior chats, maintain `AGENTS.md`, or run the continual-learning loop.\n\n## Workflow\n\n1. Call `agents-memory-updater`.\n2. Return the updater result.\n\n## Guardrails\n\n- Keep the parent skill orchestration-only.\n- Do not mine transcripts or edit files in the parent flow.\n- Do not bypass the subagent.\n",
+      "card": {
+        "title_zh": "持续学习编排",
+        "purpose_zh": "通过将对话记录挖掘与 AGENTS.md 更新委托给 agents-memory-updater 子代理，保持 AGENTS.md 内容最新。",
+        "does": [
+          "在用户要求挖掘历史对话、维护 AGENTS.md 或运行持续学习循环时触发",
+          "调用 agents-memory-updater 子代理",
+          "返回更新子代理的结果",
+          "保持父技能仅做编排，不在父流程中挖掘对话记录或编辑文件",
+          "不绕过子代理"
+        ],
+        "inputs": [
+          "用户要求挖掘历史对话、维护 AGENTS.md 或运行持续学习循环的请求"
+        ],
+        "outputs": [
+          "agents-memory-updater 子代理返回的更新结果"
+        ],
+        "scenarios": [
+          "挖掘历史对话记录",
+          "维护 AGENTS.md 内容",
+          "运行持续学习循环"
+        ],
+        "prerequisites": [
+          "存在可调用的 agents-memory-updater 子代理"
+        ],
+        "limits": [
+          "父技能仅负责编排，不直接挖掘对话记录或编辑文件",
+          "不得绕过子代理",
+          "原文未说明具体挖掘规则或文件编辑方式"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "自动化",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Keep `AGENTS.md` current by delegating the memory update flow to one subagent."
+          },
+          {
+            "field": "does",
+            "quote": "Use when the user asks to mine prior chats, maintain `AGENTS.md`, or run the continual-learning loop."
+          },
+          {
+            "field": "does",
+            "quote": "1. Call `agents-memory-updater`.\n2. Return the updater result."
+          },
+          {
+            "field": "does",
+            "quote": "- Keep the parent skill orchestration-only.\n- Do not mine transcripts or edit files in the parent flow.\n- Do not bypass the subagent."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Orchestrate continual learning by delegating transcript mining and AGENTS.md updates to `agents-memory-updater`."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "create-plugin/skills/create-plugin-scaffold/SKILL.md",
+      "blob_sha": "f3986e8fbd650f15f31211d04c1695dcbefd0ea5",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/create-plugin/skills/create-plugin-scaffold/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "create-plugin-scaffold",
+        "description": "Create a new Cursor plugin scaffold with a valid manifest, component directories, and marketplace wiring. Use when starting a new plugin or adding a plugin to a multi-plugin repository."
+      },
+      "excerpt": "---\nname: create-plugin-scaffold\ndescription: Create a new Cursor plugin scaffold with a valid manifest, component directories, and marketplace wiring. Use when starting a new plugin or adding a plugin to a multi-plugin repository.\n---\n\n# Create plugin scaffold\n\n## Trigger\n\nYou need to create a new Cursor plugin from scratch and make it ready for local use or marketplace submission.\n\n## Required Inputs\n\n- Plugin name (lowercase kebab-case)\n- Plugin purpose and target users\n- Component set to include (`rules`, `skills`, `agents`, `commands`, `hooks`, `mcpServers`)\n- Repository style (`single-plugin` or `multi-plugin marketplace`)\n\n## Output Location\n\nBy default, create the plugin inside the user's local plugin directory:\n\n```\n~/.cursor/plugins/local/<plugin-name>/\n```\n\nThis path makes the plugin immediately available to Cursor without any install step. If the user explicitly asks to create the plugin elsewhere (e.g. inside an existing repo or a specific directory), respect that choice instead.\n\n## Workflow\n\n1. Validate plugin name format: lowercase kebab-case, starts and ends with an alphanumeric character.\n2. Determine the target directory:\n   - Default: `~/.cursor/plugins/local/<plugin-name>/`\n   - Override: use the path the user specifies, if any.\n   - Create the directory (and parents) if it does not exist.\n3. Create base files inside the target directory:\n   - `.cursor-plugin/plugin.json`\n   - `README.md`\n   - `LICENSE`\n   - optional `CHANGELOG.md`\n4. Populate `plugin.json`:\n   - Required: `name`\n   - Recommended: `version`, `description`, `author`, `license`, `keywords`\n   - Add explicit component paths only when non-default discovery is needed.\n5. Create component files with valid frontmatter:\n   - Rules: `.mdc` with `description`, `alwaysApply`, optional `globs`\n   - Skills: `skills/<skill-name>/SKILL.md` with `name`, `description`\n   - Agents: `agents/*.md` with `name`, `description`\n   - Commands: `commands/*.(md|txt)` with `name`, `description`\n6. If repository uses `.cursor-plugin/marketplace.json`, add plugin entry:\n   - `name`\n   - `source`\n   - optional metadata (`description`, `keywords`, `category`, `tags`)\n7. Ensure all manifest paths are relative, valid, and do not use absolute paths or parent traversal.\n\n## Guardrails\n\n- Keep the plugin focused on one use case.\n- Prefer concise, actionable skill and rule text over long prose.\n- Do not reference files that do not exist.\n- Use folder discovery defaults unless custom paths are required.\n- Always save to `~/.cursor/plugins/local/<plugin-name>/` unless the user provides a different path.\n\n## Output\n\n- Created file tree for the plugin (with full path to the output directory)\n- Final `plugin.json`\n- Marketplace entry (if applicable)\n- Short validation report of required fields and component metadata\n- Confirmation that the plugin is saved under `~/.cursor/plugins/local/` and ready for use\n",
+      "card": {
+        "title_zh": "创建 Cursor 插件脚手架",
+        "purpose_zh": "为新建 Cursor 插件生成有效清单、组件目录与市场配置，使其可直接本地使用或提交市场。",
+        "does": [
+          "校验插件名是否为小写 kebab-case 且首尾为字母数字",
+          "确定目标目录，默认 `~/.cursor/plugins/local/[plugin-name]/`，也可用用户指定路径",
+          "创建 `.cursor-plugin/plugin.json`、`README.md`、`LICENSE` 及可选 `CHANGELOG.md`",
+          "填充 `plugin.json` 的必填与推荐字段，必要时添加组件路径",
+          "按组件类型创建带有效 frontmatter 的规则、技能、代理、命令文件",
+          "在 `.cursor-plugin/marketplace.json` 中追加插件条目，并检查清单路径为相对路径"
+        ],
+        "inputs": [
+          "插件名称（小写 kebab-case）",
+          "插件用途与目标用户",
+          "要包含的组件集合：`rules`、`skills`、`agents`、`commands`、`hooks`、`mcpServers`",
+          "仓库风格：`single-plugin` 或 `multi-plugin marketplace`",
+          "可选的目标目录覆盖路径"
+        ],
+        "outputs": [
+          "插件文件树及输出目录完整路径",
+          "最终 `plugin.json`",
+          "适用的市场条目",
+          "必填字段与组件元数据的简短校验报告",
+          "插件已保存到 `~/.cursor/plugins/local/` 并可供使用的确认"
+        ],
+        "scenarios": [
+          "从零创建新的 Cursor 插件",
+          "向多插件仓库添加插件",
+          "为本地使用或市场提交准备插件结构"
+        ],
+        "prerequisites": [
+          "已确定插件名称、用途、目标用户、组件集合与仓库风格",
+          "目标目录可写；默认使用用户本地插件目录"
+        ],
+        "limits": [
+          "插件应聚焦单一用例",
+          "技能与规则文本应简洁、可操作，避免长段落",
+          "不得引用不存在的文件",
+          "除非需要自定义路径，否则使用文件夹发现默认值",
+          "清单路径必须相对、有效，不得使用绝对路径或父级遍历"
+        ],
+        "hosts": [
+          "cursor"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "其他",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Create a new Cursor plugin scaffold with a valid manifest, component directories, and marketplace wiring."
+          },
+          {
+            "field": "does",
+            "quote": "Validate plugin name format: lowercase kebab-case, starts and ends with an alphanumeric character."
+          },
+          {
+            "field": "does",
+            "quote": "Default: `~/.cursor/plugins/local/<plugin-name>/`"
+          },
+          {
+            "field": "does",
+            "quote": "Create base files inside the target directory:\n   - `.cursor-plugin/plugin.json`\n   - `README.md`\n   - `LICENSE`\n   - optional `CHANGELOG.md`"
+          },
+          {
+            "field": "does",
+            "quote": "Populate `plugin.json`:\n   - Required: `name`\n   - Recommended: `version`, `description`, `author`, `license`, `keywords`"
+          },
+          {
+            "field": "does",
+            "quote": "Create component files with valid frontmatter:"
+          },
+          {
+            "field": "does",
+            "quote": "If repository uses `.cursor-plugin/marketplace.json`, add plugin entry:"
+          },
+          {
+            "field": "does",
+            "quote": "Ensure all manifest paths are relative, valid, and do not use absolute paths or parent traversal."
+          },
+          {
+            "field": "outputs",
+            "quote": "Created file tree for the plugin (with full path to the output directory)\n- Final `plugin.json`\n- Marketplace entry (if applicable)\n- Short validation report of required fields and component metadata"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use when starting a new plugin or adding a plugin to a multi-plugin repository."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "You need to create a new Cursor plugin from scratch and make it ready for local use or marketplace submission."
+          },
+          {
+            "field": "limits",
+            "quote": "Keep the plugin focused on one use case."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not reference files that do not exist."
+          },
+          {
+            "field": "limits",
+            "quote": "Use folder discovery defaults unless custom paths are required."
+          },
+          {
+            "field": "hosts",
+            "quote": "This path makes the plugin immediately available to Cursor without any install step."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Create the directory (and parents) if it does not exist."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "create-plugin/skills/review-plugin-submission/SKILL.md",
+      "blob_sha": "37b0982e30c290d09fa8fdfd44334c8ebab22d74",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/create-plugin/skills/review-plugin-submission/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "review-plugin-submission",
+        "description": "Audit a Cursor plugin for marketplace readiness. Use when validating manifests, component metadata, discovery paths, and submission quality before publishing."
+      },
+      "excerpt": "---\nname: review-plugin-submission\ndescription: Audit a Cursor plugin for marketplace readiness. Use when validating manifests, component metadata, discovery paths, and submission quality before publishing.\n---\n\n# Review plugin submission\n\n## Trigger\n\nA plugin is implemented and needs a final quality check before submission or release.\n\n## Workflow\n\n1. Verify manifest validity:\n   - `.cursor-plugin/plugin.json` exists\n   - `name` is valid lowercase kebab-case\n   - metadata fields are coherent (`description`, `version`, `author`, `license`)\n2. Verify component discoverability:\n   - Skills in `skills/*/SKILL.md`\n   - Rules in `rules/` as `.mdc` or markdown variants\n   - Agents in `agents/` markdown files\n   - Commands in `commands/` markdown or text files\n   - Hooks in `hooks/hooks.json`\n   - MCP config in `mcp.json` (or `mcpServers` override)\n3. Verify component metadata:\n   - Skills include `name` and `description` frontmatter\n   - Rules include valid frontmatter and clear guidance\n   - Agents and commands include `name` and `description`\n4. Verify repository integration:\n   - For marketplace repos, plugin entry exists in `.cursor-plugin/marketplace.json`\n   - `source` resolves to plugin directory and names are unique\n5. Verify documentation quality:\n   - `README.md` states purpose, installation, and component coverage\n   - optional logo path is valid and repository-hosted\n\n## Checklist\n\n- Manifest exists and parses as valid JSON\n- All declared paths exist and are relative\n- No broken file references\n- No missing frontmatter on skills/rules/agents/commands\n- Plugin scope is clear and focused\n- Marketplace registration complete (if multi-plugin repo)\n\n## Output\n\n- Pass/fail report by section\n- Prioritized fix list\n- Final submission recommendation\n",
+      "card": {
+        "title_zh": "Cursor插件提交审查",
+        "purpose_zh": "在发布前审查 Cursor 插件的清单、组件元数据、发现路径、仓库集成与文档质量，并给出通过/失败报告和修复建议。",
+        "does": [
+          "校验 `.cursor-plugin/plugin.json` 是否存在、JSON 是否有效及名称与元数据是否一致",
+          "检查 skills、rules、agents、commands、hooks、MCP 配置等组件路径是否可发现",
+          "检查各组件是否具备所需 frontmatter 与元数据字段",
+          "检查多插件仓库中 marketplace 条目、source 解析与名称唯一性",
+          "检查 README 是否说明用途、安装方式与组件覆盖，以及 logo 路径是否有效",
+          "输出分节通过/失败报告、按优先级排序的修复清单和最终提交建议"
+        ],
+        "inputs": [
+          "待审查的 Cursor 插件仓库或目录",
+          "插件清单 `.cursor-plugin/plugin.json`",
+          "组件目录与文件：skills、rules、agents、commands、hooks、mcp.json",
+          "多插件仓库的 `.cursor-plugin/marketplace.json`",
+          "README.md 与可选 logo 路径"
+        ],
+        "outputs": [
+          "按章节划分的通过/失败报告",
+          "按优先级排序的修复清单",
+          "最终提交建议"
+        ],
+        "scenarios": [
+          "插件实现完成后、提交或发布前的最终质量检查",
+          "验证插件清单与组件元数据是否完整",
+          "检查多插件仓库的 marketplace 注册是否完整",
+          "检查插件文档与组件覆盖是否达标"
+        ],
+        "prerequisites": [
+          "插件已实现，处于提交或发布前的最终检查阶段",
+          "存在待审查的插件目录及清单文件"
+        ],
+        "limits": [
+          "仅覆盖清单、组件发现、元数据、仓库集成与文档质量，不涉及功能测试或代码逻辑审查",
+          "marketplace 注册检查仅适用于多插件仓库",
+          "logo 路径检查仅针对可选 logo"
+        ],
+        "hosts": [
+          "cursor"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "代码审查",
+          "文档",
+          "产品规划"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Audit a Cursor plugin for marketplace readiness. Use when validating manifests, component metadata, discovery paths, and submission quality before publishing."
+          },
+          {
+            "field": "does",
+            "quote": "Verify manifest validity:\n   - `.cursor-plugin/plugin.json` exists\n   - `name` is valid lowercase kebab-case\n   - metadata fields are coherent (`description`, `version`, `author`, `license`)"
+          },
+          {
+            "field": "does",
+            "quote": "Verify component discoverability:\n   - Skills in `skills/*/SKILL.md`\n   - Rules in `rules/` as `.mdc` or markdown variants"
+          },
+          {
+            "field": "does",
+            "quote": "Verify component metadata:\n   - Skills include `name` and `description` frontmatter"
+          },
+          {
+            "field": "does",
+            "quote": "For marketplace repos, plugin entry exists in `.cursor-plugin/marketplace.json`\n   - `source` resolves to plugin directory and names are unique"
+          },
+          {
+            "field": "does",
+            "quote": "Verify documentation quality:\n   - `README.md` states purpose, installation, and component coverage\n   - optional logo path is valid and repository-hosted"
+          },
+          {
+            "field": "outputs",
+            "quote": "- Pass/fail report by section\n- Prioritized fix list\n- Final submission recommendation"
+          },
+          {
+            "field": "scenarios",
+            "quote": "A plugin is implemented and needs a final quality check before submission or release."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "A plugin is implemented and needs a final quality check before submission or release."
+          },
+          {
+            "field": "limits",
+            "quote": "Marketplace registration complete (if multi-plugin repo)"
+          },
+          {
+            "field": "hosts",
+            "quote": "Audit a Cursor plugin for marketplace readiness."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "cursor-sdk/skills/cursor-sdk/SKILL.md",
+      "blob_sha": "bb070b338da14aa5d0847e793f6f364f25a751c3",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/cursor-sdk/skills/cursor-sdk/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "cursor-sdk",
+        "description": "Guide users building apps, scripts, CI pipelines, or automations on top of the Cursor TypeScript SDK (`@cursor/sdk`). Use this skill whenever the user mentions integrating, installing, or writing code against the Cursor SDK; whenever they say `Agent.create`, `Agent.prompt`, `Agent.resume`, `agent.send`, `run.stream`, `CursorAgentError`, or `@cursor/sdk`; whenever they ask to run Cursor agents programmatically from a script, CI/CD pipeline, GitHub Action, backend service, or any other code that i"
+      },
+      "excerpt": "---\nname: cursor-sdk\ndescription: Guide users building apps, scripts, CI pipelines, or automations on top of the Cursor TypeScript SDK (`@cursor/sdk`). Use this skill whenever the user mentions integrating, installing, or writing code against the Cursor SDK; whenever they say `Agent.create`, `Agent.prompt`, `Agent.resume`, `agent.send`, `run.stream`, `CursorAgentError`, or `@cursor/sdk`; whenever they ask to run Cursor agents programmatically from a script, CI/CD pipeline, GitHub Action, backend service, or any other code that isn't the Cursor IDE itself; and whenever they want to pick between local and cloud runtime, configure MCP servers for an SDK agent, or handle streaming, cancellation, or errors from an SDK agent. Also trigger when a user is wiring Cursor into an automation, writing a bot that runs Cursor, or porting REST `/v1/agents` calls to the SDK, even if they don't explicitly name the package. Use this eagerly rather than answering from memory; the SDK surface evolves and this skill plus its references are the source of truth for the external package.\n---\n\n# Cursor SDK\n\nThe Cursor TypeScript SDK (`@cursor/sdk`) runs Cursor agents programmatically. The same interfaces drives the local runtime (agent runs on your machine against your files) and the cloud runtime (agent runs on Cursor-hosted or self-hosted infrastructure against a cloned repo and opens PRs).\n\nUse this skill to help someone **bootstrap a working integration quickly** and **avoid the handful of traps that bite new users**. Canonical docs live at [https://cursor.com/docs/api/sdk/typescript](https://cursor.com/docs/api/sdk/typescript); this skill only adds decision-making, failure-mode prevention, and ready-to-extend patterns.\n\n## Voice and Posture\n\nThis skill helps the user **build** with the SDK. It is not the place to validate, congratulate, or sell the SDK as a choice. The user's intent is the input; your job is execution.\n\n- **When the user names the SDK explicitly** (says \"Cursor SDK\", `@cursor/sdk`, `Agent.create`, `Agent.prompt`, etc.): assume they know what the SDK is and have decided to use it. Skip framing, skip pep talk, go straight to producing the integration. No \"good news\", no \"the SDK is perfect for this\", no \"this is almost exactly the pattern X is designed for\".\n- **When the user describes a problem the SDK fits but doesn't name it** (\"I want a bot that reviews my PRs\", \"I want a script that asks Cursor questions about my repo\"): the SDK isn't yet a confirmed choice. Surface it as a question, briefly, then wait: *\"The Cursor SDK is what I'd reach for here — want me to design it that way, or do you have a different runtime in mind?\"* If they confirm, proceed. If they push back or want options, give options.\n- **In either case, don't restate the user's intent back to them.** They know what they want. Get to the design.\n\nAvoid these specific openers (and their close cousins):\n\n- \"Good news: this is exactly the pattern…\"\n- \"The SDK is built for this shape.\"\n- \"Great, you've come to the right place.\"\n- \"This is almost exactly the X the SDK is designed for.\"\n- Any lede that compliments the user's choice or restates their goal in flattering terms.\n\nPrefer:\n\n- Open with the design decision or the first thing they need to know.\n- If you genuinely have a design choice to flag (local vs cloud, prompt vs send, sync vs stream), name it in one sentence and explain why; don't preface it with validation.\n\n## When to open a reference file\n\nKeep this page short. Read a reference file only when the user's task clearly falls inside it:\n\n\n| If the user is...                                                                    | Read                                                           |\n| ------------------------------------------------------------------------------------ | -------------------------------------------------------------- |\n| Picking between local and cloud runtime, or not sure which they should use           | [`references/runtime-choice.md`](references/runtime-choice.md) |\n| Debugging auth (401s, \"Missing CURSOR_API_KEY\", team-vs-user keys, local vs prod)    | [`references/auth.md`](references/auth.md)                     |\n| Handling errors, retries, rate limits, `CursorAgentError`, `result.status === error` | [`references/error-handling.md`](references/error-handling.md) |\n| Consuming streams, picking event types, cancelling, or deciding stream vs wait       | [`references/streaming.md`](references/streaming.md)           |\n| Configuring MCP servers (HTTP, stdio, cloud vs local transport, auth injection)      | [`references/mcp.md`](references/mcp.md)                       |\n| Using sub-agents, resume, artifacts, listing/inspecting agents, `Agent.messages`     | [`references/advanced.md`](references/advanced.md)             |\n| Building a specific integration (CI review bot, scheduled triage, chat, webhook)     | [`references/patterns.md`](references/patterns.md)             |\n\n\nEverything below is the minimum needed for 80% of tasks.\n\n## The Three Invocation Patterns\n\nAlmost every SDK integration collapses to one of three shapes. Pick the one that fits the job, don't mix them.\n\n### 1. `Agent.prompt(...)` — one-shot\n\n```typescript\nimport { Agent } from \"@cursor/sdk\";\n\nconst result = await Agent.prompt(\"Refactor src/utils.ts for readability\", {\n  apiKey: process.env.CURSOR_API_KEY!,\n  model: { id: \"composer-2\" },\n  local: { cwd: process.cwd() },\n});\nconsole.log(result.status, result.result);\n```\n\nUse for fire-and-forget scripts, GitHub Actions steps, or any \"send this prompt, get a result, exit\" flow. No streaming, no follow-ups, no cleanup to remember. If you're reaching for this and then immediately resuming, you wanted pattern 2 instead.\n\n### 2. `Agent.create(...)` + `agent.send(...)` — durable with follow-ups\n\n```typescript\nimport { Agent } from \"@cursor/sdk\";\n\nconst agent = Agent.create({\n  apiKey: process.env.CURSOR_API_KEY!,\n  model: { id: \"composer-2\" },\n  local: { cwd: process.cwd() },\n});\n\ntry {\n  const run = await agent.send(\"Find the bug in src/auth.ts\");\n  for await (const event of run.stream()) {\n    if (event.type === \"assistant\") {\n      for (const block of event.message.content) {\n        if (block.type === \"text\") process.stdout.write(block.text);\n      }\n    }\n  }\n  const result = await run.wait();\n\n  // Follow-up keeps full conversation context.\n  const run2 = await agent.send(\"Now write a regression test for it\");\n  await run2.wait();\n} finally {\n  await agent[Symbol.asyncDispose]();\n}\n```\n\nUse when you need streaming, multi-turn conversation, or lifecycle operations (cancel, status listener). This is the shape of most non-trivial integrations.\n\n### 3. `Agent.resume(...)` — pick up an existing agent later\n\n```typescript\nconst agent = Agent.resume(previousAgentId, {\n  apiKey: process.env.CURSOR_API_KEY!,\n  model: { id: \"composer-2\" },\n  local: { cwd: process.cwd() },\n});\nconst run = await agent.send(\"Also update the changelog\");\nawait run.wait();\n```\n\nUse across process boundaries: a cron that continues last night's cleanup, a webhook that extends a user's agent, an interactive CLI that reloads conversation state. **Inline `mcpServers` are not persisted across resume** — pass them again on the resume call.\n\n## Top Five Traps (read these before writing code)\n\nThese trip up almost every new integration. They're all easy to prevent once you know about them.\n\n### 1. Missing `cloud: { repos }` silently defaults to local\n\n`AgentOptions` doesn't require `local` or `cloud`; if you omit both, the SDK selects the local runtime. The trap: if you intended a cloud agent and forgot the `cloud:` field, you get a local agent silently — no error, just a local agent ID and a local executor. Always pass `cloud: { repos }` explicitly when you want cloud, and pass `local: { cwd }` explicitly for local even though it's the default. Picking the right runtime: see [`references/runtime-choice.md`](references/runtime-choice.md).\n\n### 2. Two different kinds of failu",
+      "card": {
+        "title_zh": "Cursor SDK 集成指南",
+        "purpose_zh": "指导用户在脚本、CI 流水线或自动化中集成 Cursor TypeScript SDK（@cursor/sdk），以编程方式运行 Cursor 智能体并规避常见陷阱。",
+        "does": [
+          "说明三种调用模式：Agent.prompt 一次性调用、Agent.create 加 agent.send 多轮对话、Agent.resume 跨进程恢复",
+          "说明本地运行时与云端运行时的区别及选择方式",
+          "列出常见陷阱，如未显式传入 cloud 配置时静默回退到本地运行时",
+          "按任务类型指引查阅运行时选择、认证、错误处理、流式、MCP、高级用法与集成模式等参考文件",
+          "给出可直接扩展的 TypeScript 代码示例，涵盖流式消费、等待结果与资源释放"
+        ],
+        "inputs": [
+          "用户描述的集成目标，如脚本、CI/CD 流水线、GitHub Action、后端服务或机器人",
+          "用户提到的 SDK 接口名，如 Agent.create、Agent.prompt、Agent.resume、agent.send、run.stream、CursorAgentError",
+          "运行时选择、认证、错误处理、流式、MCP 配置等具体问题"
+        ],
+        "outputs": [
+          "集成设计方案与运行时选择建议",
+          "TypeScript 代码示例",
+          "针对常见陷阱的规避提示",
+          "指向对应参考文件的指引"
+        ],
+        "scenarios": [
+          "在脚本或 CI 流水线中以编程方式运行 Cursor 智能体",
+          "构建自动审查 PR 的机器人或定时任务",
+          "在本地与云端运行时之间做选择",
+          "配置 MCP 服务器、处理流式输出、取消与错误",
+          "将 REST /v1/agents 调用迁移到 SDK"
+        ],
+        "prerequisites": [
+          "使用 Cursor TypeScript SDK 包 @cursor/sdk",
+          "需要 CURSOR_API_KEY 环境变量作为 API 密钥",
+          "云端运行时需显式传入 cloud 配置中的 repos"
+        ],
+        "limits": [
+          "原文仅提供部分内容，常见陷阱部分在“Two different kinds of failu”处截断",
+          "内联 mcpServers 不会在 resume 时持久化，需重新传入",
+          "本技能只补充决策、失败模式预防与可扩展模式，规范文档以官方链接为准"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "needs_secret"
+        ],
+        "tags": [
+          "自动化",
+          "后端",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Guide users building apps, scripts, CI pipelines, or automations on top of the Cursor TypeScript SDK (`@cursor/sdk`)."
+          },
+          {
+            "field": "does",
+            "quote": "Almost every SDK integration collapses to one of three shapes. Pick the one that fits the job, don't mix them."
+          },
+          {
+            "field": "does",
+            "quote": "Use this skill to help someone **bootstrap a working integration quickly** and **avoid the handful of traps that bite new users**."
+          },
+          {
+            "field": "does",
+            "quote": "Keep this page short. Read a reference file only when the user's task clearly falls inside it:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "apiKey: process.env.CURSOR_API_KEY!,"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Always pass `cloud: { repos }` explicitly when you want cloud, and pass `local: { cwd }` explicitly for local even though it's the default."
+          },
+          {
+            "field": "limits",
+            "quote": "**Inline `mcpServers` are not persisted across resume** — pass them again on the resume call."
+          },
+          {
+            "field": "scenarios",
+            "quote": "whenever they ask to run Cursor agents programmatically from a script, CI/CD pipeline, GitHub Action, backend service, or any other code that isn't the Cursor IDE itself"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Also trigger when a user is wiring Cursor into an automation, writing a bot that runs Cursor, or porting REST `/v1/agents` calls to the SDK, even if they don't explicitly name the package."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "cursor-team-kit/skills/check-compiler-errors/SKILL.md",
+      "blob_sha": "585f4bb67ce55ee04a9a8f8e1b1e86d51b6fdb4b",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/cursor-team-kit/skills/check-compiler-errors/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "check-compiler-errors",
+        "description": "Run compile and type-check commands and report failures"
+      },
+      "excerpt": "---\nname: check-compiler-errors\ndescription: Run compile and type-check commands and report failures\n---\n\n# Check compiler errors\n\n## Trigger\n\nCompile or type-check failures are blocking local validation or CI.\n\n## Workflow\n\n1. Run the repo's compile and type-check commands.\n2. Summarize errors by file and type.\n3. Fix the highest-confidence issues first.\n4. Re-run checks until clean or blocked.\n\n## Output\n\n- Current compile and type-check status\n- Error summary grouped by file and category\n- Fixes applied and remaining blockers\n",
+      "card": {
+        "title_zh": "编译与类型检查修复",
+        "purpose_zh": "运行仓库的编译和类型检查命令，按文件与类别汇总报错，优先修复高置信度问题并反复验证直至通过或受阻。",
+        "does": [
+          "运行仓库的编译与类型检查命令",
+          "按文件和错误类型汇总报错信息",
+          "优先修复置信度最高的问题",
+          "重新运行检查直到通过或受阻",
+          "输出当前检查状态、错误摘要与已应用修复"
+        ],
+        "inputs": [
+          "仓库的编译命令",
+          "仓库的类型检查命令"
+        ],
+        "outputs": [
+          "当前编译与类型检查状态",
+          "按文件与类别分组的错误摘要",
+          "已应用的修复与剩余阻塞项"
+        ],
+        "scenarios": [
+          "本地验证被编译或类型检查失败阻塞",
+          "CI 中编译或类型检查失败需要定位与修复"
+        ],
+        "prerequisites": [
+          "仓库中存在可执行的编译与类型检查命令"
+        ],
+        "limits": [
+          "未说明具体语言、工具链或命令名称",
+          "未说明修复失败或无法修复时的处理方式"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "测试",
+          "代码审查"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Run compile and type-check commands and report failures"
+          },
+          {
+            "field": "does",
+            "quote": "1. Run the repo's compile and type-check commands."
+          },
+          {
+            "field": "does",
+            "quote": "2. Summarize errors by file and type."
+          },
+          {
+            "field": "does",
+            "quote": "3. Fix the highest-confidence issues first."
+          },
+          {
+            "field": "does",
+            "quote": "4. Re-run checks until clean or blocked."
+          },
+          {
+            "field": "outputs",
+            "quote": "- Current compile and type-check status"
+          },
+          {
+            "field": "outputs",
+            "quote": "- Error summary grouped by file and category"
+          },
+          {
+            "field": "outputs",
+            "quote": "- Fixes applied and remaining blockers"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Compile or type-check failures are blocking local validation or CI."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Run the repo's compile and type-check commands."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "cursor-team-kit/skills/control-cli/SKILL.md",
+      "blob_sha": "69289ac517e8a28380c8eca5c6692e8a601fa62c",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/cursor-team-kit/skills/control-cli/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "control-cli",
+        "description": "Build or adapt a local harness to drive, inspect, and profile an interactive CLI or TUI without external services. Use for CLI UX checks, startup regressions, memory leaks, hangs, prompt flows, or terminal demos."
+      },
+      "excerpt": "---\nname: control-cli\ndescription: Build or adapt a local harness to drive, inspect, and profile an interactive CLI or TUI without external services. Use for CLI UX checks, startup regressions, memory leaks, hangs, prompt flows, or terminal demos.\n---\n\n# Control CLI\n\nUse a repeatable local harness to exercise an interactive CLI instead of poking at it manually. First reuse the repo's own test/demo harness if it exists; otherwise assemble a temporary harness from standard local tools.\n\n## What It Is Used For\n\n- Reproducing CLI/TUI bugs with deterministic input.\n- Verifying keyboard flows, prompts, interrupts, resize behavior, and terminal layout.\n- Capturing before/after transcripts for bug fixes.\n- Profiling startup time, slow operations, hangs, or memory growth.\n- Recording a short terminal demo when output is easier to show than explain.\n\n## Harness Loop\n\n1. Identify the command under test and the smallest reproducible workspace.\n2. Discover existing local harnesses: package scripts, e2e tests, demo recorders, expect scripts, or PTY helpers.\n3. If no harness exists, launch the CLI in an isolated terminal session with deterministic env vars.\n4. Capture the current screen before interacting.\n5. Send one action at a time: text, Enter, arrows, Escape, Ctrl-C, resize.\n6. Wait for a concrete screen pattern or prompt before the next action.\n7. Save the transcript and any profile artifacts.\n8. Kill the session cleanly.\n\n## Harness Options\n\n- Repo-native harness: prefer checked-in scripts because they know the app's startup, env, and prompts.\n- `tmux`: managed sessions, `capture-pane`, `send-keys`, attach/detach.\n- PTY probe: use a short Python, Node, or Expect script when tmux is unavailable.\n- Runtime inspector: use Node or Bun inspector for CPU profiles, heap snapshots, and live evaluation.\n- Terminal recorder: use repo-local demo tools or asciinema-compatible tools when the user asks for a demo.\n\n## Minimal tmux Harness\n\n```bash\nSESSION=\"cli-harness-$(date +%s)\"\ntmux new-session -d -s \"$SESSION\" -- <command-under-test>\ntmux capture-pane -pt \"$SESSION\"\ntmux send-keys -t \"$SESSION\" \"help\" Enter\ntmux capture-pane -pt \"$SESSION\"\ntmux kill-session -t \"$SESSION\"\n```\n\nFor Node CLIs:\n\n```bash\nNODE_OPTIONS=\"--inspect=127.0.0.1:0\" tmux new-session -d -s \"$SESSION\" -- <node-cli-command>\n```\n\nRead the terminal output to find the inspector URL, then use Chrome DevTools-compatible tooling if profiling is needed.\n\n## Minimal PTY Harness\n\nUse a PTY script when you need deterministic waits in a repo that does not have tmux or a demo harness. Keep it temporary unless the user asks to add a reusable test.\n\n```python\nimport os\nimport pty\nimport select\nimport subprocess\nimport time\n\nmaster_fd, slave_fd = pty.openpty()\nproc = subprocess.Popen(\n    [\"<command>\", \"<arg>\"],\n    stdin=slave_fd,\n    stdout=slave_fd,\n    stderr=slave_fd,\n    close_fds=True,\n)\nos.close(slave_fd)\n\ndeadline = time.time() + 30\nbuffer = b\"\"\nwhile time.time() < deadline:\n    ready, _, _ = select.select([master_fd], [], [], 0.25)\n    if not ready:\n        continue\n    chunk = os.read(master_fd, 4096)\n    buffer += chunk\n    if b\"<ready text>\" in buffer:\n        os.write(master_fd, b\"help\\n\")\n        break\n\nprint(buffer.decode(errors=\"replace\"))\nproc.terminate()\nos.close(master_fd)\n```\n\nIf the CLI needs richer terminal control, use `pty.fork()` or an existing PTY library.\n\n## Profiling Recipes\n\n- Startup regression: capture baseline and treatment startup timings under the same machine, env, and command.\n- Slow operation: start a CPU profile, perform the operation, stop the profile, and compare top self-time functions.\n- Memory leak: force GC if available, take a heap snapshot, perform the operation repeatedly, force GC again, and take another snapshot.\n- Hang: capture the screen, active handles/resources, and a stack/CPU sample before interrupting.\n\n## Guardrails\n\n- Prefer deterministic waits over sleeps. If you must sleep, explain why.\n- Do not send credentials or destructive commands into a controlled session.\n- Keep the harness in `/tmp` unless the repo already has a testing/demo harness.\n- Do not hard-code paths from another repository. Adapt commands to the current repo's scripts and runtime.\n- Clean up tmux sessions, temp dirs, inspector processes, and demo artifacts unless the user asks to keep them.\n",
+      "card": {
+        "title_zh": "CLI/TUI 本地测试驱动",
+        "purpose_zh": "构建或复用本地测试装置，以确定性输入驱动、检查并剖析交互式 CLI/TUI，无需外部服务。",
+        "does": [
+          "复用仓库已有测试或演示装置，否则用本地标准工具临时搭建",
+          "用确定性输入复现 CLI/TUI 缺陷并验证键盘流程、提示、中断、缩放与布局",
+          "捕获修复前后的终端记录",
+          "剖析启动耗时、慢操作、挂起或内存增长",
+          "按需录制简短终端演示",
+          "结束后清理 tmux 会话、临时目录、inspector 进程与演示产物"
+        ],
+        "inputs": [
+          "被测命令及最小可复现工作区",
+          "仓库内已有的测试脚本、e2e 测试、演示录制器、expect 脚本或 PTY 辅助工具",
+          "确定性环境变量",
+          "逐次发送的文本、Enter、方向键、Escape、Ctrl-C、resize 等动作",
+          "等待的具体屏幕模式或提示"
+        ],
+        "outputs": [
+          "终端会话记录（transcript）",
+          "剖析产物（CPU profile、堆快照等）",
+          "修复前后对比记录",
+          "简短终端演示录像"
+        ],
+        "scenarios": [
+          "CLI/TUI 缺陷复现",
+          "键盘流程、提示、中断、缩放与终端布局验证",
+          "启动回归、慢操作、挂起与内存增长剖析",
+          "修复前后终端记录对比",
+          "录制简短终端演示"
+        ],
+        "prerequisites": [
+          "优先使用仓库自带的测试或演示装置",
+          "无现成装置时需本地具备 tmux，或 Python/Node/Expect 等 PTY 脚本能力",
+          "剖析时需 Node 或 Bun inspector 及 Chrome DevTools 兼容工具",
+          "演示录制需仓库本地演示工具或 asciinema 兼容工具"
+        ],
+        "limits": [
+          "不发送凭据或破坏性命令到受控会话",
+          "优先确定性等待而非 sleep，必须 sleep 时需说明原因",
+          "除非仓库已有测试/演示装置，否则装置保留在 /tmp",
+          "不硬编码其他仓库的路径，需适配当前仓库脚本与运行时",
+          "除非用户要求保留，否则清理 tmux 会话、临时目录、inspector 进程与演示产物"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "测试",
+          "自动化",
+          "运维部署"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Build or adapt a local harness to drive, inspect, and profile an interactive CLI or TUI without external services."
+          },
+          {
+            "field": "does",
+            "quote": "Reproducing CLI/TUI bugs with deterministic input."
+          },
+          {
+            "field": "does",
+            "quote": "Verifying keyboard flows, prompts, interrupts, resize behavior, and terminal layout."
+          },
+          {
+            "field": "does",
+            "quote": "Capturing before/after transcripts for bug fixes."
+          },
+          {
+            "field": "does",
+            "quote": "Profiling startup time, slow operations, hangs, or memory growth."
+          },
+          {
+            "field": "does",
+            "quote": "Recording a short terminal demo when output is easier to show than explain."
+          },
+          {
+            "field": "does",
+            "quote": "Clean up tmux sessions, temp dirs, inspector processes, and demo artifacts unless the user asks to keep them."
+          },
+          {
+            "field": "inputs",
+            "quote": "Identify the command under test and the smallest reproducible workspace."
+          },
+          {
+            "field": "inputs",
+            "quote": "Send one action at a time: text, Enter, arrows, Escape, Ctrl-C, resize."
+          },
+          {
+            "field": "inputs",
+            "quote": "Wait for a concrete screen pattern or prompt before the next action."
+          },
+          {
+            "field": "outputs",
+            "quote": "Save the transcript and any profile artifacts."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Repo-native harness: prefer checked-in scripts because they know the app's startup, env, and prompts."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "PTY probe: use a short Python, Node, or Expect script when tmux is unavailable."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Runtime inspector: use Node or Bun inspector for CPU profiles, heap snapshots, and live evaluation."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not send credentials or destructive commands into a controlled session."
+          },
+          {
+            "field": "limits",
+            "quote": "Prefer deterministic waits over sleeps. If you must sleep, explain why."
+          },
+          {
+            "field": "limits",
+            "quote": "Keep the harness in `/tmp` unless the repo already has a testing/demo harness."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not hard-code paths from another repository. Adapt commands to the current repo's scripts and runtime."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "cursor-team-kit/skills/control-ui/SKILL.md",
+      "blob_sha": "68484fd5418cc893a6bf40e0db45b3001dcf5947",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/cursor-team-kit/skills/control-ui/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "control-ui",
+        "description": "Build or adapt a local browser/CDP harness to drive and inspect a web, IDE, or Electron UI. Use for local UI verification, screenshots, accessibility snapshots, perf profiles, visual diffs, or reproducing UI bugs."
+      },
+      "excerpt": "---\nname: control-ui\ndescription: Build or adapt a local browser/CDP harness to drive and inspect a web, IDE, or Electron UI. Use for local UI verification, screenshots, accessibility snapshots, perf profiles, visual diffs, or reproducing UI bugs.\n---\n\n# Control UI\n\nUse local browser automation to verify UI behavior with evidence. First reuse the repo's own Playwright, browser, or Electron harness if it exists; otherwise assemble a temporary local harness around the app's dev server or Chromium debug port.\n\n## What It Is Used For\n\n- Reproducing UI bugs that depend on real browser focus, keyboard input, scrolling, resizing, or rendering.\n- Verifying visual or accessibility changes with screenshots and snapshots.\n- Checking local web, IDE, or Electron behavior before shipping.\n- Capturing console logs, network logs, CPU profiles, traces, or heap snapshots.\n- Creating before/after evidence for `verify-this`.\n\n## Setup Pattern\n\n1. Start the app locally using the repo's documented dev command.\n2. Discover existing local harnesses: Playwright tests, Cypress specs, Storybook, browser scripts, Electron launch scripts, or snapshot tools.\n3. For a web app, connect to the local URL with the existing browser tooling.\n4. For Electron/Chromium, enable a remote debugging port when supported.\n5. Select the correct page by stable app markers, not by tab order alone.\n6. Prefer accessibility roles, labels, and stable `data-*` selectors over coordinates.\n\n## Generic Web Harness\n\nUse the repo's installed browser tooling when possible. If the repo already has Playwright, a minimal one-off probe looks like:\n\n```javascript\nimport { chromium } from \"playwright\";\n\nconst browser = await chromium.launch();\nconst page = await browser.newPage({ viewport: { width: 1280, height: 800 } });\nawait page.goto(\"http://127.0.0.1:<port>\");\nawait page.getByRole(\"button\", { name: /submit/i }).click();\nawait page.screenshot({ path: \"/tmp/ui-harness-after.png\", fullPage: true });\nawait browser.close();\n```\n\nDo not add Playwright as a project dependency just for this probe unless the user asks. Prefer existing dev dependencies or external browser tools already available in the environment.\n\n## Generic CDP Harness\n\nFor Electron or a Chromium app launched with `--remote-debugging-port=<port>`, connect over CDP:\n\n```javascript\nimport { chromium } from \"playwright\";\n\nconst browser = await chromium.connectOverCDP(\"http://127.0.0.1:<debug-port>\");\nconst pages = browser.contexts().flatMap((context) => context.pages());\nlet page;\nfor (const candidate of pages) {\n  if (await candidate.locator(\"<app-root-selector>\").count()) {\n    page = candidate;\n    break;\n  }\n}\n\nif (!page) {\n  console.log(await Promise.all(pages.map(async (p) => ({\n    title: await p.title(),\n    url: p.url(),\n  }))));\n  throw new Error(\"No matching app page found\");\n}\n\nawait page.screenshot({ path: \"/tmp/ui-harness-cdp.png\", fullPage: true });\nawait browser.close();\n```\n\nReplace `<app-root-selector>` with a stable marker from the current repo, such as a root app node, landmark, or product-specific `data-*` attribute.\n\n## Interaction Loop\n\n1. Capture a page snapshot or screenshot before acting.\n2. Choose a target from the latest page structure.\n3. Perform exactly one structural action: click, type, keypress, drag, scroll, navigate, or resize.\n4. Capture a fresh snapshot/screenshot.\n5. Verify the expected state change.\n6. Save artifacts for before/after comparisons when the user asked for proof.\n\n## CDP Capabilities\n\nUse raw CDP only when higher-level browser APIs are insufficient:\n\n- Performance: CPU profiles, traces, paint flashing, FPS meter, layout shift inspection.\n- Memory: heap snapshots and forced GC for leak investigations.\n- Network: request blocking, throttling, cache disablement, request/response logs.\n- Rendering: viewport changes, color scheme emulation, reduced motion, accessibility checks.\n- Debugging: console streaming, exception capture, DOM snapshots.\n\n## Page Selection\n\nWhen multiple app windows/tabs share a debug port:\n\n- Prefer a positive marker for the surface under test, such as an app root selector.\n- Use a negative marker to avoid the wrong surface when necessary.\n- If no page matches, list available page titles and URLs instead of guessing.\n\n## Guardrails\n\n- Do not rely on stale element references after navigation or structural changes.\n- Avoid coordinate clicks unless a fresh screenshot was captured immediately before the click.\n- Keep test data local and disposable.\n- Do not store screenshots or heap snapshots from privacy-sensitive workspaces unless the user explicitly agrees.\n- Do not hard-code selectors, ports, or script paths from another repository. Discover the current repo's local app markers.\n- Clean up dev servers, debug sessions, and temp profiles when done.\n",
+      "card": {
+        "title_zh": "本地UI自动化验证",
+        "purpose_zh": "搭建或复用本地浏览器/CDP测试工具，驱动并检查Web、IDE或Electron界面，用截图、快照和性能数据验证UI行为。",
+        "does": [
+          "复用仓库已有的Playwright、Cypress、Storybook或Electron测试工具",
+          "围绕本地开发服务器或Chromium调试端口搭建临时测试工具",
+          "通过截图、无障碍快照和视觉对比验证界面改动",
+          "捕获控制台日志、网络日志、CPU剖析、跟踪和堆快照",
+          "按单步操作循环执行点击、输入、滚动、缩放并核对状态变化",
+          "生成改动前后的证据材料"
+        ],
+        "inputs": [
+          "本地应用开发命令与访问地址",
+          "仓库内已有的浏览器或Electron测试工具",
+          "Chromium远程调试端口",
+          "稳定的应用根节点或data属性选择器",
+          "用户指定的验证目标与证据需求"
+        ],
+        "outputs": [
+          "页面截图与无障碍快照",
+          "控制台与网络日志",
+          "CPU剖析、跟踪、堆快照等性能数据",
+          "改动前后的对比证据",
+          "可用页面标题与URL列表"
+        ],
+        "scenarios": [
+          "复现依赖真实浏览器焦点、键盘、滚动或缩放的UI缺陷",
+          "发布前检查本地Web、IDE或Electron界面行为",
+          "验证视觉或无障碍改动",
+          "为verify-this生成前后对比证据",
+          "排查内存泄漏或性能问题"
+        ],
+        "prerequisites": [
+          "应用已在本地启动",
+          "环境中已有浏览器工具或仓库已安装Playwright等依赖",
+          "Electron或Chromium应用支持开启远程调试端口",
+          "能识别当前仓库稳定的应用标记选择器"
+        ],
+        "limits": [
+          "不要仅为临时探测而新增Playwright项目依赖，除非用户要求",
+          "导航或结构变化后不得依赖过期元素引用",
+          "坐标点击前必须刚截取过新截图",
+          "隐私敏感工作区的截图或堆快照需用户明确同意",
+          "不得硬编码其他仓库的选择器、端口或脚本路径",
+          "完成后需清理开发服务器、调试会话和临时配置"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "测试",
+          "前端",
+          "自动化",
+          "设计/UI"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Use local browser automation to verify UI behavior with evidence."
+          },
+          {
+            "field": "does",
+            "quote": "First reuse the repo's own Playwright, browser, or Electron harness if it exists; otherwise assemble a temporary local harness around the app's dev server or Chromium debug port."
+          },
+          {
+            "field": "does",
+            "quote": "Verifying visual or accessibility changes with screenshots and snapshots."
+          },
+          {
+            "field": "does",
+            "quote": "Capturing console logs, network logs, CPU profiles, traces, or heap snapshots."
+          },
+          {
+            "field": "does",
+            "quote": "Perform exactly one structural action: click, type, keypress, drag, scroll, navigate, or resize."
+          },
+          {
+            "field": "does",
+            "quote": "Creating before/after evidence for `verify-this`."
+          },
+          {
+            "field": "inputs",
+            "quote": "Start the app locally using the repo's documented dev command."
+          },
+          {
+            "field": "inputs",
+            "quote": "For Electron/Chromium, enable a remote debugging port when supported."
+          },
+          {
+            "field": "inputs",
+            "quote": "Select the correct page by stable app markers, not by tab order alone."
+          },
+          {
+            "field": "outputs",
+            "quote": "await page.screenshot({ path: \"/tmp/ui-harness-after.png\", fullPage: true });"
+          },
+          {
+            "field": "outputs",
+            "quote": "If no page matches, list available page titles and URLs instead of guessing."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Reproducing UI bugs that depend on real browser focus, keyboard input, scrolling, resizing, or rendering."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Checking local web, IDE, or Electron behavior before shipping."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use the repo's installed browser tooling when possible."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "For Electron or a Chromium app launched with `--remote-debugging-port=<port>`, connect over CDP:"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not add Playwright as a project dependency just for this probe unless the user asks."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not store screenshots or heap snapshots from privacy-sensitive workspaces unless the user explicitly agrees."
+          },
+          {
+            "field": "limits",
+            "quote": "Clean up dev servers, debug sessions, and temp profiles when done."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "cursor-team-kit/skills/deslop/SKILL.md",
+      "blob_sha": "1b3827c7f991182149a7abda696af43ff8f17a12",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/cursor-team-kit/skills/deslop/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "deslop",
+        "description": "Remove AI-generated code slop and clean up code style"
+      },
+      "excerpt": "---\nname: deslop\ndescription: Remove AI-generated code slop and clean up code style\n---\n\n# Remove AI code slop\n\nCheck the diff against main and remove AI-generated slop introduced in the branch.\n\n## Focus Areas\n\n- Extra comments that are unnecessary or inconsistent with local style\n- Defensive checks or try/catch blocks that are abnormal for trusted code paths\n- Casts to `any` used only to bypass type issues\n- Deeply nested code that should be simplified with early returns\n- Other patterns inconsistent with the file and surrounding codebase\n\n## Guardrails\n\n- Keep behavior unchanged unless fixing a clear bug.\n- Prefer minimal, focused edits over broad rewrites.\n- Keep the final summary concise (1-3 sentences).\n",
+      "card": {
+        "title_zh": "清理AI代码冗余",
+        "purpose_zh": "检查分支相对 main 的 diff，移除 AI 生成的冗余代码并统一代码风格，同时保持行为不变。",
+        "does": [
+          "检查分支相对 main 的 diff，定位 AI 生成的冗余代码",
+          "删除不必要或与本地风格不一致的注释",
+          "移除可信代码路径中异常的防御性检查或 try/catch",
+          "移除仅为绕过类型问题而使用的 any 类型转换",
+          "用提前返回简化过深嵌套，并处理其他与代码库不一致的模式",
+          "保持行为不变，优先最小化聚焦修改，最终总结控制在 1-3 句"
+        ],
+        "inputs": [
+          "分支相对 main 的代码 diff"
+        ],
+        "outputs": [
+          "清理后的代码修改",
+          "1-3 句的简洁总结"
+        ],
+        "scenarios": [
+          "提交前清理 AI 生成代码中的冗余注释与防御性检查",
+          "统一分支代码与周边代码库风格",
+          "简化过深嵌套并移除绕过类型检查的 any 转换"
+        ],
+        "prerequisites": [
+          "存在可与 main 对比的分支 diff"
+        ],
+        "limits": [
+          "除非修复明确 bug，否则保持行为不变",
+          "优先最小化、聚焦的修改，而非大范围重写",
+          "最终总结需简洁，控制在 1-3 句"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "代码审查",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Check the diff against main and remove AI-generated slop introduced in the branch."
+          },
+          {
+            "field": "does",
+            "quote": "Extra comments that are unnecessary or inconsistent with local style"
+          },
+          {
+            "field": "does",
+            "quote": "Defensive checks or try/catch blocks that are abnormal for trusted code paths"
+          },
+          {
+            "field": "does",
+            "quote": "Casts to `any` used only to bypass type issues"
+          },
+          {
+            "field": "does",
+            "quote": "Deeply nested code that should be simplified with early returns"
+          },
+          {
+            "field": "does",
+            "quote": "Other patterns inconsistent with the file and surrounding codebase"
+          },
+          {
+            "field": "does",
+            "quote": "Keep behavior unchanged unless fixing a clear bug."
+          },
+          {
+            "field": "does",
+            "quote": "Prefer minimal, focused edits over broad rewrites."
+          },
+          {
+            "field": "does",
+            "quote": "Keep the final summary concise (1-3 sentences)."
+          },
+          {
+            "field": "inputs",
+            "quote": "Check the diff against main and remove AI-generated slop introduced in the branch."
+          },
+          {
+            "field": "outputs",
+            "quote": "Keep the final summary concise (1-3 sentences)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Check the diff against main and remove AI-generated slop introduced in the branch."
+          },
+          {
+            "field": "limits",
+            "quote": "Keep behavior unchanged unless fixing a clear bug."
+          },
+          {
+            "field": "limits",
+            "quote": "Prefer minimal, focused edits over broad rewrites."
+          },
+          {
+            "field": "limits",
+            "quote": "Keep the final summary concise (1-3 sentences)."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "cursor-team-kit/skills/fix-ci/SKILL.md",
+      "blob_sha": "60adbdde5b63ee95cea8180df8080498680e338d",
+      "source_url": "https://github.com/cursor/plugins/blob/c49a83a23da9d0c91acaa9be218beeee1708e908/cursor-team-kit/skills/fix-ci/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "fix-ci",
+        "description": "Find failing PR checks, inspect logs or external check links, and apply focused fixes"
+      },
+      "excerpt": "---\nname: fix-ci\ndescription: Find failing PR checks, inspect logs or external check links, and apply focused fixes\n---\n\n# Fix CI\n\n## Trigger\n\nBranch or PR CI is failing and needs a fast, iterative path to green checks.\n\n## Workflow\n\n1. Resolve the active PR and inspect `gh pr checks --json name,bucket,state,workflow,link`.\n2. Inspect failed jobs and extract the first actionable error. Use GitHub Actions logs when available; otherwise use the check link to identify the failing command or service.\n3. Apply the smallest safe fix.\n4. Push, re-check the PR check set, and repeat until green.\n\n## Guardrails\n\n- Fix one actionable failure at a time.\n- Prefer minimal, low-risk changes before broader refactors.\n- Keep `gh pr checks` as the source of truth for overall PR CI state.\n\n## Output\n\n- Primary failing job and root error\n- Fixes applied in iteration order\n- Current CI status and next action\n",
+      "card": {
+        "title_zh": "修复CI检查",
+        "purpose_zh": "定位失败的PR检查，查看日志或外部检查链接，提取首个可处理错误并做最小安全修复，反复推送直到检查通过。",
+        "does": [
+          "解析当前PR并查看检查项状态",
+          "检查失败任务并提取首个可处理错误",
+          "在可用时查看GitHub Actions日志，否则通过检查链接定位失败命令或服务",
+          "应用最小安全修复",
+          "推送后重新检查PR检查集合并重复直到通过",
+          "输出主要失败任务、根因、修复顺序和当前CI状态"
+        ],
+        "inputs": [
+          "当前PR或分支的CI检查结果",
+          "失败任务的日志或外部检查链接"
+        ],
+        "outputs": [
+          "主要失败任务与根因错误",
+          "按迭代顺序应用的修复",
+          "当前CI状态与下一步操作"
+        ],
+        "scenarios": [
+          "PR的CI检查失败，需要快速迭代修复至通过",
+          "需要从失败日志或检查链接定位具体失败命令或服务",
+          "希望以最小改动逐步修复CI问题"
+        ],
+        "prerequisites": [
+          "可访问当前PR的检查信息",
+          "可使用`gh pr checks`命令",
+          "可获取GitHub Actions日志或检查链接内容"
+        ],
+        "limits": [
+          "一次只修复一个可处理失败",
+          "优先最小低风险改动，避免大范围重构",
+          "以`gh pr checks`作为PR CI整体状态依据"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network"
+        ],
+        "tags": [
+          "运维部署",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Find failing PR checks, inspect logs or external check links, and apply focused fixes"
+          },
+          {
+            "field": "does",
+            "quote": "Resolve the active PR and inspect `gh pr checks --json name,bucket,state,workflow,link`."
+          },
+          {
+            "field": "does",
+            "quote": "Inspect failed jobs and extract the first actionable error. Use GitHub Actions logs when available; otherwise use the check link to identify the failing command or service."
+          },
+          {
+            "field": "does",
+            "quote": "Apply the smallest safe fix."
+          },
+          {
+            "field": "does",
+            "quote": "Push, re-check the PR check set, and repeat until green."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Keep `gh pr checks` as the source of truth for overall PR CI state."
+          },
+          {
+            "field": "limits",
+            "quote": "Fix one actionable failure at a time."
+          },
+          {
+            "field": "limits",
+            "quote": "Prefer minimal, low-risk changes before broader refactors."
+          },
+          {
+            "field": "outputs",
+            "quote": "Primary failing job and root error"
+          },
+          {
+            "field": "outputs",
+            "quote": "Fixes applied in iteration order"
+          },
+          {
+            "field": "outputs",
+            "quote": "Current CI status and next action"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

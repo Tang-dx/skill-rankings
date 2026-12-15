@@ -1,0 +1,565 @@
+{
+  "schema": 1,
+  "repo": "future-agi/omega",
+  "tree_sha": "229dfc72607b1b2040dee04a9ff045d3b98ed01f",
+  "truncated_paths": 9,
+  "skills": [
+    {
+      "skill_path": "skills/omega-core/SKILL.md",
+      "blob_sha": "8670462eb8b1d903e40b3e5fb35464f9652abc04",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/skills/omega-core/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "omega-core",
+        "description": "Build, run and test agents with Omega, the TypeScript agent framework (@future-agi/omega-sdk, @future-agi/omega-core, @future-agi/omega CLI; workspace names @omega/sdk and @omega/core inside a monorepo checkout). Use it when writing or changing code that imports @future-agi/omega-sdk, @future-agi/omega-core, @future-agi/omega-*, @omega/sdk, or @omega/core, or when choosing how to run an agent (runAgent, createOmega, omega run, a governed agent process). Also use it to switch model providers with"
+      },
+      "excerpt": "---\nname: omega-core\ndescription: Build, run and test agents with Omega, the TypeScript agent framework (@future-agi/omega-sdk, @future-agi/omega-core, @future-agi/omega CLI; workspace names @omega/sdk and @omega/core inside a monorepo checkout). Use it when writing or changing code that imports @future-agi/omega-sdk, @future-agi/omega-core, @future-agi/omega-*, @omega/sdk, or @omega/core, or when choosing how to run an agent (runAgent, createOmega, omega run, a governed agent process). Also use it to switch model providers with vendor:model strings, or to test an agent with no API key.\nlicense: Apache-2.0\n---\n\n# Omega core\n\nOmega is generally available on npm as `@future-agi/omega` (the CLI), `@future-agi/omega-core`, `@future-agi/omega-sdk` and the other `@future-agi/omega-*` packages. Inside this repository the same packages build from source under their workspace names (`@omega/core`, `@omega/sdk`). Never install `@omega/*` from public npm: that scope belongs to an unrelated third party, and Omega's CLI refuses to load it. Your training data probably knows little or nothing about Omega. Read the local docs before you write Omega code, and trust them over memory.\n\n## Read in this order\n\n1. The local docs server, `omega-docs`, when your client has it: its `search_docs`, `get_page` and `get_options` tools answer from the docs of this checkout's commit. [Use these docs from a coding agent](../../docs/public-docs/get-started/coding-agents.md) shows how to add it.\n2. The agent rules: [`docs/public-docs/_agents/rules.md`](../../docs/public-docs/_agents/rules.md). One line per rule, each with the page and the tested file that prove it. The built site copies them into `OMEGA-RULES.md` with the most-used signatures.\n3. This skill, then its references: [SDK exports](references/sdk-exports.md), [model prefixes and keys](references/providers.md), and the option types of [`@future-agi/omega-core`](references/options-core.md) and [`@future-agi/omega-memory`](references/options-memory.md). For multi-agent errors see [Mixture troubleshooting](../../docs/public-docs/orchestration/mixture-of-agents.md#troubleshooting) (quorum, timeout, incomplete answers and abort) and [Swarm router troubleshooting](../../docs/public-docs/orchestration/swarm-router.md#troubleshooting) (`onFallback`, strategy failures and abort).\n4. The docs pages. To read them as an agent would, build the site; every page gets a `.md` twin next to its HTML, and the build writes `llms.txt` (an index) and `llms-full.txt` (every twin in sidebar order):\n\n<!-- verified-by: docs/public-docs/site/tests/discovery.test.mjs -->\n<!-- verified-by: docs/public-docs/site/tests/emit-markdown.test.mjs -->\n```bash\nnode docs/public-docs/site/build.mjs --out .omega/docs-site\n```\n\n5. The cookbook, [`examples/cookbook/README.md`](../../examples/cookbook/README.md): every recipe is a runnable file with a test that runs it with no API key.\n\n## Set up\n\nIn a user project, install the published packages from npm: `npm install @future-agi/omega-sdk` (or `@future-agi/omega-core`, `@future-agi/omega-memory`), and `npm install -g @future-agi/omega` for the CLI ([Installation](../../docs/public-docs/get-started/installation.md) has the Node requirement). The examples below import `@future-agi/omega-*`, as a user project does.\n\nInside a source checkout of this repository, build once with `pnpm install && pnpm build` at the repository root. In these docs `omega` means `node packages/cli/dist/index.js`, run from the repository root ([Check your setup](../../docs/public-docs/get-started/installation.md)). A file inside the checkout can import the workspace names (`@omega/core`, `@omega/sdk`) instead. To run an example as written, with its `@future-agi/omega-*` imports, load the checkout's resolver: `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs <file>`. It resolves both spellings to the built packages and changes nothing else ([Your own agent file](../../docs/public-docs/get-started/installation.md)).\n\n## Pick one way to run an agent\n\n| Situation | Use | Example |\n| --- | --- | --- |\n| One agent, run once | `runAgent(agent, input)` | [runAgent](#runagent) |\n| An application: several agents, shared providers, conversations | `createOmega({ providers, agents })`, then `app.run(input)` or `app.session().run(input)` | [createOmega](#createomega) |\n| An agent kept as a spec file, from a terminal or CI | `omega run --spec omega.agent.json --input \"...\"` | [omega run](#omega-run) |\n| A long-running process with a budget, a sandbox and receipts | `defineHarness(config).start()`, then `harness.defineAgentProcess({ ... }).start()` | [A governed agent process](#a-governed-agent-process) |\n\nDo not call `app.runtime.run`. Do not call the bare `defineAgentProcess`, `defineSociety`, `runGovernedCommand` or `defineMemoryView` exports: each takes an internal first argument. Call them as methods of the handle that `defineHarness(...).start()` returns.\n\n### runAgent\n\nA tool is a name, a description the model reads, an input schema and the code that runs. With no `providers`, `runAgent` builds the provider from the `vendor:model` string and reads the key from the vendor's environment variable (`OPENAI_API_KEY` here):\n\n<!-- include: examples/docs/skills/omega-core/run-agent.ts#L3-L19 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const add = tool({\n    name: \"add\",\n    description: \"Add two numbers.\",\n    inputSchema: { a: \"number\", b: \"number\" },\n    execute: ({ a, b }: { a: number; b: number }) => ({ sum: a + b })\n  });\n\n  const result = await runAgent(\n    { name: \"Math\", instructions: \"Use the add tool.\", model: \"openai:gpt-4o-mini\", tools: [add] },\n    \"What is 27 + 15?\"\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\nThe runtime checks every tool call against `inputSchema` before `execute` runs. `result.content` is the answer and `result.toolResults` holds every tool call's result.\n\n### createOmega\n\n`createOmega` does not infer providers from model strings: pass them. The session gives every turn the same session and user ids. The agent's `memory` policy with the `session` scope is what recalls the earlier turn into the next prompt, and the test checks that it does:\n\n<!-- include: examples/docs/skills/omega-core/create-omega.ts#L3-L31 -->\n```ts\nimport { createProviderFromModel } from \"@future-agi/omega-core\";\nimport { agent, createOmega } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const assistant = agent({\n    name: \"Assistant\",\n    instructions: \"Answer in one short sentence. Use the memory context when it holds the answer.\",\n    model: \"openai:gpt-4o-mini\",\n    memory: {\n      enabled: true,\n      scopes: [\"session\"], // recall this session's earlier turns\n      writeUserMessages: true,\n      writeAssistantMessages: true\n    }\n  });\n  const app = createOmega({\n    // createOmega does not infer providers from model strings: pass them.\n    providers: [createProviderFromModel(\"openai:gpt-4o-mini\")],\n    agents: [assistant]\n  });\n\n  const once = await app.run(\"Say hello.\");\n\n  const chat = app.session({ userId: \"user-1\" });\n  await chat.run(\"My favourite number is 7.\");\n  const later = await chat.run(\"What is my favourite number?\");\n  console.log(once.content, later.content);\n  return { once, later, sessionId: chat.id };\n}\n```\n\n`createProviderFromModel` is the function `runAgent` uses for a `vendor:model` string.\n\n### omega run\n\nAn agent can also be a JSON spec (an `AgentSpec`). `validate` checks it and `run` runs it; the built-in `echo` model answers with its input and needs no key. The recipe runs these commands in a copy of its agent folder:\n\n<!-- verified-by: examples/cookbook/03-cli-spec-agent/index.test.mjs -->\n```bash\nomega validate --spec omega.agent.json\nomega run --spec omega.agent.json --input \"Merged: add CSV export; fix login timeout\"\n```\n\nSee [cookbook 03](../../examples/cookbook/03-cli-spec-agent/README.md) for the spec, ",
+      "card": null
+    },
+    {
+      "skill_path": "skills/omega-integration-author/SKILL.md",
+      "blob_sha": "666b043a6c56940bb07df126ef244a25a6e3c518",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/skills/omega-integration-author/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "omega-integration-author",
+        "description": "Add or document an Omega integration, such as a model provider, a memory backend, or a realtime, robotics or workflow runtime provider. It runs the conformance kit, writes a keyless tested example, fills the integration page template and picks the evidence badge the tests support. Use when writing or reviewing an integration or its page under docs/public-docs/integrations/."
+      },
+      "excerpt": "---\nname: omega-integration-author\ndescription: Add or document an Omega integration, such as a model provider, a memory backend, or a realtime, robotics or workflow runtime provider. It runs the conformance kit, writes a keyless tested example, fills the integration page template and picks the evidence badge the tests support. Use when writing or reviewing an integration or its page under docs/public-docs/integrations/.\nlicense: Apache-2.0\n---\n\n# Author an Omega integration\n\nAn integration page says only what a test proves. Its badge names the strongest evidence that exists, and its example is a file CI runs. Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)).\n\n## 1. Run the conformance kit\n\nEach kind of integration has a kit that grades it against the reference behaviour. Run it before you write the page, and keep its report.\n\n| Integration | Kit | From | A recipe that runs it |\n| --- | --- | --- | --- |\n| Model provider | `runOmegaModelProviderConformanceKit`, or the `omega-model-provider-kit` command | `@future-agi/omega-model-provider-adapter` | [cookbook 11](../../examples/cookbook/11-byo-provider-adapter/README.md) |\n| Memory backend | `runMemoryStoreConformance` | `@future-agi/omega-memory` | [cookbook 34](../../examples/cookbook/34-portable-memory-and-byo-backend/README.md) |\n| Realtime provider | `runOmegaRealtimeProviderConformanceKit`, or `omega-realtime-provider-kit` | `@future-agi/omega-realtime-adapter` | [cookbook 67](../../examples/cookbook/67-realtime-room-agent/README.md) |\n| Robotics provider | `runOmegaRoboticsProviderConformanceKit`, or `omega-robotics-provider-kit` | `@future-agi/omega-robotics-adapter` | [cookbook 68](../../examples/cookbook/68-ros2-robot-safe-conformance/README.md) |\n| Workflow runtime provider | `runOmegaWorkflowRuntimeProviderConformanceKit`, or `omega-workflow-runtime-provider-kit` | `@future-agi/omega-workflow-runtime-adapter` | none; the package's own tests run it |\n\nA model provider is certified with a one-time challenge phrase; `live` is your statement that a real model answered, and the kit takes it on trust:\n\n<!-- include: examples/cookbook/11-byo-provider-adapter/index.mjs#L163-L175 -->\n```js\n// 6. Certify it. The kit sends one smoke request with a fresh challenge phrase, then grades five gates.\n//    `live` is your declaration that a real model answered; the kit takes it on trust. `ready` needs\n//    every gate passed, so a run with live: false ends \"warning\", not ready. redactionSecrets lists the\n//    values that must never appear in the evidence: a hit fails the no_secret_values gate and is redacted.\nexport async function certifyProvider({ provider, apiKey, live = false, requireLive = false }) {\n  return runOmegaModelProviderConformanceKit({\n    provider,\n    live,\n    requireLive,\n    requiredModalities: [\"text\"],\n    redactionSecrets: [apiKey]\n  });\n}\n```\n\nA memory backend is seeded with the same records as a reference in-memory store, and must return the same results for the same queries:\n\n<!-- include: examples/cookbook/34-portable-memory-and-byo-backend/index.mjs#L117-L134 -->\n```js\n// 4. Prove the backend. The kit seeds the same records into your store and into a reference\n//    InMemoryMemoryStore, runs the same queries with every retrieval leg on, and demands byte-identical\n//    results; it also checks that perturbed inputs change the output and that tenants cannot leak.\nexport async function proveBackend(dir, StoreClass = JsonlMemoryStore) {\n  let opened = 0;\n  return runMemoryStoreConformance(\n    {\n      name: StoreClass.name,\n      legs: \"options\",\n      create: async (legs, bundle) => {\n        const store = await StoreClass.open(join(dir, `${StoreClass.name}-kit-${(opened += 1)}.jsonl`), legs);\n        await seedMemoryStoreExact(store, bundle);\n        return store;\n      }\n    },\n    { embedder: createForgeEmbedder(), lexical: true, graph: true }\n  );\n}\n```\n\n## 2. Write the tested example\n\nThe page's Minimal example is included from `examples/docs/integrations/<area>/<name>.ts`, and a test beside it runs it with no key and no network. For a vendor CI has no key for, the test replays the vendor's recorded responses through `fetch` with `withReplay` from `@future-agi/omega-core/testing`, so the real provider code runs. A test that names a recorded fixture under `examples/docs/_fixtures/` imports `withReplay` from `examples/docs/_shared/replay-fetch.ts` instead, which loads fixtures by name. The template:\n\n<!-- include: examples/docs/_templates/integration/anthropic.ts#L4-L25 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const add = tool({\n    name: \"add\",\n    description: \"Add two numbers.\",\n    inputSchema: { a: \"number\", b: \"number\" },\n    execute: ({ a, b }: { a: number; b: number }) => ({ sum: a + b })\n  });\n\n  const result = await runAgent(\n    {\n      name: \"Math\",\n      instructions: \"Use the add tool.\",\n      model: \"anthropic:claude-sonnet-4-6\",\n      tools: [add]\n    },\n    \"What is 27 + 15?\"\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\nThe rules the runner enforces (`examples/docs/README.md`): the file exports `async function main()`, a test in the same directory imports it, providers are built inside `main()`, model ids come from `examples/docs/_shared/models.ts`, and shown lines stay at 100 characters or fewer.\n\n## 3. Fill the page template\n\nAn integration page's line 2 is `<!-- page: type=integration status=ready evidence=<class> -->`, plus `requires=hosted` when it needs a hosted Omega server. Its sections, in this order:\n\n1. `## At a glance`: what it supports, its environment variables, and a link to its reference entry.\n2. `## Set up`: credentials, and the service to install or start. A command CI does not run goes in a `text` fence labelled \"Not run by CI\".\n3. `## Minimal example`: the included file from step 2. For a replayed vendor, add a note that CI tests it against recorded responses and does not call the vendor.\n4. `## Options`: a fields table.\n5. `## Limits`: exactly one `> [!WARNING]` callout titled **Limits.**, in the present tense.\n6. `## Related`.\n\n## 4. Choose the evidence badge\n\nPick the strongest class the evidence supports, never a stronger one:\n\n| `evidence=` | Choose it when |\n| --- | --- |\n| `ci` | A CI job runs the page's example with no key, against the real thing or its in-process stand-in. |\n| `ci-replay` | CI runs the real provider code against recorded responses in the vendor's wire format, and makes no live call. |\n| `daemon` | The conformance kit passed against a real server started by hand (for example in Docker); CI starts none. |\n| `fake-live` | CI runs against a fake transport, and a live smoke ran by hand. |\n| `unit` | Only unit tests cover it. |\n| `none` | No tested example exists. The page then shows no `ts` or `js` code, and its Limits callout says so. |\n\nA kit report from a hand run is `daemon` or `fake-live` evidence, not `ci`. A kit that ran with `live: false` has not been checked against a real model.\n\n## 5. Run the gates\n\n<!-- verified-by: scripts/check-public-docs.test.mjs -->\n```bash\nnode scripts/check-public-docs.mjs --paths docs/public-docs/integrations/<area>/<name>.md\n```\n\nThen `node scripts/check-doc-outputs.mjs --paths <the page>`, `pnpm docs:snippets` and `pnpm docs:typecheck`. Fix a failure at the page; never add it to `scripts/docs/gates/baseline.json`.\n\n## Review checklist\n\n- [ ] The kit ran, and its report supports the badge.\n- [ ] The Minimal example is an include from a file with a test beside it.\n- [ ] Every option in the Options table is explained under it.\n- [ ] Limits is one callout, in the present tense, and says what no test covers.\n- [ ] No claim on the page is stronger than its evidence.\n",
+      "card": {
+        "title_zh": "Omega 集成文档编写",
+        "purpose_zh": "为 Omega 的模型、记忆、实时、机器人或工作流运行时集成编写或审阅集成页面，运行一致性套件、编写无密钥测试示例、填写页面模板并选择测试支持的证据徽章。",
+        "does": [
+          "运行对应类型的一致性套件并保留报告",
+          "编写无密钥、无网络的集成最小示例及配套测试",
+          "按固定章节顺序填写集成页面模板",
+          "根据实际测试证据选择证据徽章等级",
+          "运行文档检查与类型检查门禁并修复失败",
+          "按审阅清单核对页面声明不超过证据"
+        ],
+        "inputs": [
+          "集成类型（模型提供方、记忆后端、实时、机器人、工作流运行时）",
+          "一致性套件运行报告",
+          "集成示例文件 examples/docs/integrations/[area]/[name].ts",
+          "集成页面路径 docs/public-docs/integrations/[area]/[name].md",
+          "环境变量与凭据说明"
+        ],
+        "outputs": [
+          "集成文档页面（含 At a glance、Set up、Minimal example、Options、Limits、Related 章节）",
+          "带测试的最小示例文件",
+          "页面第 2 行的 page 元数据与 evidence 徽章",
+          "一致性套件报告"
+        ],
+        "scenarios": [
+          "新增模型提供方集成并撰写其文档页",
+          "为记忆后端编写带一致性验证的集成页面",
+          "审阅已有集成页面并核对证据徽章是否过强",
+          "为实时、机器人或工作流运行时提供方补充集成文档"
+        ],
+        "prerequisites": [
+          "先阅读 omega-core 技能文档",
+          "安装对应集成类型的套件包（如 @future-agi/omega-model-provider-adapter）",
+          "示例文件需导出 async function main() 且同目录有测试",
+          "模型 id 需来自 examples/docs/_shared/models.ts",
+          "需要运行 node 与 pnpm 文档门禁脚本"
+        ],
+        "limits": [
+          "页面只能陈述测试能证明的内容，徽章不得强于证据",
+          "live: false 的套件运行未针对真实模型验证",
+          "手工运行的套件报告只能算 daemon 或 fake-live 证据，不能算 ci",
+          "无测试示例时页面不得展示 ts 或 js 代码",
+          "门禁失败必须在页面修复，不得加入 baseline.json",
+          "示例行宽不超过 100 字符"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "文档",
+          "测试",
+          "后端",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Add or document an Omega integration, such as a model provider, a memory backend, or a realtime, robotics or workflow runtime provider."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "It runs the conformance kit, writes a keyless tested example, fills the integration page template and picks the evidence badge the tests support."
+          },
+          {
+            "field": "does",
+            "quote": "Each kind of integration has a kit that grades it against the reference behaviour. Run it before you write the page, and keep its report."
+          },
+          {
+            "field": "does",
+            "quote": "The page's Minimal example is included from `examples/docs/integrations/<area>/<name>.ts`, and a test beside it runs it with no key and no network."
+          },
+          {
+            "field": "does",
+            "quote": "An integration page's line 2 is `<!-- page: type=integration status=ready evidence=<class> -->`, plus `requires=hosted` when it needs a hosted Omega server."
+          },
+          {
+            "field": "does",
+            "quote": "Pick the strongest class the evidence supports, never a stronger one:"
+          },
+          {
+            "field": "does",
+            "quote": "node scripts/check-public-docs.mjs --paths docs/public-docs/integrations/<area>/<name>.md"
+          },
+          {
+            "field": "does",
+            "quote": "Fix a failure at the page; never add it to `scripts/docs/gates/baseline.json`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md))."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Then `node scripts/check-doc-outputs.mjs --paths <the page>`, `pnpm docs:snippets` and `pnpm docs:typecheck`."
+          },
+          {
+            "field": "limits",
+            "quote": "An integration page says only what a test proves. Its badge names the strongest evidence that exists, and its example is a file CI runs."
+          },
+          {
+            "field": "limits",
+            "quote": "A kit that ran with `live: false` has not been checked against a real model."
+          },
+          {
+            "field": "limits",
+            "quote": "A kit report from a hand run is `daemon` or `fake-live` evidence, not `ci`."
+          },
+          {
+            "field": "limits",
+            "quote": "No tested example exists. The page then shows no `ts` or `js` code, and its Limits callout says so."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "node scripts/check-public-docs.mjs --paths docs/public-docs/integrations/<area>/<name>.md"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "The page's Minimal example is included from `examples/docs/integrations/<area>/<name>.ts`, and a test beside it runs it with no key and no network."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/omega-migrate-from-genkit/SKILL.md",
+      "blob_sha": "9fc44735189abd30748cc78300663f28331cc5d7",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/skills/omega-migrate-from-genkit/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "omega-migrate-from-genkit",
+        "description": "Port a Genkit for JavaScript project (genkit(), defineTool, generate with tools, defineFlow, definePrompt, interrupts, chat sessions) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"genkit\" or \"@genkit-ai/*\" and the task is to move it to Omega, or to compare the two."
+      },
+      "excerpt": "---\nname: omega-migrate-from-genkit\ndescription: Port a Genkit for JavaScript project (genkit(), defineTool, generate with tools, defineFlow, definePrompt, interrupts, chat sessions) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"genkit\" or \"@genkit-ai/*\" and the task is to move it to Omega, or to compare the two.\nlicense: Apache-2.0\n---\n\n# Migrate from Genkit to Omega\n\nPort one working path at a time: a path that runs today and has an input whose good output you know. Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)); it covers building the checkout, importing Omega and testing with no API key.\n\nThe migration page this skill mirrors: [From Genkit](../../docs/public-docs/get-started/migrate/from-genkit.md).\n\n## Find what to port\n\nSearch the project for these names and list every flow and every call to a model:\n\n- `genkit(`, `plugins:`, `googleAI`, `vertexAI`, `openAI` plugin imports\n- `ai.defineTool(`, `ai.generate(`, `ai.generateStream(`, `maxTurns`\n- `ai.defineFlow(`, `ai.defineStreamingFlow(`, `onCallGenkit`, `expressHandler`\n- `ai.definePrompt(`, `.prompt` files (Dotprompt)\n- `ai.defineInterrupt(`, `interrupts`, `resume`\n- `ai.createSession(`, `session.chat(`\n\n## Concept map\n\n| Genkit | Omega | Read |\n| --- | --- | --- |\n| `genkit({ plugins, model })` | providers from `vendor:model` strings (with `runAgent`) or passed to `createOmega({ providers })` | [providers](../omega-core/references/providers.md) |\n| `googleAI.model(\"gemini-...\")` | `google:<model>` with `GEMINI_API_KEY`; for Vertex AI, `createVertexGeminiProvider` | [providers](../omega-core/references/providers.md) |\n| `ai.defineTool({ name, description, inputSchema }, fn)` with Zod | `tool({ name, description, inputSchema, execute })`. Omega takes JSON Schema or its shorthand, not Zod | [Defining a tool](../../docs/public-docs/components/tools.md) |\n| `ai.generate({ system, prompt, tools, maxTurns })` | `runAgent({ name, instructions, model, tools }, prompt, { maxTurns })` | the example below |\n| `ai.generateStream` | `runAgent(agent, prompt, { run: { onModelStreamEvent } })` | [cookbook 06](../../examples/cookbook/06-streaming-agent/README.md) |\n| `output: { schema }` | an `output` schema on the agent and `app.runJson(input)` | [cookbook 07](../../examples/cookbook/07-structured-extraction/README.md) |\n| `ai.defineFlow` | a plain async function that calls `runAgent`, or a workflow when the flow has steps, branches or a human in it | [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| `ai.definePrompt` | a prompt registry with versions | [cookbook 10](../../examples/cookbook/10-prompt-versioned-agent/README.md) |\n| interrupts on a tool | tool `annotations.approval` plus an `approveTool` handler; in a workflow, an `approval` or `wait` node | [The approval handler](../../docs/public-docs/components/approvals-and-hitl.md), [cookbook 35](../../examples/cookbook/35-human-approved-release-workflow/README.md) |\n| `ai.createSession` / `session.chat` | `app.session()` with a `session`-scoped memory policy | [cookbook 23](../../examples/cookbook/23-session-memory-assistant/README.md) |\n\nGenkit names were checked on 2026-09-24 against <https://genkit.dev/docs/tool-calling/>.\n\n## Port a working flow\n\n1. Port the tools first: same names, same descriptions, the Zod schema rewritten as JSON Schema.\n2. Port each `ai.generate` call: `system` becomes `instructions`, the model becomes a `vendor:model` string, `maxTurns` stays `maxTurns`:\n\n<!-- include: examples/docs/skills/migrate/weather-agent.ts#L4-L26 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const getWeather = tool({\n    name: \"get_weather\",\n    description: \"Get today's weather for a city.\",\n    inputSchema: { city: \"string\" },\n    execute: ({ city }: { city: string }) => ({ city, forecast: \"sunny, 24 degrees\" })\n  });\n\n  const result = await runAgent(\n    {\n      name: \"Weather assistant\",\n      instructions: \"Call get_weather before you answer, then reply in one sentence.\",\n      model: \"openai:gpt-4o-mini\",\n      tools: [getWeather]\n    },\n    \"What is the weather in Lisbon?\",\n    { maxTurns: 5 } // at most 5 model calls in the tool loop (the default is 8)\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\n3. Port the flow around it as a plain function first. Move to a workflow only for steps that need a checkpoint, a branch or a person.\n4. Test it with a scripted model before you spend a key: assert the same tool calls, and what the model was shown.\n5. Run it once on the real model, compare with the Genkit flow's output, switch the callers, then the next flow.\n\n## What has no equivalent\n\nEach was checked in the Omega code on 2026-10-05:\n\n- **The Developer UI.** `omega web` chats with one agent at a time: its built-in one, or a spec you pass with `--spec` ([Local web GUI](../../docs/public-docs/deploy/web-gui.md)). It does not run your flows, prompts or tools one by one. Run and inspect your agents with `omega run --spec`, the SDK and trace files.\n- **Dotprompt files.** Prompts live in a prompt registry in code, not in `.prompt` files.\n- **Native structured output on other providers.** `runJson` sends the schema in the vendor's own JSON-schema format, by default, on the Responses, Chat Completions and Anthropic routes `createProviderFromModel` builds, for models that take it; `azure:`, `bedrock:`, `cohere:`, `ollama:`, `sap-ai-core:`, `vertex:`, `watsonx:`, a model the one-key gateway routes and a provider you build yourself get it in the instructions. Either way the reply is validated, and one that fails the schema gets one repair turn by default (`maxRepairs`) ([details](../../docs/public-docs/help/known-issues.md#native-structured-output-only-on-the-openai-and-anthropic-prefixes)).\n- **Supplying the tool's result at an interrupt.** A decision approves the call, approves it with [edited arguments](../../docs/public-docs/components/approvals-and-hitl.md#edit-a-call-before-it-runs), or refuses it; it cannot supply the tool's result instead of running the tool. See [Known issues](../../docs/public-docs/help/known-issues.md#an-approval-cannot-answer-in-the-tools-place).\n\n## Checklist\n\n- [ ] Every flow and every `generate` call is listed, with its tools and plugins.\n- [ ] Each model is a `vendor:model` string or a provider you build, and its key is set where it runs.\n- [ ] Each ported flow has a keyless test that asserts its tool calls.\n- [ ] Each interrupt is an approval, an `approval` node or a `wait` node.\n- [ ] No `genkit` or `@genkit-ai/*` import is left in a ported flow.\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/omega-migrate-from-langchain/SKILL.md",
+      "blob_sha": "2f94a1f5bcbf9b64ca73139aa3216aa7b28055bd",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/skills/omega-migrate-from-langchain/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "omega-migrate-from-langchain",
+        "description": "Port a LangChain.js agent (createAgent, tool, middleware, checkpointer, responseFormat) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"langchain\" or \"@langchain/*\" and the task is to move it to Omega, or to compare the two."
+      },
+      "excerpt": "---\nname: omega-migrate-from-langchain\ndescription: Port a LangChain.js agent (createAgent, tool, middleware, checkpointer, responseFormat) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"langchain\" or \"@langchain/*\" and the task is to move it to Omega, or to compare the two.\nlicense: Apache-2.0\n---\n\n# Migrate from LangChain.js to Omega\n\nPort one working path at a time: a path that runs today and has an input whose good output you know. Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)); it covers building the checkout, importing Omega and testing with no API key.\n\nThe migration page this skill mirrors: [From LangChain](../../docs/public-docs/get-started/migrate/from-langchain.md).\n\n## Find what to port\n\nSearch the project for these names and list every entry point that runs an agent (a route, a job, a command):\n\n- `createAgent`, `initChatModel`, `agent.invoke`, `agent.stream`, `agent.streamEvents`\n- `tool(` from `langchain` or `@langchain/core/tools`, and the Zod schemas the tools take\n- `middleware:`, `humanInTheLoopMiddleware`, `modelRetryMiddleware`, `modelFallbackMiddleware`, `modelCallLimitMiddleware`, `toolCallLimitMiddleware`\n- `checkpointer`, `MemorySaver`, `thread_id`\n- `responseFormat`\n\n## Concept map\n\n| LangChain.js | Omega | Read |\n| --- | --- | --- |\n| `createAgent({ model, tools, systemPrompt })` | an agent object `{ name, instructions, model, tools }`, run with `runAgent` or registered with `createOmega` | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent) |\n| `model: \"openai:gpt-4o-mini\"` | the same `vendor:model` string | [providers](../omega-core/references/providers.md) |\n| `tool(fn, { name, description, schema })` with Zod | `tool({ name, description, inputSchema, execute })`. Omega takes JSON Schema or its shorthand `{ city: \"string\" }`, not Zod: convert each schema | [Defining a tool](../../docs/public-docs/components/tools.md) |\n| `agent.invoke({ messages })` | `runAgent(agent, input)` or `app.run(input)`; the answer is `result.content` | [cookbook 01](../../examples/cookbook/01-first-agent/README.md) |\n| `agent.stream` / `streamEvents` | `runAgent(agent, input, { run: { onModelStreamEvent } })` | [cookbook 06](../../examples/cookbook/06-streaming-agent/README.md) |\n| `humanInTheLoopMiddleware` | tool `annotations.approval` plus an `approveTool` handler | [The approval handler](../../docs/public-docs/components/approvals-and-hitl.md) |\n| `piiMiddleware` with `redact` or `block` | a guardrail on the agent with `check: piiCheck()`, which reads the new input and the final answer | [Security: guardrails](../../docs/public-docs/production/security.md#guardrails) |\n| `modelRetryMiddleware`, `modelFallbackMiddleware` | provider wrappers: `createRetryingModelProvider`, `modelRouter` | [cookbook 08](../../examples/cookbook/08-router-and-retry/README.md) |\n| `modelCallLimitMiddleware`, `toolCallLimitMiddleware` | the runtime options `maxModelCalls` and `toolCallLimits`, per tool or `\"*\"` for all tools, which end the run with `OmegaRunLimitExceededError`. To stop calling tools and still get an answer, `maxTurns` or `maxToolCalls` | [Limit model and tool calls](../../docs/public-docs/components/middleware-and-wrappers.md#limit-model-and-tool-calls) |\n| custom hooks in `middleware: [...]` (`beforeModel`, `afterModel`, `wrapModelCall`, `wrapToolCall`) | the `middleware` runtime option: a list of objects with a `name` and any of `beforeModel`, `afterModel`, `beforeTool` and `afterTool`, run in LangChain's order. `beforeTool` and `afterTool` can replace a tool call's arguments and its result. No hook wraps a model call: a provider wrapper does that | [Run middleware](../../docs/public-docs/components/middleware-and-wrappers.md#run-middleware) |\n| `checkpointer: new MemorySaver()` with a `thread_id` | the earlier messages as `history` in the run options, or a session (`app.session()`) whose agent has a `session`-scoped memory policy, which recalls earlier turns into the prompt | [cookbook 23](../../examples/cookbook/23-session-memory-assistant/README.md) |\n| `responseFormat` (Zod) | an `output` schema on the agent and `app.runJson(input)` | [cookbook 07](../../examples/cookbook/07-structured-extraction/README.md) |\n\nLangChain names were checked on 2026-09-24 against <https://docs.langchain.com/oss/javascript/langchain/agents>. The call-limit middleware and the custom hooks come from the migration page, which checked them on 2026-09-25 and 2026-09-26 against <https://docs.langchain.com/oss/javascript/langchain/middleware/built-in> and <https://docs.langchain.com/oss/javascript/langchain/middleware/custom>.\n\n## Port a working agent\n\n1. Port the tools first: same names, same descriptions, the Zod schema rewritten as JSON Schema.\n2. Port the agent: `systemPrompt` becomes `instructions`; `model` keeps its string.\n3. Run it with `runAgent`. The ported quickstart agent:\n\n<!-- include: examples/docs/skills/migrate/weather-agent.ts#L4-L26 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const getWeather = tool({\n    name: \"get_weather\",\n    description: \"Get today's weather for a city.\",\n    inputSchema: { city: \"string\" },\n    execute: ({ city }: { city: string }) => ({ city, forecast: \"sunny, 24 degrees\" })\n  });\n\n  const result = await runAgent(\n    {\n      name: \"Weather assistant\",\n      instructions: \"Call get_weather before you answer, then reply in one sentence.\",\n      model: \"openai:gpt-4o-mini\",\n      tools: [getWeather]\n    },\n    \"What is the weather in Lisbon?\",\n    { maxTurns: 5 } // at most 5 model calls in the tool loop (the default is 8)\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\n4. Test it with a scripted model before you spend a key: assert the same tool calls, and what the model was shown (omega-core, \"Test with no API key\").\n5. Run it once on the real model, compare with the LangChain path's output, switch the callers, delete the old path, and take the next one.\n\n## Approvals\n\nA tool that needs a person's sign-off declares it in `annotations`, and the run's `approveTool` handler decides. Leave the handler out and every gated call is denied:\n\n<!-- include: examples/cookbook/12-approval-gated-ops-agent/index.mjs#L45-L54 -->\n```js\n  const deployRelease = tool({\n    name: \"deploy_release\",\n    description: \"Deploy a release of a service to staging or prod.\",\n    inputSchema: { service: \"string\", version: \"string\", environment: { type: \"string\", enum: [\"staging\", \"prod\"] } },\n    annotations: { risk: \"high\", destructive: true, approval: { mode: \"always\", reason: \"Deploys change what customers run.\" } },\n    execute: ({ service, version, environment }) => {\n      actions.push(`deploy_release ${service}@${version} -> ${environment}`);\n      return { service, version, environment, deployed: true };\n    }\n  });\n```\n\n<!-- include: examples/cookbook/12-approval-gated-ops-agent/index.mjs#L70-L80 -->\n```js\n// 2. The approval handler: your change policy, or a person answering a prompt. It gets one request\n//    per gated call and approves (optionally with edited arguments) or denies. This one allows staging, refuses prod.\nexport function changePolicyApprover(asked = []) {\n  return async (request) => {\n    asked.push(request);\n    if (request.toolName === \"deploy_release\" && request.arguments.environment === \"prod\") {\n      return { approved: false, reason: \"Prod is frozen until the Thursday change window.\", reviewerId: \"change-policy\" };\n    }\n    return { approved: true, reason: \"Allowed by the change policy.\", reviewerId: \"change-policy\" };\n  };\n}\n```\n\nPass the handler as `approveTool` in the run options. For approvals that survive a restart, see [cookbook 13](../../examples/cookbook/13-durable-approval-inbox/README.md).\n\n## What has no equivalent\n\nEach was checked in the Omega code on 2026-10-05:\n\n- **Guardrails on tool calls, tool results or history.** A guardrail ch",
+      "card": {
+        "title_zh": "LangChain迁移Omega",
+        "purpose_zh": "将 LangChain.js 智能体（createAgent、工具、中间件、检查点、结构化输出）逐条路径迁移到 Omega，并为每条路径提供无需密钥的测试。",
+        "does": [
+          "搜索项目中的 createAgent、tool、middleware、checkpointer、responseFormat 等入口并列出待迁移路径",
+          "提供 LangChain.js 与 Omega 的概念对照表，覆盖智能体、工具、流式、审批、护栏、重试、限流、记忆和结构化输出",
+          "按先工具后智能体的顺序迁移：Zod schema 改写为 JSON Schema，systemPrompt 改为 instructions",
+          "用脚本化模型做无密钥测试，再在真实模型上运行并与原路径输出对比",
+          "说明审批机制：工具 annotations.approval 配合 approveTool 处理器，未提供处理器时默认拒绝",
+          "列出 Omega 中无对应物的能力（如工具调用、工具结果或历史记录上的护栏）"
+        ],
+        "inputs": [
+          "待迁移的 LangChain.js 项目源码（含 createAgent、tool、middleware 等用法）",
+          "工具定义及其 Zod schema",
+          "智能体配置（模型、系统提示、工具列表）",
+          "审批策略或 approveTool 处理器",
+          "运行选项（如 maxTurns、maxModelCalls、toolCallLimits）"
+        ],
+        "outputs": [
+          "迁移后的 Omega 智能体与工具代码（tool、runAgent 等）",
+          "LangChain.js 到 Omega 的概念映射对照表",
+          "无 API 密钥的脚本化模型测试",
+          "审批处理器示例（如 changePolicyApprover）",
+          "无对应能力的清单"
+        ],
+        "scenarios": [
+          "将使用 langchain 或 @langchain/* 的智能体项目迁移到 Omega",
+          "对比 LangChain.js 与 Omega 的智能体、中间件、记忆等概念",
+          "为迁移后的智能体编写无需 API 密钥的测试",
+          "为高风险工具（如部署）设计审批门控"
+        ],
+        "prerequisites": [
+          "先阅读 omega-core skill，了解构建检出、导入 Omega 及无 API 密钥测试的方法",
+          "项目当前存在可运行的 LangChain.js 智能体路径，且有已知的良好输出作为对照",
+          "需要真实模型验证时需提供 API 密钥（脚本化测试阶段不需要）"
+        ],
+        "limits": [
+          "一次只迁移一条可运行路径，迁移完成并切换调用方后再处理下一条",
+          "Omega 工具使用 JSON Schema 或其简写，不接受 Zod，需逐个转换",
+          "Omega 没有包裹模型调用的中间件钩子，需改用 provider wrapper",
+          "工具调用、工具结果或历史记录上的护栏在 Omega 中无对应物",
+          "未提供 approveTool 处理器时，所有受门控的调用都会被拒绝"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "代码审查",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Port a LangChain.js agent (createAgent, tool, middleware, checkpointer, responseFormat) to Omega, one working path at a time, with a keyless test for each port."
+          },
+          {
+            "field": "does",
+            "quote": "Search the project for these names and list every entry point that runs an agent (a route, a job, a command):"
+          },
+          {
+            "field": "does",
+            "quote": "Port the tools first: same names, same descriptions, the Zod schema rewritten as JSON Schema."
+          },
+          {
+            "field": "does",
+            "quote": "Test it with a scripted model before you spend a key: assert the same tool calls, and what the model was shown"
+          },
+          {
+            "field": "does",
+            "quote": "A tool that needs a person's sign-off declares it in `annotations`, and the run's `approveTool` handler decides. Leave the handler out and every gated call is denied:"
+          },
+          {
+            "field": "does",
+            "quote": "**Guardrails on tool calls, tool results or history.**"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)); it covers building the checkout, importing Omega and testing with no API key."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Port one working path at a time: a path that runs today and has an input whose good output you know."
+          },
+          {
+            "field": "limits",
+            "quote": "Omega takes JSON Schema or its shorthand `{ city: \"string\" }`, not Zod: convert each schema"
+          },
+          {
+            "field": "limits",
+            "quote": "No hook wraps a model call: a provider wrapper does that"
+          },
+          {
+            "field": "limits",
+            "quote": "Run it once on the real model, compare with the LangChain path's output, switch the callers, delete the old path, and take the next one."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/omega-migrate-from-langgraph/SKILL.md",
+      "blob_sha": "c409e09e7368f771045b00f47bc4532719b8f795",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/skills/omega-migrate-from-langgraph/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "omega-migrate-from-langgraph",
+        "description": "Port a LangGraph.js graph (StateGraph, nodes and edges, interrupt and Command resume, checkpointers, thread_id) to an Omega workflow, one working path at a time, with a keyless test for each port. Use when a project imports from \"@langchain/langgraph\" and the task is to move it to Omega, or to compare the two."
+      },
+      "excerpt": "---\nname: omega-migrate-from-langgraph\ndescription: Port a LangGraph.js graph (StateGraph, nodes and edges, interrupt and Command resume, checkpointers, thread_id) to an Omega workflow, one working path at a time, with a keyless test for each port. Use when a project imports from \"@langchain/langgraph\" and the task is to move it to Omega, or to compare the two.\nlicense: Apache-2.0\n---\n\n# Migrate from LangGraph.js to Omega\n\nAn Omega workflow is a graph of typed nodes (`input`, `agent`, `tool`, `decision`, `wait`, `approval`, `output`, `workflow`, `map`) joined by edges. It can be written as JSON or with builders, and it runs in supersteps with a checkpoint after each one. Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)), then [Workflows](../../docs/public-docs/orchestration/workflows.md).\n\nThe migration page this skill mirrors: [From LangGraph](../../docs/public-docs/get-started/migrate/from-langgraph.md).\n\n## Find what to port\n\nSearch the project for these names and list every graph and the code that invokes it:\n\n- `StateGraph`, `Annotation.Root`, `StateSchema`, `addNode`, `addEdge`, `addConditionalEdges`, `START`, `END`, `compile(`\n- `interrupt(`, `new Command(`, `resume:`\n- `checkpointer`, `MemorySaver`, `thread_id`, `getState`, `getStateHistory`\n- `Send(`, `entrypoint(`, `task(`, and any graph added as a node of another graph (a subgraph)\n- `createReactAgent` or `createAgent` inside a node: port that part with [omega-migrate-from-langchain](../omega-migrate-from-langchain/SKILL.md)\n\n## Concept map\n\n| LangGraph.js | Omega | Read |\n| --- | --- | --- |\n| `StateGraph` with `addNode` / `addEdge` | a workflow: nodes and edges in JSON, or `defineWorkflow` with step builders, run with `app.runWorkflow(workflow, input)` | [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| a node that calls a model | an `agent` node naming an agent registered on the app | [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| a node that runs code or a tool | a `tool` node | [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| `addConditionalEdges` | `branch` edges with a `condition`, and one `fallback` edge | [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| state channels and reducers | each node reads the run input and earlier nodes' outputs by path (`{{nodes.draft.content}}`) | [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| `interrupt()` for a human decision, then `Command({ resume })` | an `approval` node; resume it from the SDK or with `omega workflow approve` | [cookbook 35](../../examples/cookbook/35-human-approved-release-workflow/README.md) |\n| `interrupt()` waiting for outside data | a `wait` node, resumed from the SDK or with `omega workflow resume --value` | [cookbook 38](../../examples/cookbook/38-wait-for-customer-reply/README.md) |\n| `checkpointer` | an awaited `onEvent` handler on `AgentWorkflowRunner` that saves each superstep's checkpoint, then resume from the saved checkpoint; `FileWorkflowRunStore` persists whole runs | [cookbook 39](../../examples/cookbook/39-crash-safe-workflow/README.md), [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| `Send` fan-out over a list known at run time | a `map` node (`mapStep`) that runs one workflow per item, with `maxConcurrency` | [Workflows](../../docs/public-docs/orchestration/workflows-options.md#fan-out-over-a-list) |\n| `Send` to branches fixed in the graph | parallel branches in one superstep, then a join | [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| a subgraph (a compiled graph used as a node) | a `workflow` node (`subworkflowStep`); a wait inside it pauses the parent, and resuming the parent resumes it | [Workflows](../../docs/public-docs/orchestration/workflows.md#workflows-as-steps) |\n\nLangGraph names were checked on 2026-09-24 against <https://docs.langchain.com/oss/javascript/langgraph/interrupts>.\n\n## Port a working graph\n\n1. Port the model-calling code in each node as an Omega agent first (the ported quickstart agent is below). Register the agents on one app.\n2. Draw the graph as nodes and edges. Keep the node ids of the LangGraph graph so traces line up.\n3. Replace each `interrupt()` with an `approval` or `wait` node.\n4. Test the workflow keyless with scripted models, and assert which nodes ran and in what order.\n5. Run it once on real models, compare with the LangGraph run, switch the callers, then the next graph.\n\nThe ported quickstart agent, which an `agent` node can name:\n\n<!-- include: examples/docs/skills/migrate/weather-agent.ts#L4-L26 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const getWeather = tool({\n    name: \"get_weather\",\n    description: \"Get today's weather for a city.\",\n    inputSchema: { city: \"string\" },\n    execute: ({ city }: { city: string }) => ({ city, forecast: \"sunny, 24 degrees\" })\n  });\n\n  const result = await runAgent(\n    {\n      name: \"Weather assistant\",\n      instructions: \"Call get_weather before you answer, then reply in one sentence.\",\n      model: \"openai:gpt-4o-mini\",\n      tools: [getWeather]\n    },\n    \"What is the weather in Lisbon?\",\n    { maxTurns: 5 } // at most 5 model calls in the tool loop (the default is 8)\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\nA release workflow with an approval gate, as JSON. The `approval` node stops the run; a `branch` edge on `output.approved` picks publish, and the `fallback` edge picks hold:\n\n<!-- include: examples/cookbook/35-human-approved-release-workflow/release.workflow.json -->\n```json\n{\n  \"id\": \"human-approved-release\",\n  \"name\": \"Human-approved release\",\n  \"entryNodeIds\": [\"input\"],\n  \"nodes\": [\n    { \"id\": \"input\", \"kind\": \"input\" },\n    {\n      \"id\": \"draft\",\n      \"kind\": \"agent\",\n      \"label\": \"Draft the release notes\",\n      \"config\": { \"agentId\": \"release-writer\", \"input\": \"Version {{input.version}}. Changes: {{input.changes}}\" }\n    },\n    {\n      \"id\": \"approval\",\n      \"kind\": \"approval\",\n      \"label\": \"Release manager sign-off\",\n      \"config\": {\n        \"approvalId\": \"release-approval\",\n        \"reason\": \"Read the release notes, then approve or reject the release.\",\n        \"inputFrom\": \"nodes.draft.content\"\n      }\n    },\n    {\n      \"id\": \"publish\",\n      \"kind\": \"output\",\n      \"config\": {\n        \"input\": { \"action\": \"publish\", \"version\": \"{{input.version}}\", \"notes\": \"{{nodes.draft.content}}\", \"approvedBecause\": \"{{nodes.approval.reason}}\" }\n      }\n    },\n    {\n      \"id\": \"hold\",\n      \"kind\": \"output\",\n      \"config\": {\n        \"input\": { \"action\": \"hold\", \"version\": \"{{input.version}}\", \"rejectedBecause\": \"{{nodes.approval.reason}}\" }\n      }\n    }\n  ],\n  \"edges\": [\n    { \"id\": \"input-draft\", \"source\": \"input\", \"target\": \"draft\" },\n    { \"id\": \"draft-approval\", \"source\": \"draft\", \"target\": \"approval\" },\n    {\n      \"id\": \"approved\",\n      \"source\": \"approval\",\n      \"target\": \"publish\",\n      \"kind\": \"branch\",\n      \"condition\": { \"path\": \"output.approved\", \"equals\": true }\n    },\n    { \"id\": \"otherwise\", \"source\": \"approval\", \"target\": \"hold\", \"kind\": \"fallback\" }\n  ]\n}\n```\n\n## What has no equivalent\n\nEach was checked in the Omega code on 2026-11-20:\n\n- **Pregel-level APIs.** Write the graph as nodes and edges, or use the functional API (`entrypoint`, `task`).\n- **An `interrupt()` call inside a graph node's code.** A graph pause is a node of its own (`wait` or `approval`), so a node that pauses halfway is split in two. The functional API's `interrupt()` does pause mid-function.\n- **ACP and AG-UI.** Omega speaks neither protocol.\n\n## Checklist\n\n- [ ] Every graph is listed with its nodes, its interrupts and the code that invokes it.\n- [ ] Each subgraph is a `workflow` node, and each `Send` over a run-time list is a `map` node.\n- [ ] Each ported workflow has a keyless test that asserts the nodes that ran.\n- [ ] Each interrupt is an `approval` or `wait` node, and the code tha",
+      "card": {
+        "title_zh": "LangGraph迁移至Omega",
+        "purpose_zh": "将 LangGraph.js 的 StateGraph、节点边、中断恢复与检查点迁移为 Omega 工作流，逐条路径移植并用无密钥测试验证。",
+        "does": [
+          "搜索项目中的 StateGraph、addNode、interrupt、checkpointer 等 LangGraph 用法并列出待迁移图",
+          "按概念映射把节点、条件边、状态通道、中断、检查点、Send 扇出和子图改写为 Omega 工作流",
+          "先移植节点内的模型调用为 Omega agent，再绘制节点与边并保留原节点 id",
+          "用脚本化模型做无密钥测试，断言运行过的节点及顺序，再在真实模型上对比",
+          "说明 Pregel 级 API、节点内 interrupt 调用、ACP 与 AG-UI 无对应实现"
+        ],
+        "inputs": [
+          "LangGraph.js 项目源码（StateGraph、节点、边、interrupt、checkpointer 等）",
+          "Omega 工作流 JSON 或 defineWorkflow 构建器",
+          "已注册到同一 app 的 Omega agent",
+          "脚本化模型用于无密钥测试"
+        ],
+        "outputs": [
+          "迁移后的 Omega 工作流（JSON 或构建器形式）",
+          "Omega agent 定义（如示例中的 weather-agent）",
+          "无密钥测试及节点运行顺序断言",
+          "与 LangGraph 运行结果的对比"
+        ],
+        "scenarios": [
+          "把导入 @langchain/langgraph 的项目迁移到 Omega",
+          "对比 LangGraph.js 与 Omega 工作流能力",
+          "将 interrupt 与 Command 恢复改写为 approval 或 wait 节点",
+          "将 checkpointer 改写为 onEvent 检查点保存与 FileWorkflowRunStore",
+          "将 Send 扇出与子图改写为 map 节点与 workflow 节点"
+        ],
+        "prerequisites": [
+          "先阅读 omega-core skill 与 Workflows 文档",
+          "使用 @future-agi/omega-sdk 注册 agent 到同一 app",
+          "具备可运行的 LangGraph.js 项目与调用代码"
+        ],
+        "limits": [
+          "Pregel 级 API 无对应实现，需改写为节点边或函数式 API",
+          "图节点代码内的 interrupt() 调用无对应，需拆分为 wait 或 approval 节点",
+          "Omega 不支持 ACP 与 AG-UI 协议",
+          "LangGraph 名称核对时间为 2026-09-24，Omega 代码核对时间为 2026-11-20"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "后端",
+          "自动化",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Port a LangGraph.js graph (StateGraph, nodes and edges, interrupt and Command resume, checkpointers, thread_id) to an Omega workflow, one working path at a time, with a keyless test for each port."
+          },
+          {
+            "field": "does",
+            "quote": "Search the project for these names and list every graph and the code that invokes it:"
+          },
+          {
+            "field": "does",
+            "quote": "Port the model-calling code in each node as an Omega agent first (the ported quickstart agent is below). Register the agents on one app."
+          },
+          {
+            "field": "does",
+            "quote": "Draw the graph as nodes and edges. Keep the node ids of the LangGraph graph so traces line up."
+          },
+          {
+            "field": "does",
+            "quote": "Test the workflow keyless with scripted models, and assert which nodes ran and in what order."
+          },
+          {
+            "field": "does",
+            "quote": "**Pregel-level APIs.** Write the graph as nodes and edges, or use the functional API (`entrypoint`, `task`)."
+          },
+          {
+            "field": "inputs",
+            "quote": "Search the project for these names and list every graph and the code that invokes it:"
+          },
+          {
+            "field": "outputs",
+            "quote": "A release workflow with an approval gate, as JSON."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)), then [Workflows](../../docs/public-docs/orchestration/workflows.md)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Register the agents on one app."
+          },
+          {
+            "field": "limits",
+            "quote": "**An `interrupt()` call inside a graph node's code.** A graph pause is a node of its own (`wait` or `approval`), so a node that pauses halfway is split in two."
+          },
+          {
+            "field": "limits",
+            "quote": "**ACP and AG-UI.** Omega speaks neither protocol."
+          },
+          {
+            "field": "limits",
+            "quote": "LangGraph names were checked on 2026-09-24 against <https://docs.langchain.com/oss/javascript/langgraph/interrupts>."
+          },
+          {
+            "field": "limits",
+            "quote": "Each was checked in the Omega code on 2026-11-20:"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/omega-migrate-from-mastra/SKILL.md",
+      "blob_sha": "933300f979399a78d6d9fe4bd31e3bf2d2e73025",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/skills/omega-migrate-from-mastra/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": "2026-12-15T21:45:08.614Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "omega-migrate-from-mastra",
+        "description": "Port a Mastra project (Agent, createTool, the Mastra instance, memory, workflows with suspend and resume) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"@mastra/core\" or \"@mastra/memory\" and the task is to move it to Omega, or to compare the two."
+      },
+      "excerpt": "---\nname: omega-migrate-from-mastra\ndescription: Port a Mastra project (Agent, createTool, the Mastra instance, memory, workflows with suspend and resume) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"@mastra/core\" or \"@mastra/memory\" and the task is to move it to Omega, or to compare the two.\nlicense: Apache-2.0\n---\n\n# Migrate from Mastra to Omega\n\nPort one working path at a time: a path that runs today and has an input whose good output you know. Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)); it covers building the checkout, importing Omega and testing with no API key.\n\nThe migration page this skill mirrors: [From Mastra](../../docs/public-docs/get-started/migrate/from-mastra.md).\n\n## Find what to port\n\nSearch the project for these names and list every entry point that runs an agent or a workflow:\n\n- `new Agent(`, `agent.generate(`, `agent.stream(`, `maxSteps`\n- `createTool(`, and the Zod `inputSchema` / `outputSchema` of each tool\n- `new Mastra(`, `getAgent(`, `getAgentById(`\n- `new Memory(`, `memory:`, `threadId`, `resourceId`\n- `createWorkflow(`, `createStep(`, `.then(`, `.commit(`, `suspend(`, `resume(`\n- model strings in the `provider/model` form\n\n## Concept map\n\n| Mastra | Omega | Read |\n| --- | --- | --- |\n| `new Agent({ name, instructions, model, tools })` | an agent object `{ name, instructions, model, tools }` (or `agent({ ... })`) | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent) |\n| a `provider/model` string | a `vendor:model` string: `openai/gpt-4o-mini` becomes `openai:gpt-4o-mini` | [providers](../omega-core/references/providers.md) |\n| `createTool({ id, description, inputSchema, execute })` | `tool({ name, description, inputSchema, execute })`. `id` becomes `name`; Omega takes JSON Schema or its shorthand, not Zod | [Defining a tool](../../docs/public-docs/components/tools.md) |\n| `agent.generate(prompt)` | `runAgent(agent, prompt)`; the text is `result.content` | [cookbook 01](../../examples/cookbook/01-first-agent/README.md) |\n| `maxSteps` | `maxTurns` in the run options (the default is 8) | the example below |\n| `agent.stream(prompt)` | `runAgent(agent, prompt, { run: { onModelStreamEvent } })` | [cookbook 06](../../examples/cookbook/06-streaming-agent/README.md) |\n| `new Mastra({ agents })` | `createOmega({ providers, agents })` | [omega-core](../omega-core/SKILL.md#createomega) |\n| `Memory` with a thread | an agent `memory` policy with the `session` scope, run in `app.session()` | [cookbook 23](../../examples/cookbook/23-session-memory-assistant/README.md) |\n| `Memory` across a user's threads | the `user` scope and a `userId` on the run | [cookbook 24](../../examples/cookbook/24-cross-session-user-profile/README.md) |\n| `createWorkflow` / `createStep` / `.then` | a workflow: `defineWorkflow` with step builders, or nodes and edges in JSON | [Workflows](../../docs/public-docs/orchestration/workflows.md) |\n| `suspend()` / `resume()` | a `wait` node, resumed from the SDK; or an `approval` node | [cookbook 38](../../examples/cookbook/38-wait-for-customer-reply/README.md), [cookbook 35](../../examples/cookbook/35-human-approved-release-workflow/README.md) |\n\nMastra names were checked on 2026-09-24 against <https://mastra.ai/docs/agents/overview>.\n\n## Port a working agent\n\n1. Port the tools first: `id` becomes `name`, the description stays, and the Zod schema becomes JSON Schema.\n2. Port the agent and change the model string from `provider/model` to `vendor:model`.\n3. Run it with `runAgent`; `maxSteps` becomes `maxTurns`:\n\n<!-- include: examples/docs/skills/migrate/weather-agent.ts#L4-L26 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const getWeather = tool({\n    name: \"get_weather\",\n    description: \"Get today's weather for a city.\",\n    inputSchema: { city: \"string\" },\n    execute: ({ city }: { city: string }) => ({ city, forecast: \"sunny, 24 degrees\" })\n  });\n\n  const result = await runAgent(\n    {\n      name: \"Weather assistant\",\n      instructions: \"Call get_weather before you answer, then reply in one sentence.\",\n      model: \"openai:gpt-4o-mini\",\n      tools: [getWeather]\n    },\n    \"What is the weather in Lisbon?\",\n    { maxTurns: 5 } // at most 5 model calls in the tool loop (the default is 8)\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\n4. Test it with a scripted model before you spend a key: assert the same tool calls, and what the model was shown.\n5. Run it once on the real model, compare with the Mastra path's output, switch the callers, then the next path.\n\n## What has no equivalent\n\nEach was checked in the Omega code on 2026-10-05:\n\n- **Processors, and guardrails on tool calls, tool results or streamed text.** A guardrail check reads only the run's new input and its final answer, and a guardrail with no `check` or `builtin` enforces nothing (a run reports it `unenforced`, and refuses one of severity `block` unless `strictGuardrails: false`). Use approvals, the sandbox, a run middleware (`beforeModel`, `afterModel`, `beforeTool`, `afterTool`) or a provider wrapper.\n- **A client SDK and UI components.** There is no frontend package.\n- **A playground for your workflows and tools.** `omega web` chats with one agent at a time: its built-in one, or a spec you pass with `--spec` ([Local web GUI](../../docs/public-docs/deploy/web-gui.md)). Run the rest with `omega run --spec`, `omega workflow run` or the SDK.\n- **Native structured output on other providers.** `runJson` sends the schema in the vendor's own JSON-schema format, by default, on the Responses, Chat Completions and Anthropic routes `createProviderFromModel` builds, for models that take it; `azure:`, `bedrock:`, `cohere:`, `ollama:`, `sap-ai-core:`, `vertex:`, `watsonx:`, a model the one-key gateway routes and a provider you build yourself get it in the instructions. Either way the reply is validated, and one that fails the schema gets one repair turn by default (`maxRepairs`) ([details](../../docs/public-docs/help/known-issues.md#native-structured-output-only-on-the-openai-and-anthropic-prefixes)).\n\n## Checklist\n\n- [ ] Every agent, tool and workflow is listed, with the code that calls it.\n- [ ] Every model string is in `vendor:model` form, and its key variable is set where it runs.\n- [ ] Each ported path has a keyless test that asserts its tool calls.\n- [ ] Each memory setup has a matching scope (`session` or `user`) and passes the ids it needs.\n- [ ] No `@mastra/*` import is left in a ported path.\n",
+      "card": {
+        "title_zh": "Mastra 迁移至 Omega",
+        "purpose_zh": "将 Mastra 项目中的 Agent、工具、Mastra 实例、记忆与工作流逐条迁移到 Omega，并为每条路径编写无密钥测试。",
+        "does": [
+          "在项目中搜索 Agent、createTool、Mastra、Memory、工作流等入口并列出待迁移路径",
+          "按概念映射表把 Mastra 的 Agent、工具、模型字符串、记忆与工作流改写为 Omega 对应写法",
+          "先迁移工具，再迁移 Agent，并用 runAgent 与 maxTurns 运行",
+          "用脚本化模型做无密钥测试，断言工具调用与模型所见内容",
+          "在真实模型上运行一次并与 Mastra 输出比对，再切换调用方",
+          "列出 Omega 中无对应物的能力及替代方案"
+        ],
+        "inputs": [
+          "Mastra 项目源码（含 @mastra/core 或 @mastra/memory 导入）",
+          "待迁移的 Agent、工具、工作流与记忆配置",
+          "模型字符串与对应密钥环境变量",
+          "Omega SDK 与 omega-core 技能文档"
+        ],
+        "outputs": [
+          "迁移后的 Omega Agent、工具与工作流代码",
+          "每条迁移路径的无密钥测试",
+          "迁移检查清单的核对结果"
+        ],
+        "scenarios": [
+          "把使用 @mastra/core 的 Agent 与工具迁移到 Omega",
+          "把 Mastra 的 Memory 线程记忆改为 Omega 的 session 或 user 作用域",
+          "把 createWorkflow、suspend、resume 改写为 Omega 工作流与 wait、approval 节点",
+          "对比 Mastra 与 Omega 两条路径的输出"
+        ],
+        "prerequisites": [
+          "先阅读 omega-core 技能文档，了解构建、导入与无密钥测试方式",
+          "在运行环境中设置模型对应的密钥变量",
+          "已定位项目中运行 Agent 或工作流的入口"
+        ],
+        "limits": [
+          "Omega 无 processors 及对工具调用、工具结果、流式文本的 guardrail，需改用审批、沙箱、运行中间件或 provider 包装",
+          "无客户端 SDK 与前端 UI 组件",
+          "无工作流与工具的 playground，omega web 一次只与一个 Agent 对话",
+          "原生结构化输出仅覆盖部分 provider 路由，其余 provider 通过指令传递 schema"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "代码审查",
+          "文档",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Port a Mastra project (Agent, createTool, the Mastra instance, memory, workflows with suspend and resume) to Omega, one working path at a time, with a keyless test for each port."
+          },
+          {
+            "field": "does",
+            "quote": "Search the project for these names and list every entry point that runs an agent or a workflow:"
+          },
+          {
+            "field": "does",
+            "quote": "Port the tools first: `id` becomes `name`, the description stays, and the Zod schema becomes JSON Schema."
+          },
+          {
+            "field": "does",
+            "quote": "Test it with a scripted model before you spend a key: assert the same tool calls, and what the model was shown."
+          },
+          {
+            "field": "does",
+            "quote": "Run it once on the real model, compare with the Mastra path's output, switch the callers, then the next path."
+          },
+          {
+            "field": "does",
+            "quote": "**Processors, and guardrails on tool calls, tool results or streamed text.**"
+          },
+          {
+            "field": "inputs",
+            "quote": "Use when a project imports from \"@mastra/core\" or \"@mastra/memory\" and the task is to move it to Omega, or to compare the two."
+          },
+          {
+            "field": "outputs",
+            "quote": "- [ ] Each ported path has a keyless test that asserts its tool calls."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)); it covers building the checkout, importing Omega and testing with no API key."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "- [ ] Every model string is in `vendor:model` form, and its key variable is set where it runs."
+          },
+          {
+            "field": "limits",
+            "quote": "**A client SDK and UI components.** There is no frontend package."
+          },
+          {
+            "field": "limits",
+            "quote": "**A playground for your workflows and tools.** `omega web` chats with one agent at a time"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Run the rest with `omega run --spec`, `omega workflow run` or the SDK."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/omega-migrate-from-openai-agents/SKILL.md",
+      "blob_sha": "05176b47f42761a5ced8a9c3cc47e78e65890610",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/skills/omega-migrate-from-openai-agents/SKILL.md",
+      "fetched_at": "2026-12-15T21:45:08.614Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "omega-migrate-from-openai-agents",
+        "description": "Port an OpenAI Agents SDK for JavaScript project (Agent, run and Runner, tool with needsApproval, handoffs, guardrails, sessions) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"@openai/agents\" and the task is to move it to Omega, or to compare the two."
+      },
+      "excerpt": "---\nname: omega-migrate-from-openai-agents\ndescription: Port an OpenAI Agents SDK for JavaScript project (Agent, run and Runner, tool with needsApproval, handoffs, guardrails, sessions) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"@openai/agents\" and the task is to move it to Omega, or to compare the two.\nlicense: Apache-2.0\n---\n\n# Migrate from the OpenAI Agents SDK to Omega\n\nPort one working path at a time: a path that runs today and has an input whose good output you know. Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)); it covers building the checkout, importing Omega and testing with no API key.\n\nThe migration page this skill mirrors: [From the OpenAI Agents SDK](../../docs/public-docs/get-started/migrate/from-openai-agents-sdk.md).\n\n## Find what to port\n\nSearch the project for these names and list every entry point that runs an agent:\n\n- `new Agent(`, `run(`, `Runner`, `result.finalOutput`\n- `tool(` with `parameters:` (Zod) and `needsApproval`, `result.interruptions`, `state.approve`, `state.reject`\n- `handoffs:`, `handoff(`\n- `inputGuardrails`, `outputGuardrails`, `outputType`\n- `Session`, `session:` and anything that stores conversation history\n- `RealtimeAgent`, `RealtimeSession`\n\n## Concept map\n\n| OpenAI Agents SDK | Omega | Read |\n| --- | --- | --- |\n| `new Agent({ name, instructions, model, tools })` | `agent({ name, instructions, model, tools })`; the model is a `vendor:model` string such as `openai:gpt-4o-mini` | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent), [providers](../omega-core/references/providers.md) |\n| `run(agent, input)` | `runAgent(agent, input)`; the answer is `result.content` | [cookbook 01](../../examples/cookbook/01-first-agent/README.md) |\n| `tool({ name, description, parameters, execute })` with Zod | `tool({ name, description, inputSchema, execute })`. Omega takes JSON Schema or its shorthand, not Zod: convert each schema | [Defining a tool](../../docs/public-docs/components/tools.md) |\n| `needsApproval`, then `state.approve()` / `state.reject()` | tool `annotations.approval` plus an `approveTool` handler that returns approve (optionally with edited arguments) or deny | [The approval handler](../../docs/public-docs/components/approvals-and-hitl.md) |\n| `inputGuardrails`, `outputGuardrails` | the agent's `guardrails`, each with a `check` and `stages`; a tripwire is a `block`, and `result.guardrails` says which guardrail tripped | [Security: guardrails](../../docs/public-docs/production/security.md#guardrails) |\n| `handoffs: [billingAgent]` | `handoffs: [\"billing\"]` on the agent (ids), and `maxHandoffs` on `app.run` so the app routes the hop | [cookbook 45](../../examples/cookbook/45-triage-handoff-desk/README.md) |\n| `outputType` | an `output` schema on the agent and `app.runJson(input)` | [cookbook 07](../../examples/cookbook/07-structured-extraction/README.md) |\n| sessions | `app.session()` with a `session`-scoped memory policy, or the earlier messages as `history` in the run options | [cookbook 23](../../examples/cookbook/23-session-memory-assistant/README.md) |\n| tracing | trace sinks and trace files | [Observability and tracing](../../docs/public-docs/production/observability.md) |\n\nOpenAI Agents SDK names were checked on 2026-09-24 against <https://openai.github.io/openai-agents-js/guides/agents/>.\n\n## Port a working agent\n\n1. Port the tools first: same names, same descriptions, the Zod schema rewritten as JSON Schema.\n2. Port each agent; give each one an `id`, because handoffs name agents by id.\n3. Run a single agent with `runAgent`, or register several with `createOmega`. The ported quickstart agent:\n\n<!-- include: examples/docs/skills/migrate/weather-agent.ts#L4-L26 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const getWeather = tool({\n    name: \"get_weather\",\n    description: \"Get today's weather for a city.\",\n    inputSchema: { city: \"string\" },\n    execute: ({ city }: { city: string }) => ({ city, forecast: \"sunny, 24 degrees\" })\n  });\n\n  const result = await runAgent(\n    {\n      name: \"Weather assistant\",\n      instructions: \"Call get_weather before you answer, then reply in one sentence.\",\n      model: \"openai:gpt-4o-mini\",\n      tools: [getWeather]\n    },\n    \"What is the weather in Lisbon?\",\n    { maxTurns: 5 } // at most 5 model calls in the tool loop (the default is 8)\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\n4. Test it with a scripted model before you spend a key: assert the same tool calls and handoffs, and what each model call was shown.\n5. Run it once on the real model, compare with the old path's output, switch the callers, then the next path.\n\n## Handoffs\n\nOnly an agent that declares `handoffs` is offered the handoff tool, and only with those targets. `app.run` routes at most `maxHandoffs` hops (default 0: a requested handoff is only reported on `result.handoff`):\n\n<!-- include: examples/cookbook/45-triage-handoff-desk/index.mjs#L32-L45 -->\n```js\nexport function createDeskAgents(model) {\n  return {\n    triage: agent({\n      id: \"triage\",\n      name: \"Triage desk\",\n      instructions: TRIAGE_INSTRUCTIONS,\n      model: model.id,\n      handoffs: [\"billing\", \"security\"],\n      handoffPolicies: [{ toAgentId: \"security\", requireApproval: true, purpose: \"account takeover\" }]\n    }),\n    billing: agent({ id: \"billing\", name: \"Billing\", instructions: BILLING_INSTRUCTIONS, model: model.id }),\n    security: agent({ id: \"security\", name: \"Security\", instructions: SECURITY_INSTRUCTIONS, model: model.id })\n  };\n}\n```\n\n<!-- include: examples/cookbook/45-triage-handoff-desk/index.mjs#L75-L78 -->\n```js\nexport async function runDesk({ question, model = createModel(), maxHandoffs = 1, approveEscalation, signal } = {}) {\n  const agents = createDeskAgents(model);\n  const app = createOmega({ providers: [model], agents: [agents.triage, agents.billing, agents.security] });\n  const first = await app.run(\"triage\", question, { maxHandoffs, ...(signal !== undefined ? { signal } : {}) });\n```\n\n`app.run` routes a `requireApproval` route only when its `approveHandoff` run option approves it ([Routes that need approval](../../docs/public-docs/orchestration/handoffs-and-teams.md#routes-that-need-approval)). Without that option the route is refused, and your code owns the approval (the recipe shows how).\n\n## What has no equivalent\n\nEach was checked in the Omega code on 2026-10-05:\n\n- **Tool guardrails and a tripwire exception.** A guardrail check reads the run's new input and its final answer, not tool calls or tool results, and a block returns a refusal on `result.guardrails` instead of throwing (only `app.runJson` throws). Check tool calls with approvals, a pre-action authorizer, or a `beforeTool` or `afterTool` middleware.\n- **Answering in a tool's place at approval.** A decision approves the call, approves it with [edited arguments](../../docs/public-docs/components/approvals-and-hitl.md#edit-a-call-before-it-runs), or refuses it; it cannot return a result instead of running the tool. See [Known issues](../../docs/public-docs/help/known-issues.md#an-approval-cannot-answer-in-the-tools-place).\n- **`RealtimeAgent`.** There is no one-to-one port. Omega's realtime rooms and voice turns are separate APIs: [cookbook 66](../../examples/cookbook/66-voice-turn/README.md) and [cookbook 67](../../examples/cookbook/67-realtime-room-agent/README.md).\n- **Native structured output on other providers.** `runJson` sends the schema in the vendor's own JSON-schema format, by default, on the Responses, Chat Completions and Anthropic routes `createProviderFromModel` builds, for models that take it; `azure:`, `bedrock:`, `cohere:`, `ollama:`, `sap-ai-core:`, `vertex:`, `watsonx:`, a model the one-key gateway routes and a provider you build yourself get it in the instructions. Either way the reply is validated, and one that fails the schema gets one repair",
+      "card": null
+    }
+  ]
+}
