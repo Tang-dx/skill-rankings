@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "repo": "horizon-rust/horizon",
+  "tree_sha": "f51504f919cc3df96cb71d6d1e2029913f5719c6",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": ".claude/skills/horizon-simd/SKILL.md",
+      "blob_sha": "042839277cd935b0d4284da9b855b46bb001b49f",
+      "source_url": "https://github.com/horizon-rust/horizon/blob/0e7a138595a07ca880cf42436d4f7a8376630583/.claude/skills/horizon-simd/SKILL.md",
+      "fetched_at": "2026-12-15T19:33:02.257Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "horizon-simd",
+        "description": "Vectorize CPU hot paths in Horizon using the zero-dependency `horizon-simd` crate while keeping engine crates `#![forbid(unsafe_code)]`, bit-exact with vanilla IEEE-754, and verified with benchmarks and assembly inspection. Use when optimizing chunk/noise generation, frustum or particle culling, lighting, or bulk array math."
+      },
+      "excerpt": "---\nname: horizon-simd\ndescription: Vectorize CPU hot paths in Horizon using the zero-dependency `horizon-simd` crate while keeping engine crates `#![forbid(unsafe_code)]`, bit-exact with vanilla IEEE-754, and verified with benchmarks and assembly inspection. Use when optimizing chunk/noise generation, frustum or particle culling, lighting, or bulk array math.\n---\n\n# Portable SIMD in Horizon (`horizon-simd`)\n\nUse `crates/horizon-simd` instead of hand-rolled `std::arch` intrinsics, third-party SIMD crates, or fragile autovectorization loops. Engine crates keep `#![forbid(unsafe_code)]` while getting AVX-512F, AVX2, SSE4.1, SSE2, ARM64 NEON, WASM SIMD128, and Scalar backends with FFTW3-style CPU wisdom.\n\nFull crate reference: `crates/horizon-simd/README.md`.\n\n## 1. Pick the right boundary\n\n- Dispatch **once per batch/volume/chunk**, never per element or per inner-loop row.\n- Define kernels with `horizon_simd::kernel!` and write math with `horizon_simd::F32<S>` (`+`, `-`, `*`, `.lerp(...)`) or raw `Simd` methods.\n- When backend speed depends on microarchitecture (e.g. LUT throughput or register pressure), cache selection in a `static WISDOM: horizon_simd::Wisdom = Wisdom::new(calibrate);` whose calibrator runs the explicit-`Isa` entry point (never re-entering `WISDOM`, which would deadlock `OnceLock`).\n\n## 2. Avoid the codegen traps\n\n- **Every helper generic over `S: Simd` must be `#[inline(always)]`.** Uninlined helpers compile without `#[target_feature]`, causing out-of-line intrinsic calls and register spills.\n- **Never capture or touch `S::F32` / `F32<S>` in a closure.** Rust closures do not inherit `#[target_feature]`. Extract an `#[inline(always)]` free function or struct method instead.\n- **Keep IEEE-754 parity strict.** Never enable `fma` on x86 thunks or fuse `a * b + c` when matching vanilla worldgen or deterministic gameplay math.\n- **Never enable `popcnt` or `lzcnt` on x86 thunks.** `tools/check_cpu_baseline.py` forbids both anywhere in x86-64 release binaries (Windows binaries have no symbols to separate guarded from unguarded uses).\n- **Never regress sparse or tail workloads.** Gate wide/LUT paths with `const` traits (`S::F32_LANES`, `S::HAS_FAST_LUT16`) so sparse inputs fall back cleanly to scalar.\n\n## 3. Extending `horizon-simd` when an op is missing\n\nIf your kernel needs a new portable op (`min`/`max`, `abs`, comparisons, `select`, `movemask`, integer lanes):\n\n1. Check Google Highway (`google/highway`) semantics for `NaN`, `-0.0`, and lane ordering across x86 (SSE2/SSE4.1/AVX2/AVX-512F), little-endian ARM64 NEON, WASM SIMD128, and Scalar.\n2. Implement it across all backends (`scalar.rs`, `x86.rs`, `neon.rs`, `wasm.rs`) with literal slice bounds checks and `// SAFETY:` comments on every `unsafe` block.\n3. Add a bit-exact unit test in `crates/horizon-simd/src/lib.rs` exercising `0.0`, `-0.0`, `±∞`, `NaN`, and edge indices.\n\n## 4. Mandatory verification before a PR\n\n1. **Bit-exact cross-ISA parity:** Test every runtime-supported ISA with `horizon_simd::testing::assert_all_isas_bit_exact`.\n2. **Benchmark every ISA on local hardware** (`--profile fast`, never `--release` unless needed; put microbenchmarks in `crates/<crate>/examples/*_bench.rs`, never `#[ignore]` unit tests):\n   ```sh\n   HORIZON_SIMD=scalar cargo run --locked --profile fast -p <crate> --example <bench>\n   HORIZON_SIMD=sse2   cargo run --locked --profile fast -p <crate> --example <bench>\n   HORIZON_SIMD=sse41  cargo run --locked --profile fast -p <crate> --example <bench>\n   HORIZON_SIMD=avx2   cargo run --locked --profile fast -p <crate> --example <bench>\n   ```\n   Confirm **zero regressions** vs `origin/main` and vs `scalar` across both dense and sparse inputs.\n3. **Inspect emitted assembly (`--emit=asm`):** Verify `run_avx2_inner` / `run_sse2_inner` have no unexpected `vzeroupper` inside loops, no out-of-line intrinsic calls, and no `vfmadd*` contractions.\n4. **Clippy & formatting:** Run `cargo fmt -p horizon-simd -p <crate> -- --check` and `cargo clippy --locked --profile fast -p horizon-simd -p <crate> --all-targets -- -D warnings`.\n",
+      "card": null
+    },
+    {
+      "skill_path": ".claude/skills/vanilla-parity/SKILL.md",
+      "blob_sha": "4c0714d92320e0f36507b7d51855ec74f33ab5c3",
+      "source_url": "https://github.com/horizon-rust/horizon/blob/0e7a138595a07ca880cf42436d4f7a8376630583/.claude/skills/vanilla-parity/SKILL.md",
+      "fetched_at": "2026-12-15T19:33:02.257Z",
+      "generated_at": "2026-12-15T19:33:02.257Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "vanilla-parity",
+        "description": "Fix a Horizon bug or gap so it behaves 1:1 like vanilla 26.3, starting from the port ledger (tools/port_ledger.py) instead of grepping. Use for any issue, Discord report or PR that makes Horizon match vanilla: \"X doesn't work like in Java\", a missing sound, particle, animation, mob behaviour, block rule, screen or packet."
+      },
+      "excerpt": "---\nname: vanilla-parity\ndescription: Fix a Horizon bug or gap so it behaves 1:1 like vanilla 26.3, starting from the port ledger (tools/port_ledger.py) instead of grepping. Use for any issue, Discord report or PR that makes Horizon match vanilla: \"X doesn't work like in Java\", a missing sound, particle, animation, mob behaviour, block rule, screen or packet.\n---\n\n# Vanilla parity with the port ledger\n\nThe port ledger pairs every vanilla method with the Rust fn that ports it (or says it is missing, or needs\nno port) and lists where a port isn't wired like vanilla. Ask it first; grep only for what it can't answer.\nFull reference: `docs/port-ledger.md`.\n\n## 0. Have a fresh ledger\n\n```sh\npython3 tools/port_ledger.py build          # ~20 s; again after pulling main\n```\n\nIt needs the vanilla jar (the launcher's `versions/26.3/26.3.jar`, or `--jar`) and/or the lab's decompiled\nsources (`python3 tools/lab.py decompile`, or `--sources DIR`). If `build` says it has no vanilla code, run\nthe lab first; don't guess vanilla from memory.\n\n## 1. From the report to the code\n\n```sh\npython3 tools/port_ledger.py issue 3236                      # a GitHub issue number\npython3 tools/port_ledger.py issue \"mooshroom stays red after lightning\"   # or the report's text\n```\n\nIt ranks the vanilla classes the report names and lists, per class, its Rust home files, where each method is\nported, and the known gaps (`missing` rows from the verdict map, seam/client/drift gaps). Often the cause is\nalready written there (\"Type is not saved\"). Then drill in:\n\n```sh\npython3 tools/port_ledger.py where MushroomCow.readAdditionalSaveData   # ports, callers, callees, gaps\npython3 tools/port_ledger.py class MushroomCow                          # every method: where, or missing\npython3 tools/port_ledger.py what crates/horizon-client/src/mobs/farm.rs:120   # which vanilla method a fn ports\n```\n\nA ledger answer is a lead, not a verdict: about 1 in 12 map rows is wrong. Read the vanilla method (path and\nline are in the output) and the Rust fn before changing anything.\n\n## 2. Port it the vanilla way\n\n- Translate the vanilla method, don't reinvent it: same order of operations, same constants, the same random\n  draws in the same order (`horizon_core::random`), Java `Math` through `horizon_core::jmath`.\n- Open the fn's doc with the vanilla method it ports: `` /// `MushroomCow.readAdditionalSaveData`: ... ``.\n  That one line is what makes the next agent find it.\n- Fix the path players run: single player is a client of the integrated server, so server logic lives in\n  `game/lan*.rs` and `src/lan/`, and what only the client's copy shows (particles, local sounds, hand\n  animation) must be reached from `game/remote*.rs`.\n- Look at the neighbours the ledger lists for the same class: a `client` or `seam` gap next to your fix is\n  usually the same bug on the other path.\n\n## 3. Before the PR\n\n```sh\npython3 tools/port_ledger.py check --base origin/main\n```\n\nIt lists the ports your branch touches with their open gaps, citations to add, stale citations, and (against\nthe base) the gaps the branch closes and opens. Close what belongs to your fix, cite what you ported, leave\nno new stale citation. If you ported a method the verdict map called `missing`, change its row in\n`tools/port_map/*.tsv` to `port` with the fn (`file.rs::Owner::fn`) and run\n`python3 tools/port_ledger.py map-check tools/port_map/<file>.tsv`.\n\nThen the usual: the harness for the area (`docs/architecture.md`), `cargo check`/tests per `AGENTS.md`, and\na small PR that says which vanilla method it now matches.\n\n## Finding work\n\n```sh\npython3 tools/port_ledger.py gaps --kind seam      # ported on two paths, wired on one: the best leads\npython3 tools/port_ledger.py gaps --kind client    # client-only effects the server path never reaches\npython3 tools/port_ledger.py gaps --kind drift     # a port missing a sound, particle, item or constant\nrg -n \"player:\" tools/port_map/*.tsv               # missing behaviour a player would see\n```\n",
+      "card": {
+        "title_zh": "原版行为对齐修复",
+        "purpose_zh": "借助移植台账工具定位 Horizon 与 Java 原版 26.3 的行为差异，按原版方法逐行移植并修复，使游戏表现与原版一致。",
+        "does": [
+          "构建并刷新原版方法到 Rust 函数的移植台账",
+          "根据 GitHub issue 编号或报告文本定位相关原版类与已知缺口",
+          "查询某个原版方法、类或 Rust 函数的移植位置与调用关系",
+          "按原版顺序、常量与随机数实现移植，并补充文档注释",
+          "检查分支引入的缺口、引用与陈旧引用，更新 verdict 映射表",
+          "按 seam、client、drift 等类别查找待修复的缺口"
+        ],
+        "inputs": [
+          "GitHub issue 编号或问题描述文本",
+          "原版 jar 或反编译源码目录",
+          "原版方法名、类名或 Rust 文件路径与行号",
+          "分支基线（如 origin/main）"
+        ],
+        "outputs": [
+          "按相关度排序的原版类、Rust 归属文件与已知缺口列表",
+          "方法级移植位置、调用者与被调用者信息",
+          "分支缺口与引用检查报告",
+          "更新后的移植映射表条目"
+        ],
+        "scenarios": [
+          "玩家报告某行为与 Java 原版不一致时定位原因",
+          "查找缺失的音效、粒子、动画或生物行为",
+          "提交 PR 前检查是否引入新缺口或陈旧引用",
+          "寻找可修复的移植缺口线索"
+        ],
+        "prerequisites": [
+          "需要原版 jar（如 versions/26.3/26.3.jar）或反编译源码",
+          "需先运行 lab 反编译工具生成原版代码",
+          "需按 AGENTS.md 运行 cargo check 与测试"
+        ],
+        "limits": [
+          "台账结果只是线索，约十二分之一的映射行有误，需人工核对原版方法与 Rust 函数",
+          "台账无法回答的问题才改用 grep 搜索",
+          "不得凭记忆猜测原版行为"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "游戏",
+          "代码审查",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Fix a Horizon bug or gap so it behaves 1:1 like vanilla 26.3, starting from the port ledger (tools/port_ledger.py) instead of grepping."
+          },
+          {
+            "field": "does",
+            "quote": "The port ledger pairs every vanilla method with the Rust fn that ports it (or says it is missing, or needs\nno port) and lists where a port isn't wired like vanilla."
+          },
+          {
+            "field": "does",
+            "quote": "python3 tools/port_ledger.py issue 3236                      # a GitHub issue number"
+          },
+          {
+            "field": "does",
+            "quote": "python3 tools/port_ledger.py where MushroomCow.readAdditionalSaveData   # ports, callers, callees, gaps"
+          },
+          {
+            "field": "does",
+            "quote": "python3 tools/port_ledger.py check --base origin/main"
+          },
+          {
+            "field": "does",
+            "quote": "python3 tools/port_ledger.py gaps --kind seam      # ported on two paths, wired on one: the best leads"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "It needs the vanilla jar (the launcher's `versions/26.3/26.3.jar`, or `--jar`) and/or the lab's decompiled\nsources (`python3 tools/lab.py decompile`, or `--sources DIR`)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Then the usual: the harness for the area (`docs/architecture.md`), `cargo check`/tests per `AGENTS.md`"
+          },
+          {
+            "field": "limits",
+            "quote": "A ledger answer is a lead, not a verdict: about 1 in 12 map rows is wrong."
+          },
+          {
+            "field": "limits",
+            "quote": "Ask it first; grep only for what it can't answer."
+          },
+          {
+            "field": "limits",
+            "quote": "If `build` says it has no vanilla code, run the lab first; don't guess vanilla from memory."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
