@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "repo": "AlexsJones/llmfit",
+  "tree_sha": "c257184ae3ae1e8a2a3ec58a80f387a60a7125cf",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/llmfit-advisor/SKILL.md",
+      "blob_sha": "de4407da62e83bfaffb18914d118196ca6b2e286",
+      "source_url": "https://github.com/AlexsJones/llmfit/blob/3144e86c36c59e24c4c74284c240490912baab09/skills/llmfit-advisor/SKILL.md",
+      "fetched_at": "2026-12-15T00:18:31.909Z",
+      "generated_at": "2026-12-15T00:18:31.909Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "llmfit-advisor",
+        "description": "Detect local hardware (RAM, CPU, GPU/VRAM) and recommend the best-fit local LLM models with optimal quantization, speed estimates, and fit scoring."
+      },
+      "excerpt": "---\nname: llmfit-advisor\ndescription: Detect local hardware (RAM, CPU, GPU/VRAM) and recommend the best-fit local LLM models with optimal quantization, speed estimates, and fit scoring.\nmetadata:\n  {\n    \"openclaw\":\n      {\n        \"emoji\": \"🧠\",\n        \"requires\": { \"bins\": [\"llmfit\"] },\n        \"install\":\n          [\n            {\n              \"id\": \"brew\",\n              \"kind\": \"brew\",\n              \"formula\": \"llmfit\",\n              \"bins\": [\"llmfit\"],\n              \"label\": \"Install llmfit (brew)\",\n            },\n            {\n              \"id\": \"cargo\",\n              \"kind\": \"node\",\n              \"bins\": [\"llmfit\"],\n              \"label\": \"Install llmfit (cargo install llmfit)\",\n            },\n          ],\n      },\n  }\n---\n\n# llmfit-advisor\n\nHardware-aware local LLM advisor. Detects your system specs (RAM, CPU, GPU/VRAM) and recommends models that actually fit, with optimal quantization and speed estimates.\n\n## When to use (trigger phrases)\n\nUse this skill immediately when the user asks any of:\n\n- \"what local models can I run?\"\n- \"which LLMs fit my hardware?\"\n- \"recommend a local model\"\n- \"what's the best model for my GPU?\"\n- \"can I run Llama 70B locally?\"\n- \"configure local models\"\n- \"set up Ollama models\"\n- \"what models fit my VRAM?\"\n- \"help me pick a local model for coding\"\n\nAlso use this skill when:\n\n- The user wants to configure `models.providers.ollama` or `models.providers.lmstudio`\n- The user mentions running models locally and you need to know what fits\n- A model recommendation is needed and the user has local inference capability (Ollama, vLLM, LM Studio)\n\n## Quick start\n\n### Detect hardware\n\n```bash\nllmfit --json system\n```\n\nReturns JSON with CPU, RAM, GPU name, VRAM, multi-GPU info, and whether memory is unified (Apple Silicon).\n\n### Get top recommendations\n\n```bash\nllmfit recommend --json --limit 5\n```\n\nReturns the top 5 models ranked by a composite score (quality, speed, fit, context) with optimal quantization for the detected hardware.\n\n### Filter by use case\n\n```bash\nllmfit recommend --json --use-case coding --limit 3\nllmfit recommend --json --use-case reasoning --limit 3\nllmfit recommend --json --use-case chat --limit 3\n```\n\nValid use cases: `general`, `coding`, `reasoning`, `chat`, `multimodal`, `embedding`.\n\n### Filter by minimum fit level\n\n```bash\nllmfit recommend --json --min-fit good --limit 10\n```\n\nValid fit levels (best to worst): `perfect`, `good`, `marginal`.\n\n## Understanding the output\n\n### System JSON\n\n```json\n{\n  \"system\": {\n    \"cpu_name\": \"Apple M2 Max\",\n    \"cpu_cores\": 12,\n    \"total_ram_gb\": 32.0,\n    \"available_ram_gb\": 24.5,\n    \"has_gpu\": true,\n    \"gpu_name\": \"Apple M2 Max\",\n    \"gpu_vram_gb\": 32.0,\n    \"gpu_count\": 1,\n    \"backend\": \"Metal\",\n    \"unified_memory\": true\n  }\n}\n```\n\n### Recommendation JSON\n\nEach model in the `models` array includes:\n\n| Field | Meaning |\n|---|---|\n| `name` | HuggingFace model ID (e.g. `meta-llama/Llama-3.1-8B-Instruct`) |\n| `provider` | Model provider (Meta, Alibaba, Google, etc.) |\n| `params_b` | Parameter count in billions |\n| `score` | Composite score 0–100 (higher is better) |\n| `score_components` | Breakdown: `quality`, `speed`, `fit`, `context` (each 0–100) |\n| `fit_level` | `Perfect`, `Good`, `Marginal`, or `Too Tight` |\n| `run_mode` | `GPU`, `TP`, `MoE`, `CPU+GPU`, or `CPU` |\n| `category` | Model category (e.g. `Reasoning`, `Coding`, `Chat`, `Embedding`) |\n| `is_moe` | Whether the model uses Mixture of Experts architecture |\n| `parameter_count` | Human-readable param count string (e.g. `\"7.6B\"`) |\n| `notes` | Array of human-readable notes about the recommendation |\n| `best_quant` | Optimal quantization for the hardware (e.g. `Q5_K_M`, `Q4_K_M`) |\n| `estimated_tps` | Estimated tokens per second |\n| `memory_required_gb` | VRAM/RAM needed at this quantization |\n| `memory_available_gb` | Available VRAM/RAM detected |\n| `utilization_pct` | How much of available memory the model uses |\n| `use_case` | What the model is designed for |\n| `context_length` | Maximum context window |\n\n### Fit levels explained\n\n- **Perfect**: Model fits comfortably with room to spare. Ideal choice.\n- **Good**: Model fits but uses most available memory. Will work well.\n- **Marginal**: Model barely fits. May work but expect slower performance or reduced context.\n- **Too Tight**: Model does not fit. Do not recommend.\n\n### Run modes explained\n\n- **GPU**: Full GPU inference. Fastest. Model weights loaded entirely into VRAM.\n- **TP**: Tensor parallel. Weights split across several GPUs of a cluster, not always all of them.\n- **MoE**: Mixture of Experts. Active experts in VRAM, inactive experts in system RAM.\n- **CPU+GPU**: Some layers on GPU, rest in system RAM. Slower than pure GPU.\n- **CPU**: All inference on CPU using system RAM. Slowest but works without GPU.\n\n## Configuring OpenClaw with results\n\nAfter getting recommendations, configure the user's local model provider.\n\n### For Ollama\n\nMap the HuggingFace model name to its Ollama tag. Common mappings:\n\n| llmfit name | Ollama tag |\n|---|---|\n| `meta-llama/Llama-3.1-8B-Instruct` | `llama3.1:8b` |\n| `meta-llama/Llama-3.3-70B-Instruct` | `llama3.3:70b` |\n| `Qwen/Qwen2.5-Coder-7B-Instruct` | `qwen2.5-coder:7b` |\n| `Qwen/Qwen2.5-72B-Instruct` | `qwen2.5:72b` |\n| `deepseek-ai/DeepSeek-Coder-V2-Lite-Instruct` | `deepseek-coder-v2:16b` |\n| `deepseek-ai/DeepSeek-R1-Distill-Qwen-32B` | `deepseek-r1:32b` |\n| `google/gemma-2-9b-it` | `gemma2:9b` |\n| `mistralai/Mistral-7B-Instruct-v0.3` | `mistral:7b` |\n| `microsoft/Phi-3-mini-4k-instruct` | `phi3:mini` |\n| `microsoft/Phi-4-mini-instruct` | `phi4-mini` |\n\nThen update `openclaw.json`:\n\n```json\n{\n  \"models\": {\n    \"providers\": {\n      \"ollama\": {\n        \"models\": [\"ollama/<ollama-tag>\"]\n      }\n    }\n  }\n}\n```\n\nAnd optionally set as default:\n\n```json\n{\n  \"agents\": {\n    \"defaults\": {\n      \"model\": {\n        \"primary\": \"ollama/<ollama-tag>\"\n      }\n    }\n  }\n}\n```\n\n### For vLLM / LM Studio\n\nUse the HuggingFace model name directly as the model identifier with the appropriate provider prefix (`vllm/` or `lmstudio/`).\n\n## Workflow example\n\nWhen a user asks \"what local models can I run?\":\n\n1. Run `llmfit --json system` to show hardware summary\n2. Run `llmfit recommend --json --limit 5` to get top picks\n3. Present the recommendations with scores and fit levels\n4. If the user wants to configure one, map it to the appropriate Ollama/vLLM/LM Studio tag\n5. Offer to update `openclaw.json` with the chosen model\n\nWhen a user asks for a specific use case like \"recommend a coding model\":\n\n1. Run `llmfit recommend --json --use-case coding --limit 3`\n2. Present the coding-specific recommendations\n3. Offer to pull via Ollama and configure\n\n## Notes\n\n- llmfit detects NVIDIA GPUs (via nvidia-smi), AMD GPUs (via rocm-smi), and Apple Silicon (unified memory).\n- Multi-GPU setups aggregate VRAM across cards automatically.\n- The `best_quant` field tells you the optimal quantization — higher quant (Q6_K, Q8_0) means better quality if VRAM allows.\n- Speed estimates (`estimated_tps`) are approximate and vary by hardware and quantization.\n- Models with `fit_level: \"Too Tight\"` should never be recommended to users.\n",
+      "card": {
+        "title_zh": "本地大模型硬件适配顾问",
+        "purpose_zh": "检测本机内存、CPU、GPU/显存，推荐适配的本地大模型及最优量化、速度估算与适配评分，并协助配置本地模型提供方。",
+        "does": [
+          "运行 llmfit 检测 CPU、内存、GPU 与显存等硬件信息",
+          "按综合评分推荐适配硬件的本地模型及最优量化方案",
+          "按用途（编码、推理、对话等）和最低适配等级筛选推荐",
+          "解释适配等级、运行模式、量化与速度估算等输出字段",
+          "将推荐模型映射为 Ollama 标签或 vLLM/LM Studio 标识",
+          "协助更新 openclaw.json 中的模型提供方与默认模型配置"
+        ],
+        "inputs": [
+          "用户关于本地可运行模型或硬件适配的提问",
+          "llmfit 命令参数，如 --use-case、--min-fit、--limit",
+          "用户指定的用途场景（general、coding、reasoning、chat、multimodal、embedding）",
+          "用户希望配置的本地推理提供方（Ollama、vLLM、LM Studio）"
+        ],
+        "outputs": [
+          "系统硬件 JSON 摘要（CPU、内存、GPU、显存、统一内存等）",
+          "推荐模型列表，含评分、适配等级、量化、估算速度、内存需求等字段",
+          "适配等级与运行模式的说明",
+          "Ollama 标签映射及 openclaw.json 配置片段"
+        ],
+        "scenarios": [
+          "询问本机可运行哪些本地模型",
+          "为特定 GPU 或显存挑选模型",
+          "为编码、推理、对话等用途推荐本地模型",
+          "配置 Ollama、vLLM 或 LM Studio 模型提供方",
+          "判断某大模型能否在本地运行"
+        ],
+        "prerequisites": [
+          "需安装 llmfit 命令行工具（可通过 brew 或 cargo install llmfit 安装）",
+          "需具备本地推理能力（Ollama、vLLM、LM Studio）以实际运行模型"
+        ],
+        "limits": [
+          "速度估算为近似值，随硬件与量化变化",
+          "适配等级为 Too Tight 的模型不应推荐给用户",
+          "Ollama 标签映射仅列出常见模型，需人工对应",
+          "硬件检测依赖 nvidia-smi、rocm-smi 等工具"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "运维部署",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Hardware-aware local LLM advisor. Detects your system specs (RAM, CPU, GPU/VRAM) and recommends models that actually fit, with optimal quantization and speed estimates."
+          },
+          {
+            "field": "does",
+            "quote": "llmfit --json system"
+          },
+          {
+            "field": "does",
+            "quote": "llmfit recommend --json --limit 5"
+          },
+          {
+            "field": "does",
+            "quote": "llmfit recommend --json --use-case coding --limit 3"
+          },
+          {
+            "field": "does",
+            "quote": "Returns the top 5 models ranked by a composite score (quality, speed, fit, context) with optimal quantization for the detected hardware."
+          },
+          {
+            "field": "does",
+            "quote": "Then update `openclaw.json`:"
+          },
+          {
+            "field": "does",
+            "quote": "Use the HuggingFace model name directly as the model identifier with the appropriate provider prefix (`vllm/` or `lmstudio/`)."
+          },
+          {
+            "field": "inputs",
+            "quote": "Valid use cases: `general`, `coding`, `reasoning`, `chat`, `multimodal`, `embedding`."
+          },
+          {
+            "field": "inputs",
+            "quote": "Valid fit levels (best to worst): `perfect`, `good`, `marginal`."
+          },
+          {
+            "field": "outputs",
+            "quote": "Returns JSON with CPU, RAM, GPU name, VRAM, multi-GPU info, and whether memory is unified (Apple Silicon)."
+          },
+          {
+            "field": "outputs",
+            "quote": "Each model in the `models` array includes:"
+          },
+          {
+            "field": "scenarios",
+            "quote": "\"what local models can I run?\""
+          },
+          {
+            "field": "scenarios",
+            "quote": "\"what models fit my VRAM?\""
+          },
+          {
+            "field": "scenarios",
+            "quote": "The user wants to configure `models.providers.ollama` or `models.providers.lmstudio`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "\"requires\": { \"bins\": [\"llmfit\"] },"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "\"label\": \"Install llmfit (brew)\","
+          },
+          {
+            "field": "limits",
+            "quote": "Speed estimates (`estimated_tps`) are approximate and vary by hardware and quantization."
+          },
+          {
+            "field": "limits",
+            "quote": "Models with `fit_level: \"Too Tight\"` should never be recommended to users."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

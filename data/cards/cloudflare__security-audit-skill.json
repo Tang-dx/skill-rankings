@@ -1,25 +1,162 @@
 {
   "schema": 1,
   "repo": "cloudflare/security-audit-skill",
-  "tree_sha": "8cd03bb3941496e441d6248aaae2429a35b93cc3",
+  "tree_sha": "b85eff2c71c00cf3f317a394ca8402a63b5e03e4",
   "truncated_paths": 0,
   "skills": [
     {
       "skill_path": "skills/security-audit/SKILL.md",
-      "blob_sha": "92178dad304d3f63e37582a297026a7874e12c62",
-      "source_url": "https://github.com/cloudflare/security-audit-skill/blob/c1c8a8c1471069fb0e188eeaff69b8e8db6564a8/skills/security-audit/SKILL.md",
-      "fetched_at": "2026-11-14T00:18:33.358Z",
+      "blob_sha": "da5b0432f42bb1fdf5beb244ec334fe1837c2e2e",
+      "source_url": "https://github.com/cloudflare/security-audit-skill/blob/15939b9ecd55c2dcf402c1fb053d370ac94da467/skills/security-audit/SKILL.md",
+      "fetched_at": "2026-12-15T00:18:31.909Z",
       "generated_at": null,
       "model": null,
       "status": "failed",
-      "last_error": "Skill card failed schema or evidence validation",
+      "last_error": "Skill card model request failed",
       "card_prompt_version": "skill_card_v1",
       "frontmatter": {
         "name": "security-audit",
-        "description": "Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, or pen tests. Run the complete workflow only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts."
+        "description": "Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, pen tests, or the security review of one change (a diff, branch, merge request, or pull request, in a session or in CI). Run a full audit only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts."
       },
-      "excerpt": "---\nname: security-audit\ndescription: Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, or pen tests. Run the complete workflow only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts.\n---\n\n# Security Audit\n\nFind vulnerabilities that violate a real trust boundary, then give owners the source evidence, safe reproduction, priority, and smallest effective fix. This is a defensive, source-first workflow. A candidate without a concrete affected principal, resource, or security outcome is not a confirmed finding.\n\n## Operating modes\n\nThis skill is guidance by default. Loading it does not authorize the complete audit workflow or file creation.\n\n- **Guidance mode**: For security questions, focused reviews, methodology, triage, or investigation of specific findings, use only the relevant parts of this skill. Do not automatically run all six phases, create an output directory, or write audit artifacts. You may launch focused agents when useful; they return results to the current task.\n- **Full audit mode**: Use the complete workflow when the user explicitly asks to audit or pen-test a codebase, asks for a full, comprehensive, or end-to-end security review, or requests report artifacts. Run all six phases and write the files defined below.\n\nIf the request could mean either mode, ask one focused question before creating files or starting the complete workflow.\n\n## Platform terminology\n\nThis skill is agent-neutral:\n\n- **Parent** is the agent that coordinates the run and owns shared state.\n- **Task tool** is the platform's delegation or sub-agent mechanism.\n- **`research` agent** is a delegated agent for focused source exploration and factual verification.\n- **`general` agent** is a delegated agent for broad investigation and bounded local execution.\n- **`subagent_type:`** in a heading names which of these two delegated agent roles runs that work.\n\nUse equivalent platform capabilities while preserving role, write-isolation, prompt, and independence boundaries.\n\n## Universal execution safety\n\nThese rules apply in both operating modes. Source inspection is read-only. Run target-controlled builds, tests, processes, browsers, emulators, fuzzers, and fixture processing only inside an OS-enforced sandbox that provides all of these controls:\n\n- no external network; use only an isolated loopback namespace when the check needs local client/server traffic;\n- an empty environment populated from an explicit allowlist with safe values, with scratch-local `HOME`, temporary directories, and caches;\n- a read-only target and toolchain, with the target-controlled process able to write only inside its assigned `scratch/` directory; and\n- explicit low CPU, memory, process, file-size, disk, and wall-clock limits.\n\nThe agent, outside the target-controlled process, may make a disposable source copy in an assigned `scratch/` directory when a build must write beside source. In guidance mode, do not retain target-controlled files. In full audit mode, only trusted parent-side code may promote the minimum non-secret result to retained `artifacts/` using the procedure under Write isolation. Never expose a retained output directory (other than the agent's own assigned `scratch/`), another agent's directory, the host home directory, credentials, sockets, or shared services to target code. Do not install dependencies or let builds fetch them. Use only tools and dependencies already available locally. If every control cannot be enforced, do not execute target code: report the missing sandbox capability as a needs-validation blocker and give a safe validation plan.\n\nUse dummy principals, fixtures, and secrets. Do not probe deployed endpoints, external services, shared infrastructure, production identities, other users' data, or live control planes. Do not test availability against a live or shared process, publish artifacts, alter releases, spend paid API quota, or continue beyond the minimum local effect needed to establish a defect. If the decisive fact is outside source or the sandboxed fixture, report it as needing validation.\n\n## Full audit setup\n\nIn full audit mode, resolve these values before reconnaissance:\n\n- **Skill directory**: the absolute directory containing this `SKILL.md`.\n- **Target**: the absolute repository root under review.\n- **Repo name**: a stable repository identifier from the directory or local Git remote.\n- **Output directory**: a new writable directory outside the target, defaulting to `~/security-audit-skill/<repo-name>/run-<N>`, where `<N>` is the next unused integer. Use a directory inside the target only when the user explicitly selects it and the parent verifies that version control ignores the whole directory. Otherwise stop and request an external path.\n- **Source ref**: the reviewed commit and whether the worktree is dirty. Do not treat unreviewed generated or modified files as another revision.\n\n### Write isolation\n\nThe parent creates and is the only writer of shared run files:\n\n- `run-metadata.json`\n- `architecture.md`\n- `coverage-ledger.json`\n- `findings.json`\n- `REPORT.md`\n- `FINDINGS-DETAIL.md`\n- `NEEDS-VALIDATION.md`\n\nEach hunter or verifier receives a unique root under `<output-dir>/agents/<agent-id>/`, with separate `scratch/` and `artifacts/` directories. Canonical agent IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and must not equal a Windows device name such as `con`, `prn`, `aux`, `nul`, `com1` through `com9`, or `lpt1` through `lpt9`. Lowercase IDs prevent case-fold collisions. The agent and every target-controlled process may write only to `scratch/`; retained `artifacts/` is parent-owned, is never exposed to the sandbox, and is writable only by trusted parent-side promotion code. Agents may not change shared files, target source, retained artifacts, or another agent's directory. Do not use `/tmp` or the host home directory as a writable fallback.\n\nBefore execution, the parent opens and retains trusted, non-inheritable directory descriptors for the agent's `scratch/` and `artifacts/` roots, and records an allowlist of expected scratch-relative artifact files plus explicit per-file and cumulative byte limits. Never pass those descriptors to the agent or sandbox. After the sandbox and all its processes terminate, trusted parent-side code promotes each allowlisted file separately:\n\n1. Validate the declared relative path: reject absolute, empty, `.`, `..`, or symlinked components.\n2. Walk each parent component from the retained scratch-root descriptor with no-follow directory-relative operations; never reopen by path.\n3. Open the leaf no-follow and nonblocking.\n4. Verify with `fstat` that it is a regular file with link count exactly one and within the recorded per-file and cumulative byte limits.\n5. Enforce those limits again while reading from that descriptor.\n6. Copy exactly the verified size, repeat `fstat`, and reject a changed identity, type, link count, or size.\n7. For the destination, walk every parent component from the retained artifacts-root descriptor with no-follow directory-relative operations; require each existing component to be a real directory, and create any missing directory exclusively before reopening and verifying it no-follow.\n8. Create the leaf exclusively without following links, verify that the opened destination is a regular file with link count exactly one, and copy from the verified source descriptor without reopening either path.\n9. Use equivalent race-safe APIs on non-POSIX systems.\n10. Never recursively copy or glob scratch, extract an archive into artifacts, or open or promote a symlink, FIFO, socket, device, directory, hard-linked file, changing file, or file that exceeds its bound.\n11. If any check is unavailable, cannot be enforced, or fails, discard the scratch entry; if it is decisive evidence, retain `needs_v",
+      "excerpt": "---\nname: security-audit\ndescription: Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, pen tests, or the security review of one change (a diff, branch, merge request, or pull request, in a session or in CI). Run a full audit only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts.\n---\n\n# Security Audit\n\nFind vulnerabilities that violate a real trust boundary, then give owners the source evidence, safe reproduction, priority, and smallest effective fix. This is a defensive, source-first workflow. A candidate without a concrete affected principal, resource, or security outcome is not a confirmed finding.\n\n## Choose a workflow\n\nEach workflow finds a different kind of defect. Choose from what the user asks and what the code is, not from habit. For a full audit, run `node \"$SKILL_DIR/advise.cjs\" --repo <checkout>` first: it reads the repository (no code runs, nothing is fetched), prints the steps to run with an estimate of agents and hours, the warnings about what the audit cannot see, and the questions to ask the user. Show that output to the user with your plan.\n\n| Workflow | Unit of work | Finds | Misses | Cost (measured, 4 agents at a time) |\n|----------|--------------|-------|--------|------|\n| Diff review ([DIFF-REVIEW.md](DIFF-REVIEW.md)) | one change, one agent | defects that the change brings | defects that were there before | 1 agent, minutes |\n| Unit review ([UNIT-REVIEW.md](UNIT-REVIEW.md)) | about 12 files; one reviewer each, with the ordinary attack classes of [ATTACK-CLASSES.md](ATTACK-CLASSES.md) and the companion sections that fit its code in its packet | defects whose cause and missing control are in the same few files | a defect that needs two units, or a fact outside the repository | one agent per unit: 50-65 agents, 1-1.5 h for 50-80k lines |\n| + second unit pass | the third of the units that the first pass left most open, or all units | what one pass missed: each pass misses some of what another finds | nothing new in kind | one agent per unit of the pass: a third of the units, or all |\n| + second check | every finding of each step | false positives, a severity that is off, and primitives: real weaknesses that need another defect | new defects | 1 agent per 10 findings |\n| + cross-unit pass, round 1 | the open questions of the units: leads, `open` conditions, inferred steps, dropped candidates | the answer to what a unit reviewer suspected; duplicate root causes | defects that no reviewer suspected | 1 agent per 40 items: 4-5 agents |\n| + cross-unit pass, round 2 | the items still unresolved, with the context repositories or dependency sources that the user allows | a defect that a fact in another repository or a dependency decides | deployed settings | 1 agent per 10 items: 3-4 agents |\n| + lifecycle pass | one stored state family: sessions, tokens, grants, codes, factors, identity links, cached decisions. It applies the lifecycle blocks of the attack-class files (session, credential rotation, account lifecycle, step-up, deletion and revocation, state machine, races, timing) with the whole repository in reach | a state that is ended, expired, or rebound and still accepted; a race against an end; another path to the same result that skips a check; a reassigned identity | defects that do not involve a stored state | 1 + one agent per family (up to 25) |\n| + dependency check | each locked dependency version: advisories from OSV, then one reachability decision for each | a known defect of a dependency that this code reaches | a defect that no advisory names | 1 network step (user approval), 1 agent per 10 affected packages (production dependencies, severity medium or above, by default) |\n| + dependency parsers | a locked dependency that parses untrusted data (mail, XML, HTML, YAML, archives, images, PDF, regular expressions, URLs, protocols) on a path that a finding, lead, or entry point names | super-linear time, unbounded allocation, missing limits, and behaviour that the use assumes but the library does not guarantee | parsers that no item reaches | up to 3 agents |\n| + entry-point pass | every entry point and the controls on its path, grouped with its peers, and the form in which each reader on the path (router, proxy, authorization, upstream) reads the field that the authorization reads | a route that lacks a check that its peers have, in any unit; a group that all lack one; an authorization that reads a path or header in another form than the router | defects inside one handler | 1 + one agent per group with an outlier (up to 25) |\n| + variant search | each confirmed finding of severity medium or above, and each unchecked high finding, the most severe first | the other places with the same root cause | new root causes | one agent per finding, up to 10 |\n| + chain step | the primitives and the confirmed findings, when the second checks found 2 or more primitives | an attack in which one weakness gives what another needs | chains through code that no finding names | 1 agent, or none |\n| + history lens and stated invariants | the commits that fixed a security defect (up to 15); the security properties that the documents state (up to 30, in the prompts of round 1) | the root cause of a past fix in another place, an incomplete fix; a path where a stated property does not hold | defects with no past fix and no stated property; nothing without git history or such documents | up to 3 agents; the invariants add no agent |\n| Six-phase audit (this file) | the attack classes of a coverage ledger, with critics and independent verifiers | broad coverage by attack class, with reproduction in a sandbox when the code can run | little, at high cost; without execution every result stays `needs_validation` | about 2.3 agents per unit: 120-150 agents, 6-9 h |\n\nDecide in this order:\n\n1. The request is one change: diff review. With the baseline of the last unit review when one exists.\n2. The request is a security question or a focused review: guidance mode. No audit files.\n3. The request is a full audit: unit review, the second check, then the cross-unit pass. When the user gives the baseline of a last audit, or asks for an audit of the changes since it, run the incremental audit of [UNIT-REVIEW.md](UNIT-REVIEW.md) (`--baseline` with `--stale-only`). These are the default steps of one audit, not options: the merge prints the next step when one is due.\n4. Add round 2 of the cross-unit pass when items are unresolved and name a repository or a dependency. Ask the user which ones the agents may read. The source of a dependency is optional: the merge recommends at most 5 packages on a critical route, with their sizes, and the user approves the fetch. A deployed setting stays unresolved: give it to the owners.\n5. Add the lifecycle pass when the code stores and checks sessions, tokens, grants, codes, factors, or identity links (an authentication service, an OAuth or SAML server, an API gateway, a cache of authorization decisions). `advise.cjs` reports this.\n6. Offer a second unit pass when the target is high-stakes: `advise.cjs --second-pass` ranks the units, and the merge takes a second `--results`. Run it before the cross-unit pass, so that the pass reads the merged results. When the user asks to run the audit twice, to run it again, or for more coverage, run a second full audit into a new directory and merge it with `final-report.cjs --also` (`Repeated runs` in [UNIT-REVIEW.md](UNIT-REVIEW.md)); show the cost of a full audit first and get approval.\n7. Add the entry-point pass when the code has many routes or RPC methods, the variant search when a second check confirmed a finding of severity medium or above (after the other passes: the `Quick start` of [UNIT-REVIEW.md](UNIT-REVIEW.md) gives the order), and the history lens when `advise.cjs` lists",
       "card": null
+    },
+    {
+      "skill_path": "bench/audit-variants/lean/SKILL.md",
+      "blob_sha": "e054a3cd7a046510a4271fade9e8a398bdf0b075",
+      "source_url": "https://github.com/cloudflare/security-audit-skill/blob/15939b9ecd55c2dcf402c1fb053d370ac94da467/bench/audit-variants/lean/SKILL.md",
+      "fetched_at": "2026-12-15T00:18:31.909Z",
+      "generated_at": "2026-12-15T00:18:31.909Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "security-audit",
+        "description": "Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, pen tests, or the security review of one change (a diff, branch, merge request, or pull request, in a session or in CI). Run the complete workflow only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts."
+      },
+      "excerpt": "---\nname: security-audit\ndescription: Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons. Use for security questions, focused reviews, vulnerability research, security audits, pen tests, or the security review of one change (a diff, branch, merge request, or pull request, in a session or in CI). Run the complete workflow only for explicit codebase audit or pen-test requests, full/comprehensive/end-to-end reviews, or requested report artifacts.\n---\n\n# Security Audit\n\nFind vulnerabilities that violate a real trust boundary, then give owners the source evidence, safe reproduction, priority, and smallest effective fix. This is a defensive, source-first workflow. A candidate without a concrete affected principal, resource, or security outcome is not a confirmed finding.\n\n## Operating modes\n\nThis skill is guidance by default. Loading it does not authorize the complete audit workflow or file creation.\n\n- **Guidance mode**: For security questions, focused reviews, methodology, triage, or investigation of specific findings, use only the relevant parts of this skill. Do not automatically run all six phases, create an output directory, or write audit artifacts. You may launch focused agents when useful; they return results to the current task.\n- **Full audit mode**: Use the complete workflow when the user explicitly asks to audit or pen-test a codebase, asks for a full, comprehensive, or end-to-end security review, or requests report artifacts. Run all six phases and write the files defined below.\n\n- **Diff review mode**: Use when the request is the security review of one change: a diff, a branch, a merge request, a pull request, or uncommitted work, in a session or in a pipeline. One agent does one bounded read-only pass over the change, guided by the repository's threat model, and a gate script checks the result. Follow [DIFF-REVIEW.md](DIFF-REVIEW.md). Do not run the six phases, start sub-agents, or write audit artifacts.\n\nIf the request could mean either guidance or a full audit, ask one focused question before creating files or starting the complete workflow. A request to review a change is diff review mode unless the user asks for a full audit of the changed code.\n\n## Platform terminology\n\nThis skill is agent-neutral:\n\n- **Parent** is the agent that coordinates the run and owns shared state.\n- **Task tool** is the platform's delegation or sub-agent mechanism.\n- **`research` agent** is a delegated agent for focused source exploration and factual verification.\n- **`general` agent** is a delegated agent for broad investigation and bounded local execution.\n- **`subagent_type:`** in a heading names which of these two delegated agent roles runs that work.\n\nUse equivalent platform capabilities while preserving role, write-isolation, prompt, and independence boundaries.\n\n## Universal execution safety\n\nThese rules apply in every operating mode. Diff review mode is stricter: it does not execute target code at all. Source inspection is read-only. Run target-controlled builds, tests, processes, browsers, emulators, fuzzers, and fixture processing only inside an OS-enforced sandbox that provides all of these controls:\n\n- no external network; use only an isolated loopback namespace when the check needs local client/server traffic;\n- an empty environment populated from an explicit allowlist with safe values, with scratch-local `HOME`, temporary directories, and caches;\n- a read-only target and toolchain, with the target-controlled process able to write only inside its assigned `scratch/` directory; and\n- explicit low CPU, memory, process, file-size, disk, and wall-clock limits.\n\nThe agent, outside the target-controlled process, may make a disposable source copy in an assigned `scratch/` directory when a build must write beside source. In guidance mode, do not retain target-controlled files. In full audit mode, only trusted parent-side code may promote the minimum non-secret result to retained `artifacts/` using the procedure under Write isolation. Never expose a retained output directory (other than the agent's own assigned `scratch/`), another agent's directory, the host home directory, credentials, sockets, or shared services to target code. Do not install dependencies or let builds fetch them. Use only tools and dependencies already available locally. If every control cannot be enforced, do not execute target code: report the missing sandbox capability as a needs-validation blocker and give a safe validation plan.\n\nUse dummy principals, fixtures, and secrets. Do not probe deployed endpoints, external services, shared infrastructure, production identities, other users' data, or live control planes. Do not test availability against a live or shared process, publish artifacts, alter releases, spend paid API quota, or continue beyond the minimum local effect needed to establish a defect. If the decisive fact is outside source or the sandboxed fixture, report it as needing validation.\n\n## Full audit setup\n\nIn full audit mode, resolve these values before reconnaissance:\n\n- **Skill directory**: the absolute directory containing this `SKILL.md`.\n- **Target**: the absolute repository root under review.\n- **Repo name**: a stable repository identifier from the directory or local Git remote.\n- **Output directory**: a new writable directory outside the target, defaulting to `~/security-audit-skill/<repo-name>/run-<N>`, where `<N>` is the next unused integer. Use a directory inside the target only when the user explicitly selects it and the parent verifies that version control ignores the whole directory. Otherwise stop and request an external path.\n- **Source ref**: the reviewed commit and whether the worktree is dirty. Do not treat unreviewed generated or modified files as another revision.\n\n### Write isolation\n\nThe parent creates and is the only writer of shared run files:\n\n- `run-metadata.json`\n- `architecture.md`\n- `coverage-ledger.json`\n- `findings.json`\n- `REPORT.md`\n- `FINDINGS-DETAIL.md`\n- `NEEDS-VALIDATION.md`\n\nEach hunter or verifier receives a unique root under `<output-dir>/agents/<agent-id>/`, with separate `scratch/` and `artifacts/` directories. Canonical agent IDs match `^[a-z0-9][a-z0-9_-]{0,63}$` and must not equal a Windows device name such as `con`, `prn`, `aux`, `nul`, `com1` through `com9`, or `lpt1` through `lpt9`. Lowercase IDs prevent case-fold collisions. The agent and every target-controlled process may write only to `scratch/`; retained `artifacts/` is parent-owned, is never exposed to the sandbox, and is writable only by trusted parent-side promotion code. Agents may not change shared files, target source, retained artifacts, or another agent's directory. Do not use `/tmp` or the host home directory as a writable fallback.\n\nBefore execution, the parent opens and retains trusted, non-inheritable directory descriptors for the agent's `scratch/` and `artifacts/` roots, and records an allowlist of expected scratch-relative artifact files plus explicit per-file and cumulative byte limits. Never pass those descriptors to the agent or sandbox. After the sandbox and all its processes terminate, trusted parent-side code promotes each allowlisted file separately:\n\n1. Validate the declared relative path: reject absolute, empty, `.`, `..`, or symlinked components.\n2. Walk each parent component from the retained scratch-root descriptor with no-follow directory-relative operations; never reopen by path.\n3. Open the leaf no-follow and nonblocking.\n4. Verify with `fstat` that it is a regular file with link count exactly one and within the recorded per-file and cumulative byte limits.\n5. Enforce those limits again while reading from that descriptor.\n6. Copy exactly the verified size, repeat `fstat`, and reject a changed identity, type, link count, or size.\n7. For the destination, walk every parent component from the retained artifacts-root descriptor with no-follow directory-relative operations; require each e",
+      "card": {
+        "title_zh": "安全审计与漏洞审查",
+        "purpose_zh": "面向代码库、API、服务、CLI 工具、库与守护进程的安全指导与漏洞审查，以源码证据、安全复现、优先级和最小修复为核心，默认仅提供指导。",
+        "does": [
+          "提供安全问题的指导式审查与分诊，不自动运行完整流程",
+          "在用户明确要求时执行六阶段完整审计并生成报告文件",
+          "对单个变更（diff、分支、MR、PR）做只读安全审查",
+          "要求目标代码仅在具备网络隔离、只读目标等控制的沙箱中执行",
+          "使用虚拟主体、夹具与密钥，不探测线上端点或共享基础设施",
+          "由父代理独占写入共享运行文件，并隔离各代理的 scratch 与 artifacts 目录"
+        ],
+        "inputs": [
+          "待审查的目标仓库根目录与源码引用（提交及工作区是否脏）",
+          "用户请求类型：安全问答、聚焦审查、完整审计或单变更审查",
+          "仓库威胁模型（用于 diff 审查）",
+          "输出目录路径（默认位于目标之外）"
+        ],
+        "outputs": [
+          "run-metadata.json、architecture.md、coverage-ledger.json 等运行文件",
+          "findings.json、REPORT.md、FINDINGS-DETAIL.md 审计报告",
+          "NEEDS-VALIDATION.md 待验证项清单",
+          "每条发现的源码证据、安全复现、优先级与最小修复建议"
+        ],
+        "scenarios": [
+          "回答具体安全问题或对特定发现做分诊",
+          "对代码库或 API 做完整安全审计或渗透测试",
+          "审查单个 diff、分支、合并请求或未提交改动",
+          "在 CI 流水线中对变更做安全审查",
+          "对无法在沙箱验证的问题给出安全验证计划"
+        ],
+        "prerequisites": [
+          "完整审计需用户明确请求，否则默认仅指导模式",
+          "执行目标代码需 OS 强制沙箱：无外网、空环境白名单、只读目标与工具链、资源限制",
+          "仅使用本地已有工具与依赖，不安装或拉取依赖",
+          "输出目录须位于目标之外，或经用户明确选择且被版本控制忽略"
+        ],
+        "limits": [
+          "候选发现若无具体受影响主体、资源或安全结果则不算确认发现",
+          "无法强制全部沙箱控制时不得执行目标代码，只能报告为待验证阻塞项",
+          "不得探测线上端点、外部服务、共享基础设施或生产身份",
+          "不得发布产物、改动发布或消耗付费 API 配额",
+          "diff 审查模式不执行目标代码、不启动子代理、不写审计产物",
+          "代理只能写入自己的 scratch 目录，不得改动共享文件或目标源码"
+        ],
+        "hosts": [
+          "通用"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "安全",
+          "代码审查",
+          "测试",
+          "调研"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Security guidance and vulnerability review for codebases, APIs, services, CLI tools, libraries, and daemons."
+          },
+          {
+            "field": "does",
+            "quote": "Find vulnerabilities that violate a real trust boundary, then give owners the source evidence, safe reproduction, priority, and smallest effective fix."
+          },
+          {
+            "field": "does",
+            "quote": "**Guidance mode**: For security questions, focused reviews, methodology, triage, or investigation of specific findings, use only the relevant parts of this skill."
+          },
+          {
+            "field": "does",
+            "quote": "**Diff review mode**: Use when the request is the security review of one change: a diff, a branch, a merge request, a pull request, or uncommitted work, in a session or in a pipeline."
+          },
+          {
+            "field": "does",
+            "quote": "Run target-controlled builds, tests, processes, browsers, emulators, fuzzers, and fixture processing only inside an OS-enforced sandbox that provides all of these controls:"
+          },
+          {
+            "field": "does",
+            "quote": "The parent creates and is the only writer of shared run files:"
+          },
+          {
+            "field": "inputs",
+            "quote": "- **Target**: the absolute repository root under review."
+          },
+          {
+            "field": "inputs",
+            "quote": "- **Output directory**: a new writable directory outside the target, defaulting to `~/security-audit-skill/<repo-name>/run-<N>`, where `<N>` is the next unused integer."
+          },
+          {
+            "field": "outputs",
+            "quote": "- `findings.json`\n- `REPORT.md`\n- `FINDINGS-DETAIL.md`\n- `NEEDS-VALIDATION.md`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If every control cannot be enforced, do not execute target code: report the missing sandbox capability as a needs-validation blocker and give a safe validation plan."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Do not install dependencies or let builds fetch them. Use only tools and dependencies already available locally."
+          },
+          {
+            "field": "limits",
+            "quote": "A candidate without a concrete affected principal, resource, or security outcome is not a confirmed finding."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not probe deployed endpoints, external services, shared infrastructure, production identities, other users' data, or live control planes."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not run the six phases, start sub-agents, or write audit artifacts."
+          },
+          {
+            "field": "hosts",
+            "quote": "This skill is agent-neutral:"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
     }
   ]
 }
