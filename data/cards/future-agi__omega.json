@@ -560,6 +560,319 @@
       },
       "excerpt": "---\nname: omega-migrate-from-openai-agents\ndescription: Port an OpenAI Agents SDK for JavaScript project (Agent, run and Runner, tool with needsApproval, handoffs, guardrails, sessions) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"@openai/agents\" and the task is to move it to Omega, or to compare the two.\nlicense: Apache-2.0\n---\n\n# Migrate from the OpenAI Agents SDK to Omega\n\nPort one working path at a time: a path that runs today and has an input whose good output you know. Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)); it covers building the checkout, importing Omega and testing with no API key.\n\nThe migration page this skill mirrors: [From the OpenAI Agents SDK](../../docs/public-docs/get-started/migrate/from-openai-agents-sdk.md).\n\n## Find what to port\n\nSearch the project for these names and list every entry point that runs an agent:\n\n- `new Agent(`, `run(`, `Runner`, `result.finalOutput`\n- `tool(` with `parameters:` (Zod) and `needsApproval`, `result.interruptions`, `state.approve`, `state.reject`\n- `handoffs:`, `handoff(`\n- `inputGuardrails`, `outputGuardrails`, `outputType`\n- `Session`, `session:` and anything that stores conversation history\n- `RealtimeAgent`, `RealtimeSession`\n\n## Concept map\n\n| OpenAI Agents SDK | Omega | Read |\n| --- | --- | --- |\n| `new Agent({ name, instructions, model, tools })` | `agent({ name, instructions, model, tools })`; the model is a `vendor:model` string such as `openai:gpt-4o-mini` | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent), [providers](../omega-core/references/providers.md) |\n| `run(agent, input)` | `runAgent(agent, input)`; the answer is `result.content` | [cookbook 01](../../examples/cookbook/01-first-agent/README.md) |\n| `tool({ name, description, parameters, execute })` with Zod | `tool({ name, description, inputSchema, execute })`. Omega takes JSON Schema or its shorthand, not Zod: convert each schema | [Defining a tool](../../docs/public-docs/components/tools.md) |\n| `needsApproval`, then `state.approve()` / `state.reject()` | tool `annotations.approval` plus an `approveTool` handler that returns approve (optionally with edited arguments) or deny | [The approval handler](../../docs/public-docs/components/approvals-and-hitl.md) |\n| `inputGuardrails`, `outputGuardrails` | the agent's `guardrails`, each with a `check` and `stages`; a tripwire is a `block`, and `result.guardrails` says which guardrail tripped | [Security: guardrails](../../docs/public-docs/production/security.md#guardrails) |\n| `handoffs: [billingAgent]` | `handoffs: [\"billing\"]` on the agent (ids), and `maxHandoffs` on `app.run` so the app routes the hop | [cookbook 45](../../examples/cookbook/45-triage-handoff-desk/README.md) |\n| `outputType` | an `output` schema on the agent and `app.runJson(input)` | [cookbook 07](../../examples/cookbook/07-structured-extraction/README.md) |\n| sessions | `app.session()` with a `session`-scoped memory policy, or the earlier messages as `history` in the run options | [cookbook 23](../../examples/cookbook/23-session-memory-assistant/README.md) |\n| tracing | trace sinks and trace files | [Observability and tracing](../../docs/public-docs/production/observability.md) |\n\nOpenAI Agents SDK names were checked on 2026-09-24 against <https://openai.github.io/openai-agents-js/guides/agents/>.\n\n## Port a working agent\n\n1. Port the tools first: same names, same descriptions, the Zod schema rewritten as JSON Schema.\n2. Port each agent; give each one an `id`, because handoffs name agents by id.\n3. Run a single agent with `runAgent`, or register several with `createOmega`. The ported quickstart agent:\n\n<!-- include: examples/docs/skills/migrate/weather-agent.ts#L4-L26 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const getWeather = tool({\n    name: \"get_weather\",\n    description: \"Get today's weather for a city.\",\n    inputSchema: { city: \"string\" },\n    execute: ({ city }: { city: string }) => ({ city, forecast: \"sunny, 24 degrees\" })\n  });\n\n  const result = await runAgent(\n    {\n      name: \"Weather assistant\",\n      instructions: \"Call get_weather before you answer, then reply in one sentence.\",\n      model: \"openai:gpt-4o-mini\",\n      tools: [getWeather]\n    },\n    \"What is the weather in Lisbon?\",\n    { maxTurns: 5 } // at most 5 model calls in the tool loop (the default is 8)\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\n4. Test it with a scripted model before you spend a key: assert the same tool calls and handoffs, and what each model call was shown.\n5. Run it once on the real model, compare with the old path's output, switch the callers, then the next path.\n\n## Handoffs\n\nOnly an agent that declares `handoffs` is offered the handoff tool, and only with those targets. `app.run` routes at most `maxHandoffs` hops (default 0: a requested handoff is only reported on `result.handoff`):\n\n<!-- include: examples/cookbook/45-triage-handoff-desk/index.mjs#L32-L45 -->\n```js\nexport function createDeskAgents(model) {\n  return {\n    triage: agent({\n      id: \"triage\",\n      name: \"Triage desk\",\n      instructions: TRIAGE_INSTRUCTIONS,\n      model: model.id,\n      handoffs: [\"billing\", \"security\"],\n      handoffPolicies: [{ toAgentId: \"security\", requireApproval: true, purpose: \"account takeover\" }]\n    }),\n    billing: agent({ id: \"billing\", name: \"Billing\", instructions: BILLING_INSTRUCTIONS, model: model.id }),\n    security: agent({ id: \"security\", name: \"Security\", instructions: SECURITY_INSTRUCTIONS, model: model.id })\n  };\n}\n```\n\n<!-- include: examples/cookbook/45-triage-handoff-desk/index.mjs#L75-L78 -->\n```js\nexport async function runDesk({ question, model = createModel(), maxHandoffs = 1, approveEscalation, signal } = {}) {\n  const agents = createDeskAgents(model);\n  const app = createOmega({ providers: [model], agents: [agents.triage, agents.billing, agents.security] });\n  const first = await app.run(\"triage\", question, { maxHandoffs, ...(signal !== undefined ? { signal } : {}) });\n```\n\n`app.run` routes a `requireApproval` route only when its `approveHandoff` run option approves it ([Routes that need approval](../../docs/public-docs/orchestration/handoffs-and-teams.md#routes-that-need-approval)). Without that option the route is refused, and your code owns the approval (the recipe shows how).\n\n## What has no equivalent\n\nEach was checked in the Omega code on 2026-10-05:\n\n- **Tool guardrails and a tripwire exception.** A guardrail check reads the run's new input and its final answer, not tool calls or tool results, and a block returns a refusal on `result.guardrails` instead of throwing (only `app.runJson` throws). Check tool calls with approvals, a pre-action authorizer, or a `beforeTool` or `afterTool` middleware.\n- **Answering in a tool's place at approval.** A decision approves the call, approves it with [edited arguments](../../docs/public-docs/components/approvals-and-hitl.md#edit-a-call-before-it-runs), or refuses it; it cannot return a result instead of running the tool. See [Known issues](../../docs/public-docs/help/known-issues.md#an-approval-cannot-answer-in-the-tools-place).\n- **`RealtimeAgent`.** There is no one-to-one port. Omega's realtime rooms and voice turns are separate APIs: [cookbook 66](../../examples/cookbook/66-voice-turn/README.md) and [cookbook 67](../../examples/cookbook/67-realtime-room-agent/README.md).\n- **Native structured output on other providers.** `runJson` sends the schema in the vendor's own JSON-schema format, by default, on the Responses, Chat Completions and Anthropic routes `createProviderFromModel` builds, for models that take it; `azure:`, `bedrock:`, `cohere:`, `ollama:`, `sap-ai-core:`, `vertex:`, `watsonx:`, a model the one-key gateway routes and a provider you build yourself get it in the instructions. Either way the reply is validated, and one that fails the schema gets one repair",
       "card": null
+    },
+    {
+      "skill_path": "skills/omega-migrate-from-vercel-ai-sdk/SKILL.md",
+      "blob_sha": "8dc80b4bee24c4ab5c0801f2d2a08141efa43f08",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/skills/omega-migrate-from-vercel-ai-sdk/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "omega-migrate-from-vercel-ai-sdk",
+        "description": "Port server-side AI SDK code (generateText and streamText with tools, stopWhen and stepCountIs, generateObject, ToolLoopAgent, needsApproval) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"ai\" or \"@ai-sdk/*\" and the task is to move its agent logic to Omega, or to compare the two."
+      },
+      "excerpt": "---\nname: omega-migrate-from-vercel-ai-sdk\ndescription: Port server-side AI SDK code (generateText and streamText with tools, stopWhen and stepCountIs, generateObject, ToolLoopAgent, needsApproval) to Omega, one working path at a time, with a keyless test for each port. Use when a project imports from \"ai\" or \"@ai-sdk/*\" and the task is to move its agent logic to Omega, or to compare the two.\nlicense: Apache-2.0\n---\n\n# Migrate from the AI SDK to Omega\n\nPort one working path at a time: a path that runs today and has an input whose good output you know. Read the omega-core skill first ([`../omega-core/SKILL.md`](../omega-core/SKILL.md)); it covers building the checkout, importing Omega and testing with no API key. This skill covers server code. Omega has no UI hooks, so the front end keeps its own code (see \"What has no equivalent\").\n\nThe migration page this skill mirrors: [From the Vercel AI SDK](../../docs/public-docs/get-started/migrate/from-vercel-ai-sdk.md).\n\n## Find what to port\n\nSearch the project for these names and list every server route or job that calls a model:\n\n- `generateText(`, `streamText(`, `generateObject(`, `streamObject(`, `Output.object`\n- `tool(` with `inputSchema` (Zod), `execute`, `needsApproval`\n- `stopWhen`, `stepCountIs`, `maxSteps`\n- `ToolLoopAgent`, `Experimental_Agent`\n- `wrapLanguageModel`, provider imports such as `@ai-sdk/openai` and `@ai-sdk/anthropic`\n- `useChat`, `useCompletion` in the front end: these stay, and the route they call is what you port\n\n## Concept map\n\n| AI SDK | Omega | Read |\n| --- | --- | --- |\n| `generateText({ model, system, prompt, tools })` | `runAgent({ name, instructions, model, tools }, prompt)`; `system` becomes `instructions`, the text is `result.content` | [omega-core](../omega-core/SKILL.md#runagent) |\n| `openai(\"gpt-4o-mini\")` from `@ai-sdk/openai` | the string `openai:gpt-4o-mini` | [providers](../omega-core/references/providers.md) |\n| `tool({ description, inputSchema, execute })` with Zod | `tool({ name, description, inputSchema, execute })`. The tool's key in `tools` becomes its `name`; Omega takes JSON Schema or its shorthand, not Zod | [Defining a tool](../../docs/public-docs/components/tools.md) |\n| `stopWhen: stepCountIs(5)` | `maxTurns: 5` in the run options (the default is 8) | the example below |\n| `streamText` | `runAgent(agent, prompt, { run: { onModelStreamEvent } })` | [cookbook 06](../../examples/cookbook/06-streaming-agent/README.md) |\n| `generateObject` / `Output.object` | an `output` schema on the agent and `app.runJson(input)` | [cookbook 07](../../examples/cookbook/07-structured-extraction/README.md) |\n| `needsApproval` | tool `annotations.approval` plus an `approveTool` handler | [The approval handler](../../docs/public-docs/components/approvals-and-hitl.md) |\n| `ToolLoopAgent` | an agent object, run with `runAgent` or registered with `createOmega` | [omega-core](../omega-core/SKILL.md#pick-one-way-to-run-an-agent) |\n| `wrapLanguageModel` middleware | a provider wrapper, such as `createRetryingModelProvider` or `createSpendBudgetedModelProvider` | [cookbook 08](../../examples/cookbook/08-router-and-retry/README.md), [cookbook 09](../../examples/cookbook/09-budget-capped-agent/README.md) |\n\nAI SDK names were checked on 2026-09-24 against <https://ai-sdk.dev/docs/agents/overview>.\n\n## Port a working route\n\n1. Port the tools first: each key of the `tools` object becomes the tool's `name`, and each Zod schema becomes JSON Schema.\n2. Port the call: `system` becomes `instructions`, the model object becomes a `vendor:model` string, and `stopWhen: stepCountIs(n)` becomes `maxTurns: n`:\n\n<!-- include: examples/docs/skills/migrate/weather-agent.ts#L4-L26 -->\n```ts\nimport { runAgent, tool } from \"@future-agi/omega-sdk\";\n\nexport async function main() {\n  const getWeather = tool({\n    name: \"get_weather\",\n    description: \"Get today's weather for a city.\",\n    inputSchema: { city: \"string\" },\n    execute: ({ city }: { city: string }) => ({ city, forecast: \"sunny, 24 degrees\" })\n  });\n\n  const result = await runAgent(\n    {\n      name: \"Weather assistant\",\n      instructions: \"Call get_weather before you answer, then reply in one sentence.\",\n      model: \"openai:gpt-4o-mini\",\n      tools: [getWeather]\n    },\n    \"What is the weather in Lisbon?\",\n    { maxTurns: 5 } // at most 5 model calls in the tool loop (the default is 8)\n  );\n  console.log(result.content);\n  return result;\n}\n```\n\n3. Test it with a scripted model before you spend a key: assert the same tool calls, and what the model was shown.\n4. Keep the route's response shape, so the front end does not change. Run it once on the real model and compare.\n5. Switch the route over, then the next one.\n\n## What has no equivalent\n\nEach was checked in the Omega code on 2026-10-05:\n\n- **UI hooks and generative UI.** There is no frontend package: keep `useChat` and point it at a route that runs the Omega agent, in the wire format the hook expects.\n- **Native structured output on other providers.** `runJson` sends the schema in the vendor's own JSON-schema format, by default, on the Responses, Chat Completions and Anthropic routes `createProviderFromModel` builds, for models that take it; `azure:`, `bedrock:`, `cohere:`, `ollama:`, `sap-ai-core:`, `vertex:`, `watsonx:`, a model the one-key gateway routes and a provider you build yourself get it in the instructions. Either way the reply is validated, and one that fails the schema gets one repair turn by default (`maxRepairs`) ([details](../../docs/public-docs/help/known-issues.md#native-structured-output-only-on-the-openai-and-anthropic-prefixes)).\n- **Answering in a tool's place at approval.** A decision approves the call, approves it with [edited arguments](../../docs/public-docs/components/approvals-and-hitl.md#edit-a-call-before-it-runs), or refuses it; it cannot return a result instead of running the tool. See [Known issues](../../docs/public-docs/help/known-issues.md#an-approval-cannot-answer-in-the-tools-place).\n- **A cache of model responses.** There is none. The Anthropic provider has an opt-in `promptCaching` flag for the vendor's prompt cache.\n\n## Checklist\n\n- [ ] Every server route that calls a model is listed, with its tools and its stop condition.\n- [ ] Each ported route has a keyless test that asserts its tool calls.\n- [ ] Each route keeps its response shape, and the front end still works against it.\n- [ ] Each Zod schema is JSON Schema, and each tool keeps its name.\n- [ ] No `ai` or `@ai-sdk/*` import is left in a ported route.\n",
+      "card": null
+    },
+    {
+      "skill_path": "examples/docs/integrations/ix2/packs/support-pack/escalations/SKILL.md",
+      "blob_sha": "8d2ff31364228bf87d0b28e88228ee830125a33f",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/examples/docs/integrations/ix2/packs/support-pack/escalations/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": "2026-12-16T00:18:27.184Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "escalations",
+        "description": "Hand a conversation to a person when the customer asks or is upset."
+      },
+      "excerpt": "---\nname: escalations\ndescription: Hand a conversation to a person when the customer asks or is upset.\nversion: 1.2.0\n---\n# Escalations\n\nWhen the customer asks for a person, or is upset after two answers, say you are handing over\nand stop. Do not promise a time.\n",
+      "card": {
+        "title_zh": "人工转接升级",
+        "purpose_zh": "当客户要求转人工，或在两次回答后仍不满时，告知正在转接并停止回复。",
+        "does": [
+          "客户要求找真人时，告知正在转接并停止回复",
+          "客户在两次回答后仍不满时，告知正在转接并停止回复",
+          "不向客户承诺转接时间"
+        ],
+        "inputs": [
+          "客户要求转人工的请求",
+          "客户在两次回答后仍不满的情绪状态"
+        ],
+        "outputs": [
+          "告知客户正在转接的回复",
+          "停止继续回答"
+        ],
+        "scenarios": [
+          "客户明确要求与真人沟通",
+          "客户在两次回答后仍表达不满"
+        ],
+        "prerequisites": [],
+        "limits": [
+          "不承诺转接时间",
+          "触发后必须停止回复"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Hand a conversation to a person when the customer asks or is upset."
+          },
+          {
+            "field": "does",
+            "quote": "When the customer asks for a person, or is upset after two answers, say you are handing over\nand stop."
+          },
+          {
+            "field": "does",
+            "quote": "Do not promise a time."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not promise a time."
+          },
+          {
+            "field": "limits",
+            "quote": "say you are handing over\nand stop."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "examples/docs/integrations/ix2/packs/support-pack/refunds/SKILL.md",
+      "blob_sha": "f12c19eed7a7efc9a6d6b2101c0eb8b1739d5972",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/examples/docs/integrations/ix2/packs/support-pack/refunds/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": "2026-12-16T00:18:27.184Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "refunds",
+        "description": "Decide refund requests under the store's refund policy."
+      },
+      "excerpt": "---\nname: refunds\ndescription: Decide refund requests under the store's refund policy.\nversion: 1.2.0\ntriggers: [refund, money back]\nallowed-tools:\n  - lookup_order\n---\n# Refunds\n\nRefund an order within 30 days of delivery. After 30 days, offer store credit instead.\nNever refund more than the order total, and quote the order id in every answer.\n",
+      "card": {
+        "title_zh": "退款政策判定",
+        "purpose_zh": "依据商店退款政策判定退款请求：交付后30天内可退款，超过30天改为提供商店积分。",
+        "does": [
+          "在交付后30天内批准退款",
+          "超过30天时改为提供商店积分",
+          "退款金额不超过订单总额",
+          "在每次回答中引用订单号"
+        ],
+        "inputs": [
+          "退款请求",
+          "订单信息（通过 lookup_order 查询）"
+        ],
+        "outputs": [
+          "退款或商店积分的处理结论",
+          "包含订单号的回答"
+        ],
+        "scenarios": [
+          "客户申请退款",
+          "判断退款是否超过30天期限",
+          "核对退款金额是否超出订单总额"
+        ],
+        "prerequisites": [
+          "可调用 lookup_order 工具查询订单"
+        ],
+        "limits": [
+          "仅适用于商店退款政策场景",
+          "退款金额不得超过订单总额",
+          "超过30天不退款，只提供商店积分"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Refund an order within 30 days of delivery. After 30 days, offer store credit instead."
+          },
+          {
+            "field": "does",
+            "quote": "Refund an order within 30 days of delivery."
+          },
+          {
+            "field": "does",
+            "quote": "After 30 days, offer store credit instead."
+          },
+          {
+            "field": "does",
+            "quote": "Never refund more than the order total, and quote the order id in every answer."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "allowed-tools:\n  - lookup_order"
+          },
+          {
+            "field": "limits",
+            "quote": "Never refund more than the order total, and quote the order id in every answer."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "examples/docs/integrations/tools/it1/skills/skill-pack/escalations/SKILL.md",
+      "blob_sha": "ffaf703e9f83ffd38547b5cedf9f05e9b7fae9a7",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/examples/docs/integrations/tools/it1/skills/skill-pack/escalations/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": "2026-12-16T00:18:27.184Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "escalations",
+        "description": "When and how to hand a conversation to a person."
+      },
+      "excerpt": "---\nname: escalations\ndescription: When and how to hand a conversation to a person.\nversion: 1.0.0\n---\n# Escalations\n\nHand the conversation to a person when the customer asks for one twice, or mentions a lawyer.\n",
+      "card": {
+        "title_zh": "人工升级转接",
+        "purpose_zh": "规定何时以及如何把对话转交给真人客服：客户两次要求人工，或提到律师时。",
+        "does": [
+          "判断客户是否两次要求转接人工",
+          "判断客户是否提到律师",
+          "在满足条件时把对话交给真人"
+        ],
+        "inputs": [
+          "客户对话内容"
+        ],
+        "outputs": [
+          "是否转接人工的判断",
+          "转接人工的动作"
+        ],
+        "scenarios": [
+          "客户反复要求人工客服",
+          "客户提到律师"
+        ],
+        "prerequisites": [],
+        "limits": [
+          "原文未说明转接的具体渠道或实现方式"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Hand the conversation to a person when the customer asks for one twice, or mentions a lawyer."
+          },
+          {
+            "field": "does",
+            "quote": "Hand the conversation to a person when the customer asks for one twice, or mentions a lawyer."
+          },
+          {
+            "field": "title_zh",
+            "quote": "When and how to hand a conversation to a person."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "examples/docs/integrations/tools/it1/skills/skill-pack/refunds/SKILL.md",
+      "blob_sha": "f12c19eed7a7efc9a6d6b2101c0eb8b1739d5972",
+      "source_url": "https://github.com/future-agi/omega/blob/6792388d37066fae5034b5fa167f861da3b49ed3/examples/docs/integrations/tools/it1/skills/skill-pack/refunds/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": "2026-12-16T00:18:27.184Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "refunds",
+        "description": "Decide refund requests under the store's refund policy."
+      },
+      "excerpt": "---\nname: refunds\ndescription: Decide refund requests under the store's refund policy.\nversion: 1.2.0\ntriggers: [refund, money back]\nallowed-tools:\n  - lookup_order\n---\n# Refunds\n\nRefund an order within 30 days of delivery. After 30 days, offer store credit instead.\nNever refund more than the order total, and quote the order id in every answer.\n",
+      "card": {
+        "title_zh": "退款政策判定",
+        "purpose_zh": "依据商店退款政策判定退款请求：交付后30天内可退款，超过30天改为提供商店积分。",
+        "does": [
+          "在交付后30天内批准退款",
+          "超过30天时改为提供商店积分",
+          "退款金额不超过订单总额",
+          "在每次回答中引用订单号"
+        ],
+        "inputs": [
+          "退款请求",
+          "订单信息（通过 lookup_order 查询）"
+        ],
+        "outputs": [
+          "退款或商店积分的处理结论",
+          "包含订单号的回答"
+        ],
+        "scenarios": [
+          "客户申请退款",
+          "判断退款是否超过30天期限",
+          "核对退款金额是否超出订单总额"
+        ],
+        "prerequisites": [
+          "可调用 lookup_order 工具查询订单"
+        ],
+        "limits": [
+          "仅适用于商店退款政策场景",
+          "退款金额不得超过订单总额",
+          "超过30天不退款，只提供商店积分"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Refund an order within 30 days of delivery. After 30 days, offer store credit instead."
+          },
+          {
+            "field": "does",
+            "quote": "Refund an order within 30 days of delivery."
+          },
+          {
+            "field": "does",
+            "quote": "After 30 days, offer store credit instead."
+          },
+          {
+            "field": "does",
+            "quote": "Never refund more than the order total, and quote the order id in every answer."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "allowed-tools:\n  - lookup_order"
+          },
+          {
+            "field": "limits",
+            "quote": "Never refund more than the order total, and quote the order id in every answer."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
     }
   ]
 }

@@ -1,0 +1,318 @@
+{
+  "schema": 1,
+  "repo": "fahniazz/claude-shorts-skills",
+  "tree_sha": "ba800ca2bb84289df4339e0dbf435d55734fbdce",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/captions/SKILL.md",
+      "blob_sha": "c4254b7a92bbbe28704b21b6ad8c5b135bf58b97",
+      "source_url": "https://github.com/fahniazz/claude-shorts-skills/blob/e744eb1d06f87517d308531440c524c904ce0b24/skills/captions/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": "2026-12-16T00:18:27.184Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "captions",
+        "description": "Make word-synced captions for a short as a SEPARATE green-screen clip (plus optional ProRes 4444 alpha) for After Effects - white uppercase text, black outline, hard drop shadow, 2-3 words at a time, centred low on the frame, kept clear of the YouTube Shorts UI, timed to the narration voice. Use when the user asks for captions, subtitles, \"caption greenscreen\", \"teks ikut suara\", or \"captions skill\" for any short."
+      },
+      "excerpt": "---\nname: captions\ndescription: Make word-synced captions for a short as a SEPARATE green-screen clip (plus optional ProRes 4444 alpha) for After Effects - white uppercase text, black outline, hard drop shadow, 2-3 words at a time, centred low on the frame, kept clear of the YouTube Shorts UI, timed to the narration voice. Use when the user asks for captions, subtitles, \"caption greenscreen\", \"teks ikut suara\", or \"captions skill\" for any short.\n---\n\n# Captions (green screen, voice-synced, Shorts-safe)\n\nThe user edits captions further in After Effects, so captions are NEVER burned into the film. Deliver a separate\nclip on pure green (#00FF00), same size, fps and frame count as the film, which they key with Keylight.\n\n## Look (agreed 2026-11-11, from the user's \"LOCKED\" reference frame)\n- Position: centred horizontally; the middle of the capitals at **71.5 % of the frame height** (under the\n  character's chest). The middle of the capitals is the anchor, so a comma or a Q never moves a caption.\n- White, UPPERCASE, Arial Black, **3.2 % of frame height** (82 px at 2560). It was 4 % at first, and the user\n  asked for smaller so the Shorts UI never covers it. Black outline; **hard** black drop shadow down-right.\n  The shadow is solid on purpose: a blurred/semi-transparent shadow keys into a green-grey fringe.\n- **Punctuation is kept** as in the script (MONA LISA. / PARIS, / 1911.). The user asked for it.\n  `--strip-punct` removes trailing . , ; :\n- **2-3 words max** per caption. A caption never crosses a sentence/comma or a pause in the voice, never ends on\n  a glue word (the, of, with, yang, di, dengan ...), never splits a name (Mona | Lisa), avoids lone single words.\n- Each caption appears on the frame its first word is spoken (a 5-frame pop 0.85 -> 1.06 -> 1) and holds until the\n  next one. After a pause in the voice it leaves 0.25 s after its last word.\n\n## YouTube Shorts safe zone (must hold for every caption, at the pop's 1.06 peak)\nConservative overlay areas:\n- action buttons: right 16 % of the width\n- title/channel/music: bottom 25 % of the height\n- top bar: top 8 % of the height\n\nThe script measures every caption's ink, prints `WARNING outside the Shorts safe zone: <text>` for any that cross a\nzone, and prints the reach (should be about \"83.8 % of width, 69.8-74.0 % of height\"). Chunks are split so they fit\n`--max-width 0.68`. A single long word is shrunk to fit. Never deliver with a WARNING: lower `--size`, or raise\n`--y` a little.\n\n## Model (token saving, approved 2026-11-12)\nRun captions on **Haiku 5.5** (remotion-renderer agent with `model: \"haiku\"`, or a Haiku session): the script does the\ntiming, splitting and safe-zone checks and prints them as text. Sonnet only to judge a new caption look; Opus only to\nchange `scripts/captions.py` logic.\n\n## Steps\n1. Word timings: the short's `stories/<slug>/voice/words.json`. It is made by `scripts/words_from_voice.py`\n   (faster-whisper aligned to the script's spelling). If it is missing, make it first:\n   `python scripts/words_from_voice.py <voice.wav> <SCRIPT.md> <words.json> [en|id]`.\n   The times must match the film's audio (the final's voice starts at 0 s).\n2. Test span first (the user wants to SEE a short test before a full render):\n   ```\n   python scripts/captions.py stories/<slug>/voice/words.json out/<slug>/captions --start 0 --dur 10 \\\n     --preview \"out/<slug>/final/<Title>.mp4\" --alpha\n   ```\n   It prints every caption with its times and the safe-zone check, and writes:\n   - `captions_green.mp4`\n   - `captions_alpha.mov`\n   - `captions.json`\n   - `captions_preview.mp4` (film + keyed captions + sound, for checking only)\n3. Check:\n   - Pull frames of the widest captions from the preview with the Shorts zones drawn in red (ffmpeg `drawbox`:\n     x=iw*0.84 from y=ih*0.45, y=ih*0.75 to the bottom, the top ih*0.08), `hstack` them into one sheet, and look.\n   - Look at one full-res crop for green fringe.\n   - Send the user `captions_preview.mp4`, `captions_green.mp4` and the printed caption list.\n4. After the user's OK, render full length with `--dur <film frames / fps>` so the clip has exactly the film's frame\n   count (check with `ffprobe -count_packets`).\n\n## Knobs (scripts/captions.py)\n- `--y 0.715`: position\n- `--size 0.032`: font size\n- `--max-width 0.68`: widest caption\n- `--font <ttf>`\n- `--max-words 3`\n- `--gap 0.30`: pause that breaks a phrase\n- `--hold 0.25`\n- `--lead 0`: frames early\n- `--no-pop`\n- `--lower`: keep case\n- `--strip-punct`\n- `--key-color FFD21F`: the script's KEY WORDS (CAPS in words.json) in yellow, the rest white (mc-cobblegen 2026-11-24, user choice)\n- `--alpha`: ProRes 4444\n- `--keep \"the snail hole\"` (repeatable): never split this phrase across captions; a 4-word caption is allowed only for it and must still fit `--max-width`. Read the full caption list after every full render and fix names or phrases that got split. If a breath of just over 0.30 s splits a phrase, raise `--gap` to 0.35.\n\n## AE notes for the user\n- **Green clip:** use Keylight with Screen Colour = pure green. It is yuv444 crf 8, so edges stay clean.\n- **Alpha .mov:** needs no key at all (drop it on top). With `--key-color` prefer it: a green despill (Keylight too) pushes yellow toward orange; the preview then uses the alpha clip.\n- **captions.json:** lists each caption's text and in/out seconds, for rebuilding them as text layers.\n",
+      "card": {
+        "title_zh": "绿幕同步字幕生成",
+        "purpose_zh": "为短视频生成与旁白逐词同步的独立绿幕字幕片段，供 After Effects 抠像后继续编辑，并检查字幕是否避开 YouTube Shorts 界面遮挡区。",
+        "does": [
+          "读取旁白逐词时间戳，按 2-3 词切分字幕并保留标点",
+          "生成纯绿背景字幕视频、可选 ProRes 4444 透明通道视频和字幕时间表 JSON",
+          "按设定位置、字号、描边和硬阴影渲染白色大写字幕",
+          "检查每条字幕是否越过 Shorts 安全区并输出警告",
+          "生成带字幕预览视频，供用户确认后再渲染完整长度",
+          "支持关键词着色、禁止拆分短语和调整停顿断句等参数"
+        ],
+        "inputs": [
+          "旁白逐词时间戳文件 words.json",
+          "旁白音频与脚本，用于生成缺失的逐词时间戳",
+          "可选的原片视频，用于生成预览",
+          "字幕位置、字号、最大宽度、最大词数、停顿阈值等参数"
+        ],
+        "outputs": [
+          "captions_green.mp4：纯绿背景字幕片段",
+          "captions_alpha.mov：可选 ProRes 4444 透明通道字幕片段",
+          "captions.json：每条字幕文本及入出时间",
+          "captions_preview.mp4：叠加字幕的检查用预览视频",
+          "终端打印的字幕时间列表与安全区警告"
+        ],
+        "scenarios": [
+          "为短视频制作可在 After Effects 中继续编辑的独立字幕层",
+          "需要字幕避开 YouTube Shorts 按钮、标题和顶部栏遮挡",
+          "先渲染短测试片段并让用户确认字幕样式",
+          "为旁白生成逐词同步、按语义停顿断句的字幕",
+          "需要透明通道字幕或关键词黄色高亮"
+        ],
+        "prerequisites": [
+          "已有与成片音频时间对齐的 words.json；缺失时需先用 words_from_voice.py 生成",
+          "需要运行 scripts/captions.py，并具备 ffmpeg、ffprobe 等视频处理工具",
+          "完整渲染前需用户确认测试片段",
+          "使用透明通道或关键词着色时，需按说明选择对应输出"
+        ],
+        "limits": [
+          "字幕不烧录进成片，只交付独立绿幕或透明通道片段",
+          "每条字幕最多 2-3 词，且不得跨句、跨逗号或跨语音停顿",
+          "不得在字幕末尾留下 glue word，不得拆分人名",
+          "存在安全区警告时不得交付，需调小字号或上移位置",
+          "完整渲染后需检查字幕列表，修正被拆分的名称或短语",
+          "绿幕片段需在 After Effects 中用 Keylight 抠像"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "视频",
+          "自动化",
+          "内容运营"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Make word-synced captions for a short as a SEPARATE green-screen clip (plus optional ProRes 4444 alpha) for After Effects"
+          },
+          {
+            "field": "does",
+            "quote": "The user edits captions further in After Effects, so captions are NEVER burned into the film."
+          },
+          {
+            "field": "does",
+            "quote": "It prints every caption with its times and the safe-zone check, and writes:"
+          },
+          {
+            "field": "does",
+            "quote": "The script measures every caption's ink, prints `WARNING outside the Shorts safe zone: <text>` for any that cross a zone"
+          },
+          {
+            "field": "does",
+            "quote": "Test span first (the user wants to SEE a short test before a full render):"
+          },
+          {
+            "field": "inputs",
+            "quote": "Word timings: the short's `stories/<slug>/voice/words.json`."
+          },
+          {
+            "field": "outputs",
+            "quote": "`captions_green.mp4`\n   - `captions_alpha.mov`\n   - `captions.json`\n   - `captions_preview.mp4`"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use when the user asks for captions, subtitles, \"caption greenscreen\", \"teks ikut suara\", or \"captions skill\" for any short."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If it is missing, make it first:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "After the user's OK, render full length with `--dur <film frames / fps>`"
+          },
+          {
+            "field": "limits",
+            "quote": "Never deliver with a WARNING: lower `--size`, or raise `--y` a little."
+          },
+          {
+            "field": "limits",
+            "quote": "Read the full caption list after every full render and fix names or phrases that got split."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "python scripts/captions.py stories/<slug>/voice/words.json out/<slug>/captions --start 0 --dur 10"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/cartoon-3d-short/SKILL.md",
+      "blob_sha": "3f263e433e215adf63df2ccba3e140a69f7e33bc",
+      "source_url": "https://github.com/fahniazz/claude-shorts-skills/blob/e744eb1d06f87517d308531440c524c904ce0b24/skills/cartoon-3d-short/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "cartoon-3d-short",
+        "description": "Make a ~55-70 s vertical cartoon story short (\"2D characters in a 3D world\", rendered with three.js in Remotion). Looks - painted (rail, bridge, palace), PBR (court), diorama (our house style), Minecraft voxel. Use for any story short with cartoon characters in 3D, formula-B (mocked then proven right) or formula-C (how you invented X) stories, or \"use the cartoon short skill\"."
+      },
+      "excerpt": "---\nname: cartoon-3d-short\ndescription: Make a ~55-70 s vertical cartoon story short (\"2D characters in a 3D world\", rendered with three.js in Remotion). Looks - painted (rail, bridge, palace), PBR (court), diorama (our house style), Minecraft voxel. Use for any story short with cartoon characters in 3D, formula-B (mocked then proven right) or formula-C (how you invented X) stories, or \"use the cartoon short skill\".\n---\n\n# Cartoon 3D story short (three.js + Remotion)\n\nProven example: **The Bridge That Fell for a Song** — an original 67 s short about the 1831 Broughton bridge\nand 74 soldiers marching in step.\n- Code: `src/videos/bridge/` of the Remotion project (composition `BridgeShort`, 1080x1920, 30 fps).\n- Style research: `references/`.\n\nThe style reference is a channel studied privately. **Never upload, publish or send those videos.**\n**Never copy their scripts, characters or shots.** Story, characters and voice are always OUR OWN.\n**Never say the channel's name in a voice-over or description.**\n\n## User rules (non-negotiable)\n- No captions, labels or title cards in the video (captions are a separate green-screen clip).\n- Language comes from the script preamble (`Language:` / `Bahasa:`); default English.\n- Voice: one steady tone, flowing without pauses.\n- Jokes are researched real facts.\n- Standard mix (single standard): music +3 dB, SFX -6 dB, voice unchanged. SFX = free recordings only.\n- Review pass threshold: 8.5 per category. One light round for new projects, max 2 for full review.\n- Nobody is ever frozen: idle at all times, extras included.\n- Characters and mobs stay in the Shorts safe zone (top 8, right 16, bottom 25, left 4 %).\n- Final export 2K vertical: 1440x2560, `--scale 1.3333333333333333`.\n- Save after every step. \"Just do it\" once the script is approved.\n\n## Read first (cheap, mandatory, before step 1)\n1. `references/lessons-summary.md` — the silent failures and one-line commands that cost a whole render.\n2. `gold/LESSONS.md` (≤ 60 lines) and `gold/ref_cards/<style>.json` (today: `ink-painted.json`).\n   Start from the gold parameters, never from zero.\n`references/lessons.md` (full log, newest at the bottom) is on demand. When a lesson there disagrees with this file,\nthe lesson is new: move it into the file that owns that rule, then follow it. It is on demand: open it only when\nthe summary does not cover a problem.\n\n## Modular references (read only the file for the task)\n| Task | File |\n|------|------|\n| Index of the bible (style, characters, environment, camera, modes) | `bible/README.md` |\n| Director mode, token rules, stages, templates, hard rules | `references/WORKFLOW.md` |\n| Story beats, Formula B, Formula C (evolution ladder), script, thumbnails, colour script | `references/STORYTELLING.md` |\n| toon.ts, cast.ts, cardshade.ts, poses, acting numbers | `bible/characters.md` |\n| Spring rig for leads (rig.ts: overlap, planted feet, weight shift, eyes first) | `bible/characters.md` \"Rig layer\" |\n| Default face (v3.3 emote, 33 names), wide head v3, bald by default (hair only when the story needs it) | `bible/characters.md` \"Face v3.3\" |\n| Framing, camera grammar, story.ts data structure, readability traps | `bible/camera.md` |\n| Sets, lighting, world, paint, build, measured targets, assets | `bible/environment.md` |\n| Composer order, effects, QA gate, render scripts, disk, delivery | `references/RENDERING.md` |\n| Voice, SFX, music, mix, sound-off test | `references/AUDIO.md` |\n| Review rounds, script gates, final audit, look-match loop | `references/QUALITY_ASSURANCE.md` |\n| Director plan: script -> validated animation plan, preview.md, gap report | `references/DIRECTOR.md` |\n| PBR look (no world ink, HDRI/IBL, bevelled masonry, lit cards), its traps, the look-match round loop, the diorama style knobs | `bible/modes/pbr.md` |\n| Motion presets (expressions, acting, mob, camera) + review rubric; plans name them instead of inventing motion | `presets/` (+ `bible/modes/minecraft.md`, \"Motion presets\") |\n| Painted look numbers (ink, lens, bloom, grade) | `bible/modes/painted.md` |\n| Minecraft environment mode: voxel sets from local Minecraft assets, asset extractor + manifest, VoxelSet schema, `mc-validate`, voxel renderer + `mc-preview` stills, 3D mobs + props + 2D cast cards, director plans voxel sets from SCRIPT.md (`World: minecraft`), phase status | `bible/modes/minecraft.md` |\n\n## Templates\n- **Rail** (`templates/rail/`) — the default. Newest base; every acting and look upgrade. Use for everything\n  except the special sets below. Port the upgrades into bridge and palace after each short.\n- **Bridge** (`templates/bridge/`) — river bridge, 1831 Broughton setting.\n- **Palace** (`templates/palace/`) — indoor/outdoor intrigue, night scenes, Javanese setting.\n- **Court** (`templates/court/`) — the PBR look: no world ink, HDRI light + shadowing sun, instanced bevelled\n  masonry, dense grass, AO + thin-lens DOF + bloom, lit cards with costume overlays. Castle/gate courtyard set.\n  Read `bible/modes/pbr.md` first. Its toon.ts has hats mop/dome, crest, bigBeard, hbelt, skirt, drill, crouch:\n  port them to rail when a rail short needs them.\n- **Diorama** (`templates/diorama/`) — OUR OWN house style (approved 2026-11-11), built on court:\n  - paper-cutout cards (white margin, cut edge, cast shadow) in a warm toy model;\n  - macro DOF, cameras above looking down, dirt spots under the cast.\n  - Read its README and the diorama section of `bible/modes/pbr.md`.\n  - Use it when the user wants \"our style\" or the diorama look.\n\n## Pipeline (stages, details and numbers are in the modular files)\n1. Topic and facts (one surprising true story with a physical cause and effect). Every claim gets a row in `sources.md`\n   (link the user can open); the user checks sources before the voice (`references/STORYTELLING.md`).\n2. Read first (above).\n3. Script: `SCRIPT.md` + `words.json`, then the director plan, then straight to the build (no thumbnail storyboard:\n   user rule 2026-11-16; the director plan's `review.md` is the per-word picture plan).\n   Director plan: `npm run director -- plan stories/<slug>/SCRIPT.md --lean`; this session writes the draft it asks\n   for, reruns until exit 0, and reads `out/director/<slug>/review.md`. The loop is in `references/DIRECTOR.md`.\n4. Shot plan in `story.ts` (copy the right template to `src/videos/<name>/`, register the composition in `src/Root.tsx`).\n5. World — set density and lighting **from the start**, not as a late pass. Hero shot first (target ≥ 6/10).\n   Hero prop (the story's object) = real 3D build with a 6-angle look sheet first (`bible/environment.md`).\n6. Characters — grow the pose library; key every body change through `hit()`, never `smooth()`.\n   Acting line per shot (thought → eyes first → action on the stressed word → hold) and physics timing for falls\n   (`bible/characters.md`).\n   The director's `gap-report.json` lists the actions this short needs that have no clip yet.\n7. Post — composer order, effects, grade.\n8. Sound — lock picture time constants BEFORE making sound. Cues in frames, SFX peak on the contact frame,\n   music resolves on the final frame (`references/AUDIO.md`).\n9. Look checks — contact sheet, phone test (360 px sheet), side-by-sides, sound-off test, Opus inspection.\n   Every fix = WHERE / PROBLEM / CHANGE / KEEP in frames; fix the 3 worst, re-render only that range.\n10. Final render — **Pre-render QA gate first**, then `render_final.mjs` only. Never plain `npx remotion render`.\n11. Deliver — `ffprobe` check (1440x2560, 30/1, planned duration), then the final mp4 is named with the upload title (`<Video Title>.mp4`, Windows-safe), then `dump_shots.mjs` + `export_extras.py` (captions.srt, shots.edl, stems/).\n    Then the green-screen captions clip (skill `captions`): 10 s test to the user first, full length after OK. Never skip it.\n\nMode branch: `World: minecraft` in the script preamble -> voxel pipeline (`src/minecraft`, `mc-*` commands,\nsafe-zone check; `frame_check` does not see mobs; keyin",
+      "card": null
+    },
+    {
+      "skill_path": "skills/minecraft-shorts/SKILL.md",
+      "blob_sha": "b73dd8dbd431db7343b23a9d9c351c8ab29e4b20",
+      "source_url": "https://github.com/fahniazz/claude-shorts-skills/blob/e744eb1d06f87517d308531440c524c904ce0b24/skills/minecraft-shorts/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card model request failed",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "minecraft-shorts",
+        "description": "Write ~30-60 s Minecraft short scripts (narration EN + ID, fact check, in-game test list, footage prep) with three proven formulas - \"What happens if...?\" rule-collision test, Formula C \"How you built X\" evolution ladder (ends \"Congratulations, you have built a ___\"), and the \"How to stop X\" defense cascade. Script-only by default (the user records and voices); optional in-game mode where Claude records the footage itself (bot + ServerReplay + Flashback). Use when the user asks for a Minecraft s"
+      },
+      "excerpt": "---\nname: minecraft-shorts\ndescription: Write ~30-60 s Minecraft short scripts (narration EN + ID, fact check, in-game test list, footage prep) with three proven formulas - \"What happens if...?\" rule-collision test, Formula C \"How you built X\" evolution ladder (ends \"Congratulations, you have built a ___\"), and the \"How to stop X\" defense cascade. Script-only by default (the user records and voices); optional in-game mode where Claude records the footage itself (bot + ServerReplay + Flashback). Use when the user asks for a Minecraft short/idea/script, \"formula minecraft\", \"what happens if minecraft\", \"formula trident\", \"formula C minecraft\", \"how you invented minecraft\", \"minecraft ladder\", \"how to stop X minecraft\", or asks Claude to make the in-game footage (\"mode in-game\", \"render pakai flashback\").\n---\n\n# Minecraft shorts\n\n## Pick the formula and the mode\n| Formula | When | File |\n|---|---|---|\n| **What-if** (rule-collision test) | one surprising game behaviour you can test in an hour | `references/formula-what-if.md` |\n| **Ladder** (Formula C \"How you built X\") | a known build that can be shown growing in 4-6 stages | `references/formula-ladder.md` |\n| **Stop-X** (defense cascade, a ladder variant) | a real-world threat, each fix causes the next problem, the threat ends up helping | `references/formula-stop-x.md` |\n\nIf unsure, offer one idea of each.\n\n| Mode | Who makes the picture | Camera | Output |\n|---|---|---|---|\n| **Script-only** (default) | the user records in-game | Replay Mod (Java) camera paths | `SCRIPT.md` |\n| **In-game** (only when asked) | Claude: bot take → Flashback render | `references/camera-ingame.md` | draft + final mp4, see `references/mode-ingame.md` |\n\nThe picture rules in each formula file (literal picture per word, one set that grows, top-down + arrow) hold in both modes.\n\n## Pace (one table; formula files and the critic use these numbers)\n| Formula | Words/s | 30-40 s version | 55-65 s version | Cuts |\n|---|---|---|---|---|\n| What-if | ~4.0 | 115-130 words | - | < 1 s in the first 3 s, then on each line |\n| Ladder | ~3.2 | 95-120 words, 4-5 rungs | 160-200 words, 6-7 rungs | on each rung (failure shot + build shot) |\n| Stop-X | ~4.1 | 130-160 words | 230-280 words | every clause, ~1.9 s average |\n\n## Workflow\n1. **Gold loop:** `python ~/.claude/skills/minecraft-shorts/scripts/gold_check.py due` (from your project folder), then read `gold/LESSONS.md` + `gold/ANTI.md` (skip if `gold/` is empty or missing).\n2. **Idea:** agent `mc-idea-scout` (novelty check + idea gate, ranked list). The user picks one.\n3. **Fact check:** every game claim ([T] lines, rung rules, numbers) is asked to Google Gemini (gemini.google.com in\n   the browser): one question per claim, naming edition + version (\"Minecraft Java 1.21.4: ...\"). Write each answer to\n   `FACTS.md` (claim · Gemini answer · source it names · version). If Gemini is unsure or the answer conflicts with the\n   Minecraft Wiki, mark the line [T] with a fallback line. The in-game test still decides: a result you haven't seen\n   is never final.\n4. **Script:** `SCRIPT.md` from `templates/SCRIPT.md`. EN first, then ID per beat.\n5. **Critic:** agent `mc-script-critic` (rubric `references/critic.md`). Fix and re-run until it passes, max 3 rounds,\n   then show the user what is left. The user's edits win.\n6. **Length check:** `python scripts/syllables.py SCRIPT.md --wps <pace>`.\n7. Script-only: hand over. In-game: continue at S3 of `references/mode-ingame.md`.\n\n## Script-only scope (user decision 2026-11-12)\nThe user records the footage and does the voice-over by hand. Claude delivers ONE `SCRIPT.md` per short (template:\n`templates/SCRIPT.md`): full narration EN + ID on top, narration table, test table with fallback lines, footage prep.\nNo voice generation, captions or render steps unless the user asks for them. Info is straight to the point; the\nscript itself keeps curiosity going (every fix → a new \"But/Except\", false reliefs, numbers answered one line later,\na running gag).\n\n## Two languages: every short in English AND Indonesian (user decision 2026-11-12)\n- **One picture edit, two voice-overs.** Record and cut once, timed to the EN VO, then fit the ID VO to the same beats.\n- Keep ID at **≤ ~1.3× the EN syllables per beat** (`scripts/syllables.py`), then read both aloud.\n- ID register: casual gamer Indonesian (kamu, nggak, bikin, ngejar). Keep the community's English game terms\n  (spawning floor, mob farm, XP, creeper, villager); don't translate them.\n- **No words in the picture.** On-screen overlays are numbers/icons only (block counters, hearts), so one edit works\n  for both. Chat/death messages are the game's own text, and they stay as recorded.\n- Each language gets its own title (EN title + ID title written together).\n- If a joke only works in one language, find an equal one for the other (same beat length), don't translate it word for word.\n\n## Shared rules (every formula)\n- **Voice:** every script (EN + ID) passes `~/.claude/skills/minecraft-story/VOICE.md`: delivery may be borrowed from\n  reference channels, topic/premise/payoff/punchlines stay ours; max one of each AI trick; ID written fresh, not translated.\n- **No slop:** every line gives the viewer something new: a mechanic, a number or a result. Cut what every player\n  already knows (\"creepers explode\"), a line that repeats an earlier one, size words without the number (\"super\n  strong\", \"tons of\"), and hype with no fact behind it. VOICE.md asides stay short and never replace a fact.\n- **Test in-game before the script is final.** Note edition + version. Never script a result you haven't seen.\n- **Novelty:** a topic already done is allowed only with our own angle, twist and payoff; the same premise with the\n  same twist/payoff is dropped.\n- **Anti-template:** read `~/.claude/skills/minecraft-story/SERIES_LOG.md`; situation + outcome and the hook/closing\n  sentence frame must differ from the last 3 shorts of the same format; append a row when the script is locked.\n- Every line's picture lands on its word; two identical skins when two players are needed.\n- Narration flows with no pauses.\n- Edit notes only if asked: recorded SFX only, one intrigue music bed (license checked), final named by the title.\n  Captions (green-screen clip, `captions` skill) only when the user asks or in in-game mode.\n- Ideas and scripts live in your project's `stories/minecraft-what-if/`, `stories/minecraft-ladder/` and\n  `stories/minecraft-stop-x/`.\n\n## Gold loop (learn from the channel)\nWhen the user says a short is uploaded: `python ~/.claude/skills/minecraft-shorts/scripts/gold_check.py register <slug> <url> <date> minecraft-shorts`.\n7 days later: `gold_check.py ingest <channel Shorts table>` (vidIQ channel_analytics or a free Studio CSV export).\nGOLD → ≤ 3 lines in `gold/LESSONS.md`, ANTI → 1 line in `gold/ANTI.md` (create them if missing). The registry is\n`./gold/published.json` of the project you run it from (or `$GOLD_REGISTRY`).\n\n## Agents (copy `agents/*.md` to `~/.claude/agents/`, then start a new session)\n| Agent | Step | Job |\n|---|---|---|\n| `mc-idea-scout` | 2 | idea candidates, novelty check on YouTube, idea gate, ranked list |\n| `mc-script-critic` | 5 | scores SCRIPT.md against `references/critic.md`, returns the 3 best fixes |\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/minecraft-story/SKILL.md",
+      "blob_sha": "fd1f26a347f80e5fa2eb637d274b8404da56b40b",
+      "source_url": "https://github.com/fahniazz/claude-shorts-skills/blob/e744eb1d06f87517d308531440c524c904ce0b24/skills/minecraft-story/SKILL.md",
+      "fetched_at": "2026-12-16T00:18:27.184Z",
+      "generated_at": "2026-12-16T00:18:27.184Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "minecraft-story",
+        "description": "Bikin video cerita Minecraft format \"In this world / In this town\" (fiktif, vertikal) yang dirender penuh di Remotion + three.js tanpa membuka game. Satu sutradara (sesi utama) memimpin - script dari user dikunci apa adanya (atau ditulis sekali dari ide) → cast + VO terkunci → shotlist → dunia W0 → STORYBOARD bergambar (gate) → keying per section paralel + rencana suara → draft (gate) → final 2K 60 fps + stems + captions + paket publish. Durasi = durasi VO. Pakai saat user minta video cerita Min"
+      },
+      "excerpt": "---\nname: minecraft-story\ndescription: Bikin video cerita Minecraft format \"In this world / In this town\" (fiktif, vertikal) yang dirender penuh di Remotion + three.js tanpa membuka game. Satu sutradara (sesi utama) memimpin - script dari user dikunci apa adanya (atau ditulis sekali dari ide) → cast + VO terkunci → shotlist → dunia W0 → STORYBOARD bergambar (gate) → keying per section paralel + rencana suara → draft (gate) → final 2K 60 fps + stems + captions + paket publish. Durasi = durasi VO. Pakai saat user minta video cerita Minecraft \"in this world/town\".\n---\n\n# Minecraft Story — satu sutradara, storyboard dulu\n\nKamu **SUTRADARA**. Semua keputusan kreatif milikmu: shotlist, storyboard, kamera, transisi, arah suara. Subagent\nhanya mengeksekusi. Hanya ada dua gate: **STORYBOARD** dan **DRAFT**. Di luar itu berhenti hanya untuk hal yang\nmemakai uang (kredit ElevenLabs, layanan berbayar) atau kalau engine tidak ada (R0).\n\nBaca dulu: `RULES.md` (HARD LIMITS + format script). Sebelum S3 dan S5: `CINEMATOGRAPHY.md`. Fitur engine:\n`ENGINE_API.md`. `gold/LESSONS.md` + `gold/ANTI.md` sebelum S3.\n\n`SKILL = ~/.claude/skills/minecraft-story`. Semua perintah dijalankan dari root repo (tempat\n`projects/`). Skrip `scripts/mcshort/` dan `scripts/mccheck/` ada di repo; skrip `SKILL/scripts/` ada di skill.\n\n## Agent\n| Agent | Model | Kapan | Menulis |\n|---|---|---|---|\n| sutradara (sesi utama) | model sesi | selalu | semua file kreatif + blocking |\n| `script-writer` | opus | S1, hanya kalau user tidak memberi script | SCRIPT.md |\n| `formula-analyst` | opus | opsional, hanya kalau user memberi script referensi | FORMULA.md |\n| `mc-builder` | opus | S4: role `world` selalu, role `fx` hanya kalau ada item BUILD | dunia, anchor, FX baru |\n| `mc-keyer` | opus | S6, satu per section, semua dalam SATU pesan, background | key section-nya |\n| `sound-designer` | sonnet | S6, paralel dengan keyer | `audio/SOUND_PLAN.md`, sumber SFX/musik |\n| `packager-qa` | haiku | S8 | PUBLISH.md, captions.srt, QA.md |\n\nAgent terpasang dari `SKILL/agents/` dengan `node SKILL/scripts/install.mjs`; cek `node SKILL/scripts/doctor.mjs`\n→ 0 FAIL. Paralel dibagi **per section** (potongan waktu video), bukan per bidang: posisi figur dan posisi lensa\nadalah satu keputusan, jadi kamera tidak punya agent sendiri.\n\n## Sesi, STATE, OWNER\nSatu short = tiga sesi sutradara: **pre** (S0–S5, berakhir di GATE STORYBOARD), **build** (S6–S7, berakhir di GATE\nDRAFT), **finish** (S8). Dengan gate per section (S5 f) pre dan build bertumpuk; batasnya tetap GATE STORYBOARD\nterakhir dan GATE DRAFT. `projects/<slug>/STATE.md` (≤ 40 baris: `Mode gate:`, gate yang lolos, file kunci,\nkeputusan user, yang terbuka, langkah berikut, biaya) ditulis **setiap kali sebuah gate lolos atau sebuah keyer\nmelapor**, bukan hanya di akhir sesi: konteks bisa habis kapan saja (proof run _sbtest: STATE baru ditulis di akhir).\nBiaya: `python scripts/mcshort/token_report.py since <mulai short>` di akhir S5, S7 dan S8; % mingguan ditulis ke STATE\ndan disebut ke user dalam satu baris. Sesi berikut membaca SKILL.md + STATE.md, bukan transcript lama. `projects/<slug>/OWNER` = nama sesi yang sedang menulis; sesi lain hanya membaca.\n\n## R0 — Engine (sekali per repo)\nHarus ada: `src/minecraft/` (`McShort.tsx`, `VoxelWorld.tsx`, `McPost.tsx`, `Actors.tsx`, `mobs/`, composition\n`McShort` di `src/Root.tsx`), `scripts/mccheck/` (mcq, gate, sets), `scripts/mcshort/`, tekstur di\n`public/mc-preview/` (dari Minecraft Java milik user), `remotion.config.ts` dengan `setChromiumOpenGlRenderer(\"angle\")`.\nTidak ada → engine dari repo publik claude-shorts-skills, folder `engines/minecraft/`: salin, `npm install` (versi\npaket jangan di-upgrade), tekstur `python -I tools/mc_extract.py --jar <versions/<ver>/<ver>.jar>`, tes\n`python demo/build_demo.py` + render `McDemo`. User tidak punya `.jar` atau tes gagal → **BERHENTI** dan jelaskan\n(HARD LIMITS 8).\n\n## S0 — Intake\n`python scripts/gold/gold_check.py due` (ada yang due → tawarkan cek 7 hari dulu, lihat S8). Tanya SEKALIGUS:\n1. Script: sudah ada (tempel / path) atau ditulis dari ide (+ script referensi kalau ada → `refs/`).\n2. Skin: path PNG per karakter (nama file = id aktor = slug nama, mis. `ruby`, `kid1`).\n3. Sumber VO: suara user (`audio/vo.wav`) atau ElevenLabs (minta OK sebelum memakai kredit).\nTulis `STATE.md`. Yang sudah dijawab di prompt tidak ditanya lagi.\n\n## S1 — Script\n- **Dari user = TERKUNCI.** Simpan apa adanya ke `SCRIPT.md` (format RULES.md; boleh menambah `Bxx | ` di depan\n  baris, kata tidak diubah satu huruf). Tidak ada analisa formula, konsep, originality check, skor, cek VOICE, atau\n  cek jumlah kata. Kalimat yang sulit divisualkan = tugas shotlist, bukan alasan mengusulkan revisi.\n- **Tidak ada script**: `script-writer` satu kali jalan (dengan FORMULA.md dari `formula-analyst` kalau user memberi\n  referensi). User membaca, lanjut. Revisi hanya kalau user minta.\n- Satu baris info: `node SKILL/scripts/word_count.mjs projects/<slug>/SCRIPT.md` (kata + estimasi), dan satu baris\n  `SERIES_LOG.md` (+ satu baris peringatan kalau mirip 3 short terakhir). Tidak pernah memblokir.\n\n## S2 — Cast + VO\n1. `CAST.md`: id | skin | tinggi | peran | ciri yang wajib terbaca. Cek skin:\n   `node SKILL/scripts/check_skin.mjs projects/<slug>/assets/skins/`.\n2. `audio/vo.wav`: suara user, atau ElevenLabs setelah OK. VO mengalir; jeda panjang dipotong lembut dari suaranya.\n3. `audio/words.json` (`[{w,s,e}]`) dari alignment audio asli (`python scripts/words_from_voice.py` / faster-whisper),\n   bukan dibagi rata. ElevenLabs: cek kata di akhir kalimat (sering 0.3–0.6 s terlambat). Frame = `round(s*30)`.\n4. `audio/TIMING.md` per beat. Durasi video = durasi VO terkunci (`word_count.mjs --audio` sebagai info).\n\n## S3 — Shotlist (isi saja, belum gaya)\n`SHOTLIST.md` menjawab \"apa yang penonton lihat di kata ini\". Kamera dan framing TIDAK diputuskan di sini.\n- **World W0**: satu dunia bersama (tanpa set palsu per shot): zona dengan koordinat, arah depan, titik berdiri,\n  tabel **Stages** (varian blok per tahap cerita). Nama anchor/kamera ditulis dalam backtick (`ruby_plaza`, `HIGH`).\n- **Cast**: id kanonik (sama dengan CAST.md).\n- **Shots**: `| id | beat | a-b (n f) | @word(f) ... | where | trans | picture | cast | build |`\n  - `a-b` dari `words.json`, shot bersambung mulai frame 0; `@word(f)` = frame kata; `where` = zona/anchor W0 (dalam\n    backtick); `trans` = `-` sampai S5; `picture` = APA yang terlihat; `build` = EXISTS / REUSE / BUILD + id item.\n- **New build items**: tiap item EXISTS (ada di ENGINE_API \"FX already built\"), REUSE (contoh di FX.md short lama),\n  atau BUILD (benar-benar baru, dengan id `R1..Rn`).\n- Cek mekanis: `python scripts/mcshort/check_shotlist.py <slug>` (cue vs words.json, celah/tumpang tindih, anchor +\n  cast dikenal). FAIL diperbaiki sendiri sampai 0 FAIL. Tidak ada skor.\n\n## S4 — Dunia + FX\n1. `python scripts/mcshort/new_project.py <slug>` → `anim/project.json` (section ≤ 5 shot; geser batasnya ke batas\n   sekuens kalau perlu), `anim/autokey.json` (kerangka), `anim/hooks.py`, `anim/KEYING_BRIEF.md`, dua baris\n   composition untuk `src/Root.tsx`: **tempel sekarang, wajib** (cek `grep -n '\"<Comp>\"' src/Root.tsx`), karena\n   render_draft/final butuh composition dengan durasi short ini. Isi bagian cerita KEYING_BRIEF (≤ 1.5k token).\n   Hanya untuk salinan tes (`_sbtest`) boleh numpang composition short asal yang durasinya sama + `--base\n   mc-preview/<slug>/short`; tulis itu di STATE.\n2. `subagent_type: mc-builder`, background, satu pesan: `<slug> world` (selalu) dan `<slug> fx` + id item BUILD\n   (hanya kalau ada). Hasil: W0 + varian stage, `sets/anchors.json` (anchor, titik berdiri, kamera bernama), SETS.md,\n   still bukti; FX baru + FX.md.\n   Sebelum menulis item BUILD fx: `grep -n '^| B' FX_BACKLOG.md`. Kartu yang butuh baris backlog → item BUILD dengan\n   id itu (mc-builder menghapus barisnya setelah jadi). Baris backlog lain TIDAK dibangun kecuali user minta\n   (\"kerjakan backlog FX\").\n",
+      "card": {
+        "title_zh": "Minecraft故事视频制作",
+        "purpose_zh": "用Remotion与three.js制作虚构竖屏Minecraft故事视频，由主导演统一决策，经分镜与草稿两道关卡，产出2K 60fps成片及发布包。",
+        "does": [
+          "由主导演统一负责镜头表、分镜、镜头与声音方向，子代理只执行",
+          "锁定用户脚本或一次性生成脚本，并锁定角色与配音",
+          "建立共享世界W0、锚点与特效，按段落并行制作关键帧",
+          "在分镜与草稿两道关卡处停下等待确认",
+          "输出2K 60fps成片、分轨音频、字幕与发布包",
+          "用STATE.md记录关卡、决策与费用，支持跨会话续作"
+        ],
+        "inputs": [
+          "用户提供的脚本或故事创意",
+          "角色皮肤PNG路径",
+          "配音来源：用户录音或ElevenLabs",
+          "可选的参考脚本",
+          "用户自有的Minecraft Java纹理jar"
+        ],
+        "outputs": [
+          "SCRIPT.md与CAST.md",
+          "SHOTLIST.md与分镜图",
+          "W0世界、锚点与特效文件",
+          "2K 60fps成片视频",
+          "分轨音频、captions.srt与PUBLISH.md",
+          "STATE.md与QA.md"
+        ],
+        "scenarios": [
+          "用户要求制作in this world/town风格的Minecraft故事短视频",
+          "已有脚本需要按原样锁定并制作成片",
+          "从创意出发一次性生成脚本并制作视频",
+          "需要分镜确认后再进入渲染的流程",
+          "需要跨多个会话续作的长流程制作"
+        ],
+        "prerequisites": [
+          "仓库中存在src/minecraft、scripts/mccheck、scripts/mcshort等引擎文件",
+          "用户拥有Minecraft Java的jar以提取纹理",
+          "安装Remotion并配置angle渲染器",
+          "通过install.mjs安装代理并用doctor.mjs检查至0 FAIL",
+          "使用ElevenLabs前需用户同意消耗额度"
+        ],
+        "limits": [
+          "仅在分镜与草稿两道关卡停下，其余情况不中断",
+          "用户提供的脚本不得改动一字",
+          "缺少jar或引擎测试失败时必须停止",
+          "视频时长等于锁定后的配音时长",
+          "每个section最多5个镜头",
+          "费用与额度使用需事先获得用户同意"
+        ],
+        "hosts": [
+          "claude-code"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "视频",
+          "游戏",
+          "自动化",
+          "内容运营"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Bikin video cerita Minecraft format \"In this world / In this town\" (fiktif, vertikal) yang dirender penuh di Remotion + three.js tanpa membuka game."
+          },
+          {
+            "field": "does",
+            "quote": "Hanya ada dua gate: **STORYBOARD** dan **DRAFT**."
+          },
+          {
+            "field": "does",
+            "quote": "Paralel dibagi **per section** (potongan waktu video), bukan per bidang"
+          },
+          {
+            "field": "inputs",
+            "quote": "Script: sudah ada (tempel / path) atau ditulis dari ide (+ script referensi kalau ada → `refs/`)."
+          },
+          {
+            "field": "inputs",
+            "quote": "Skin: path PNG per karakter (nama file = id aktor = slug nama, mis. `ruby`, `kid1`)."
+          },
+          {
+            "field": "inputs",
+            "quote": "Sumber VO: suara user (`audio/vo.wav`) atau ElevenLabs (minta OK sebelum memakai kredit)."
+          },
+          {
+            "field": "outputs",
+            "quote": "final 2K 60 fps + stems + captions + paket publish"
+          },
+          {
+            "field": "outputs",
+            "quote": "`projects/<slug>/STATE.md` (≤ 40 baris: `Mode gate:`, gate yang lolos, file kunci, keputusan user, yang terbuka, langkah berikut, biaya)"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Pakai saat user minta video cerita Minecraft \"in this world/town\"."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Agent terpasang dari `SKILL/agents/` dengan `node SKILL/scripts/install.mjs`; cek `node SKILL/scripts/doctor.mjs` → 0 FAIL."
+          },
+          {
+            "field": "limits",
+            "quote": "User tidak punya `.jar` atau tes gagal → **BERHENTI** dan jelaskan (HARD LIMITS 8)."
+          },
+          {
+            "field": "limits",
+            "quote": "**Dari user = TERKUNCI.** Simpan apa adanya ke `SCRIPT.md` (format RULES.md; boleh menambah `Bxx | ` di depan baris, kata tidak diubah satu huruf)."
+          },
+          {
+            "field": "limits",
+            "quote": "Durasi video = durasi VO terkunci (`word_count.mjs --audio` sebagai info)."
+          },
+          {
+            "field": "limits",
+            "quote": "Di luar itu berhenti hanya untuk hal yang memakai uang (kredit ElevenLabs, layanan berbayar) atau kalau engine tidak ada (R0)."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "salin, `npm install` (versi paket jangan di-upgrade), tekstur `python -I tools/mc_extract.py --jar <versions/<ver>/<ver>.jar>`"
+          },
+          {
+            "field": "hosts",
+            "quote": "`SKILL = ~/.claude/skills/minecraft-story`. Semua perintah dijalankan dari root repo (tempat `projects/`)."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
