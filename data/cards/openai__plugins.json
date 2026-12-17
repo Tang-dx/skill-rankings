@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "repo": "openai/plugins",
+  "tree_sha": "62b6d4b89406e2732def6310ffab389754b60c37",
+  "truncated_paths": 554,
+  "skills": [
+    {
+      "skill_path": ".agents/skills/plugin-creator/SKILL.md",
+      "blob_sha": "4a90165c0708ca7967bb5a23c0b1a8f521a3479c",
+      "source_url": "https://github.com/openai/plugins/blob/b81fd9eb0c96f5cfa06cab4479560bdec4c52592/.agents/skills/plugin-creator/SKILL.md",
+      "fetched_at": "2026-12-17T00:18:12.094Z",
+      "generated_at": "2026-12-17T00:18:12.094Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "plugin-creator",
+        "description": "Create and scaffold plugin directories for Codex with a required `.codex-plugin/plugin.json`, optional plugin folders/files, and baseline placeholders you can edit before publishing or testing. Use when Codex needs to create a new personal plugin, add optional plugin structure, or generate or update personal or repo-root `.agents/plugins/marketplace.json` entries for plugin ordering and availability metadata."
+      },
+      "excerpt": "---\nname: plugin-creator\ndescription: Create and scaffold plugin directories for Codex with a required `.codex-plugin/plugin.json`, optional plugin folders/files, and baseline placeholders you can edit before publishing or testing. Use when Codex needs to create a new personal plugin, add optional plugin structure, or generate or update personal or repo-root `.agents/plugins/marketplace.json` entries for plugin ordering and availability metadata.\n---\n\n# Plugin Creator\n\n## Quick Start\n\n1. Run the scaffold script:\n\n```bash\n  # Plugin names are normalized to lower-case hyphen-case and must be <= 64 chars.\n  # The generated folder and plugin.json name are always the same.\n# Run from repo root (or replace .agents/... with the absolute path to this SKILL).\n# By default creates in ~/plugins/<plugin-name>.\npython3 .agents/skills/plugin-creator/scripts/create_basic_plugin.py <plugin-name>\n```\n\n2. Open `<plugin-path>/.codex-plugin/plugin.json` and replace `[TODO: ...]` placeholders.\n\n3. Generate or update the personal marketplace entry when the plugin should appear in Codex UI ordering:\n\n```bash\n# Personal marketplace entries default to ~/.agents/plugins/marketplace.json.\npython3 .agents/skills/plugin-creator/scripts/create_basic_plugin.py my-plugin --with-marketplace\n```\n\nIf the current Git repo already has `.agents/plugins/marketplace.json` and the user has not said\nwhether the plugin is personal or shared with their team, ask before generating a marketplace entry.\nWhen they choose the repo marketplace, use:\n\n```bash\npython3 .agents/skills/plugin-creator/scripts/create_basic_plugin.py my-plugin \\\n  --path ./plugins \\\n  --marketplace-path ./.agents/plugins/marketplace.json \\\n  --with-marketplace\n```\n\n4. Generate/adjust optional companion folders as needed:\n\n```bash\npython3 .agents/skills/plugin-creator/scripts/create_basic_plugin.py my-plugin \\\n  --path <parent-plugin-directory> \\\n  --marketplace-path <marketplace-json-path> \\\n  --with-skills --with-hooks --with-scripts --with-assets --with-mcp --with-apps --with-marketplace\n```\n\n`<parent-plugin-directory>` is the directory where the plugin folder `<plugin-name>` will be created (for example `~/code/plugins`).\n\n## What this skill creates\n\n- Default marketplace-backed scaffolds are personal: `~/plugins/<plugin-name>/` plus\n  `~/.agents/plugins/marketplace.json`.\n- If the current Git repo already has `.agents/plugins/marketplace.json` and the user has not said\n  personal vs team, ask which marketplace to update before generating a marketplace entry.\n- Creates plugin root at `/<parent-plugin-directory>/<plugin-name>/`.\n- Always creates `/<parent-plugin-directory>/<plugin-name>/.codex-plugin/plugin.json`.\n- Fills the manifest with the full schema shape, placeholder values, and the complete `interface` section.\n- Creates or updates the selected marketplace when `--with-marketplace` is set.\n  - If the marketplace file does not exist yet, seed top-level `name` plus `interface.displayName` placeholders before adding the first plugin entry.\n- `<plugin-name>` is normalized using skill-creator naming rules:\n  - `My Plugin` → `my-plugin`\n  - `My--Plugin` → `my-plugin`\n  - underscores, spaces, and punctuation are converted to `-`\n  - result is lower-case hyphen-delimited with consecutive hyphens collapsed\n- Supports optional creation of:\n  - `skills/`\n  - `hooks/`\n  - `scripts/`\n  - `assets/`\n  - `.mcp.json`\n  - `.app.json`\n\n## Marketplace workflow\n\n- Personal plugins use `~/.agents/plugins/marketplace.json`.\n- Repo/team plugins use `<repo-root>/.agents/plugins/marketplace.json`.\n- Marketplace root metadata supports top-level `name` plus optional `interface.displayName`.\n- Treat plugin order in `plugins[]` as render order in Codex. Append new entries unless a user explicitly asks to reorder the list.\n- `displayName` belongs inside the marketplace `interface` object, not individual `plugins[]` entries.\n- Each generated marketplace entry must include all of:\n  - `policy.installation`\n  - `policy.authentication`\n  - `category`\n- Default new entries to:\n  - `policy.installation: \"AVAILABLE\"`\n  - `policy.authentication: \"ON_INSTALL\"`\n- Override defaults only when the user explicitly specifies another allowed value.\n- Allowed `policy.installation` values:\n  - `NOT_AVAILABLE`\n  - `AVAILABLE`\n  - `INSTALLED_BY_DEFAULT`\n- Allowed `policy.authentication` values:\n  - `ON_INSTALL`\n  - `ON_USE`\n- Treat `policy.products` as an override. Omit it unless the user explicitly requests product gating.\n- The generated plugin entry shape is:\n\n```json\n{\n  \"name\": \"plugin-name\",\n  \"source\": {\n    \"source\": \"local\",\n    \"path\": \"./plugins/plugin-name\"\n  },\n  \"policy\": {\n    \"installation\": \"AVAILABLE\",\n    \"authentication\": \"ON_INSTALL\"\n  },\n  \"category\": \"Productivity\"\n}\n```\n\n- Use `--force` only when intentionally replacing an existing marketplace entry for the same plugin name.\n- If the selected marketplace file does not exist yet, create it with top-level `\"name\"`, an `\"interface\"` object containing `\"displayName\"`, and a `plugins` array, then add the new entry.\n\n- For a brand-new marketplace file, the root object should look like:\n\n```json\n{\n  \"name\": \"[TODO: marketplace-name]\",\n  \"interface\": {\n    \"displayName\": \"[TODO: Marketplace Display Name]\"\n  },\n  \"plugins\": [\n    {\n      \"name\": \"plugin-name\",\n      \"source\": {\n        \"source\": \"local\",\n        \"path\": \"./plugins/plugin-name\"\n      },\n      \"policy\": {\n        \"installation\": \"AVAILABLE\",\n        \"authentication\": \"ON_INSTALL\"\n      },\n      \"category\": \"Productivity\"\n    }\n  ]\n}\n```\n\n## Required behavior\n\n- Outer folder name and `plugin.json` `\"name\"` are always the same normalized plugin name.\n- Do not remove required structure; keep `.codex-plugin/plugin.json` present.\n- Keep manifest values as placeholders until a human or follow-up step explicitly fills them.\n- If creating files inside an existing plugin path, use `--force` only when overwrite is intentional.\n- Preserve any existing marketplace `interface.displayName`.\n- When generating marketplace entries, always write `policy.installation`, `policy.authentication`, and `category` even if their values are defaults.\n- Add `policy.products` only when the user explicitly asks for that override.\n- Keep marketplace `source.path` relative to the selected marketplace root as `./plugins/<plugin-name>`.\n- When the workflow created or updated a marketplace-backed plugin, end the final user-facing\n  response with a short Codex app handoff. Say `To view this in the Codex app:` and write\n  `View <normalized plugin name>` and `Share <normalized plugin name>` as Markdown links, not raw\n  URLs or code spans.\n- The View deeplink uses `codex://plugins/<normalized plugin name>?marketplacePath=<absolute marketplace.json path>`.\n  The Share deeplink uses the same URL with `&mode=share`.\n- Replace the placeholders with the real normalized plugin name and absolute `marketplace.json`\n  path from the scaffolded plugin. URL-encode the path segment and query value when needed.\n- Do not add `pluginName` or `hostId` query parameters to these deeplinks. Codex derives both after\n  the user clicks the link.\n- Do not emit the `View <normalized plugin name>` or `Share <normalized plugin name>` links when no marketplace entry was\n  created or updated.\n\n## Reference to exact spec sample\n\nFor the exact canonical sample JSON for both plugin manifests and marketplace entries, use:\n\n- `references/plugin-json-spec.md`\n\n## Validation\n\nAfter editing `SKILL.md`, run:\n\n```bash\npython3 <path-to-skill-creator>/scripts/quick_validate.py .agents/skills/plugin-creator\n```\n",
+      "card": {
+        "title_zh": "Codex插件脚手架生成",
+        "purpose_zh": "为Codex创建并搭建插件目录，生成必需的.codex-plugin/plugin.json清单与占位符，并可按需生成或更新个人或仓库级marketplace.json条目。",
+        "does": [
+          "运行create_basic_plugin.py脚本，在指定父目录下创建插件根目录与.codex-plugin/plugin.json",
+          "将插件名规范化为小写连字符形式，并保证外层目录名与清单name一致",
+          "按需创建skills、hooks、scripts、assets、.mcp.json、.app.json等可选结构",
+          "在指定marketplace.json中新增或更新插件条目，写入policy.installation、policy.authentication与category",
+          "marketplace文件不存在时，初始化顶层name、interface.displayName与plugins数组",
+          "生成Codex应用中的View与Share深链接，便于查看和分享插件"
+        ],
+        "inputs": [
+          "插件名称（会被规范化为小写连字符形式，长度不超过64字符）",
+          "父插件目录路径（--path）",
+          "marketplace.json路径（--marketplace-path）",
+          "是否生成marketplace条目（--with-marketplace）",
+          "可选结构开关：--with-skills、--with-hooks、--with-scripts、--with-assets、--with-mcp、--with-apps",
+          "是否覆盖已有条目（--force）",
+          "用户指定的policy.installation、policy.authentication、policy.products等覆盖值"
+        ],
+        "outputs": [
+          "插件根目录及.codex-plugin/plugin.json清单文件（含完整schema结构与interface占位符）",
+          "可选的skills/、hooks/、scripts/、assets/、.mcp.json、.app.json目录或文件",
+          "新增或更新的marketplace.json条目（含source、policy、category）",
+          "新建marketplace.json时的顶层name、interface.displayName与plugins数组",
+          "最终回复中的Codex应用View与Share Markdown深链接"
+        ],
+        "scenarios": [
+          "为Codex创建新的个人插件目录",
+          "为插件补充skills、hooks、scripts、assets、MCP或apps等可选结构",
+          "在个人marketplace.json中登记插件以控制Codex UI中的显示顺序",
+          "在仓库级marketplace.json中登记团队共享插件",
+          "为已有插件更新marketplace条目或覆盖同名条目"
+        ],
+        "prerequisites": [
+          "可运行python3环境",
+          "仓库中存在.agents/skills/plugin-creator/scripts/create_basic_plugin.py脚本",
+          "若需校验，需存在skill-creator的quick_validate.py脚本",
+          "若仓库已有.agents/plugins/marketplace.json且未说明个人或团队用途，需先向用户确认"
+        ],
+        "limits": [
+          "插件名会被规范化为小写连字符形式且不超过64字符",
+          "外层目录名与plugin.json的name必须一致",
+          "清单中的[TODO: ...]占位符需人工或后续步骤填写",
+          "仅当用户明确要求时才添加policy.products覆盖项",
+          "仅当用户明确要求时才重排plugins[]顺序，否则追加",
+          "--force仅用于有意覆盖同名marketplace条目",
+          "未创建或更新marketplace条目时不得输出View/Share链接",
+          "深链接不得添加pluginName或hostId查询参数"
+        ],
+        "hosts": [
+          "codex"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Create and scaffold plugin directories for Codex with a required `.codex-plugin/plugin.json`, optional plugin folders/files, and baseline placeholders you can edit before publishing or testing."
+          },
+          {
+            "field": "does",
+            "quote": "python3 .agents/skills/plugin-creator/scripts/create_basic_plugin.py <plugin-name>"
+          },
+          {
+            "field": "does",
+            "quote": "Always creates `/<parent-plugin-directory>/<plugin-name>/.codex-plugin/plugin.json`."
+          },
+          {
+            "field": "does",
+            "quote": "Creates or updates the selected marketplace when `--with-marketplace` is set."
+          },
+          {
+            "field": "does",
+            "quote": "`<plugin-name>` is normalized using skill-creator naming rules:"
+          },
+          {
+            "field": "does",
+            "quote": "Supports optional creation of:\n  - `skills/`\n  - `hooks/`\n  - `scripts/`\n  - `assets/`\n  - `.mcp.json`\n  - `.app.json`"
+          },
+          {
+            "field": "does",
+            "quote": "The View deeplink uses `codex://plugins/<normalized plugin name>?marketplacePath=<absolute marketplace.json path>`."
+          },
+          {
+            "field": "inputs",
+            "quote": "# Plugin names are normalized to lower-case hyphen-case and must be <= 64 chars."
+          },
+          {
+            "field": "inputs",
+            "quote": "`<parent-plugin-directory>` is the directory where the plugin folder `<plugin-name>` will be created (for example `~/code/plugins`)."
+          },
+          {
+            "field": "inputs",
+            "quote": "Use `--force` only when intentionally replacing an existing marketplace entry for the same plugin name."
+          },
+          {
+            "field": "outputs",
+            "quote": "Fills the manifest with the full schema shape, placeholder values, and the complete `interface` section."
+          },
+          {
+            "field": "outputs",
+            "quote": "If the marketplace file does not exist yet, seed top-level `name` plus `interface.displayName` placeholders before adding the first plugin entry."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Default marketplace-backed scaffolds are personal: `~/plugins/<plugin-name>/` plus\n  `~/.agents/plugins/marketplace.json`."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Repo/team plugins use `<repo-root>/.agents/plugins/marketplace.json`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "python3 <path-to-skill-creator>/scripts/quick_validate.py .agents/skills/plugin-creator"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If the current Git repo already has `.agents/plugins/marketplace.json` and the user has not said\nwhether the plugin is personal or shared with their team, ask before generating a marketplace entry."
+          },
+          {
+            "field": "limits",
+            "quote": "Outer folder name and `plugin.json` `\"name\"` are always the same normalized plugin name."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not emit the `View <normalized plugin name>` or `Share <normalized plugin name>` links when no marketplace entry was\n  created or updated."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
