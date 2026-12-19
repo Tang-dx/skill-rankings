@@ -1,0 +1,764 @@
+{
+  "schema": 1,
+  "repo": "Somiona/OpenVibeModel",
+  "tree_sha": "87b47660d20e86f8d668525f37ffecb691a6b676",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/ovm-board/SKILL.md",
+      "blob_sha": "1c692260b9d6e1c50503a823d7c69bec58a9a0be",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-board/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card model request failed",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-board",
+        "description": "面向 3D 建模全周期的开放式项目目录约定与零依赖本地增量式视觉画板看板：维持清爽可读的工程目录，并用单一持久化 board/workspace.json 驱动以中央 Z=0 基准地平线为核心的交互式 HTML 工作台，支持增量补丁更新（board.py patch）、主轴横向演进与叠图对比、自由区纯画板虚拟分区与整组拉线、跨图可拖拽/可删除连线、惰性 SHA-256 路径自愈、色卡校准与用户专属红标批注回传（incremental project workspace, ground-rail infinite visual board, interactive HTML palette & review workbench）。"
+      },
+      "excerpt": "---\nname: ovm-board\ndescription: 面向 3D 建模全周期的开放式项目目录约定与零依赖本地增量式视觉画板看板：维持清爽可读的工程目录，并用单一持久化 board/workspace.json 驱动以中央 Z=0 基准地平线为核心的交互式 HTML 工作台，支持增量补丁更新（board.py patch）、主轴横向演进与叠图对比、自由区纯画板虚拟分区与整组拉线、跨图可拖拽/可删除连线、惰性 SHA-256 路径自愈、色卡校准与用户专属红标批注回传（incremental project workspace, ground-rail infinite visual board, interactive HTML palette & review workbench）。\n---\n\n# 建模全周期工程目录与本地增量视觉看板\n\n本技能提供两项全周期基础能力：**保持项目目录清爽有序且不锁死工具链**，以及**用单一持久化、零依赖模块化 HTML 看板承载需要多图可视化的人机协作节点**——Agent 只需维护唯一的 `board/workspace.json`（首次写入，后续每轮调用 `board.py patch` 增量追加）并调用 [board.py](scripts/board.py)，脚本自动将 [shell.html](assets/shell.html)、[theme.css](assets/theme.css)、[core.js](assets/core.js) 与 `assets/modules/*.js` 拼装为交互工作台（**不要把前端源码读进上下文或手动修改 HTML**）。\n\n> **何时上看板 vs 何时直接对话**：纯文字意图澄清（如冷启动摸方向、问目标渲染风格/用途、接手已有工程定范围）**直接在对话里快速过 1–2 轮**，不要杀鸡用牛刀强开看板；**当需要展示多张图对照、原图核色、头身比标尺对齐、底对齐叠图，或让用户做 Draw-Over 涂鸦/红标批注时**（典型如 C0 立绘核色、三视图验收、C1 白模大形、C2/C3 渲染复查），再启动或增量更新本看板。\n\n---\n\n## 一、轻量开放的项目目录约定（不锁死工作流）\n\n3D 制作会穿插修图、反复改模、外部贴图绘制或绑定测试，不做僵化的线性编号瀑布。推荐默认只用以下 **5 个一眼看懂的顶层目录**（**若接手的是已有半成品或杂乱目录，先盘点现状并征得用户同意后再提议整理，绝不擅自搬迁或删改用户原文件**；教学带练仍遵守 [ovm-teach](../ovm-teach/SKILL.md) 独立目录边界）：\n\n```text\n<project-root>/\n├── design/        # 全部参考与设计素材（原立绘、设定表、spec.md、各版三视图与局部图；用户拖入的新图自动落盘于此）\n├── model/         # Blender 主工程与里程碑快照（char_v01.blend、char_v02.blend、白模/绑骨稿）\n├── export/        # 最终交付导出物（VRM / FBX / GLB / 贴图包）\n├── work/          # Agent 工作代码与临时中间产物（bpy/bmesh 构建脚本、临时裁图/渲染、体检 JSON 等）\n└── board/         # 看板系统唯一固定目录（始终仅维护 3 个核心文件，不建 rounds/ 归档子目录！）\n    ├── workspace.json   # 单一持久化画板状态（主轴演进、色卡、虚拟分区、便签、连线、当前待核对项）\n    ├── feedback.md      # 最新一次用户提交的易读摘要（每次提交覆盖更新）\n    └── feedback.json    # 最新一次结构化提交数据（每次提交覆盖更新；仅用户涂鸦时附 sketch_*.png）\n```\n\n- **允许按需扩展主题目录**：当项目进入贴图绘制、专门绑定或渲染验收等阶段，Agent 可征得或告知用户后按需增设 `textures/`、`rig/`、`renders/` 等顶层目录；右侧「资产库」会自动动态扫描并生成对应筛选标签，无需修改任何前端代码。\n- **Agent 定期整理 + 看板惰性自愈**：跨多轮迭代后，Agent 应定期将淘汰草稿整理进子目录（如 `design/archive/`），**画板绝不在后台替用户搬运或删除真实磁盘文件**。`board/workspace.json` 为每张图记录 `sha256`；日常打开零扫盘，仅当某张图因整理被移动导致原路径缺失时，`board.py` 会自动按 `sha256` 找回新路径并自愈回写 `workspace.json`。\n\n可按需执行一次目录初始化（纯 Python 3.9+ 标准库，不覆盖已有文件；Windows 下若 `python3` 命中微软商店别名，改用 `py -3` 或 `python`，详见 [跨平台环境避坑](../ovm-native/references/environment.md)）：\n\n```sh\npython3 <ovm-board>/scripts/board.py init .\n```\n\n---\n\n## 二、铁律：单一增量画板与严格双向通道分工\n\n1. **禁止每轮新建一个独立看板**：整个项目只维护 **`board/workspace.json`** 一份画板状态。用户通过直连模式提交后，画布上的色卡、分组、图面排版、旋转、纯画板虚拟分区、便签与连线都会自动回写保存进 `board/workspace.json`；后续按里程碑产出新图（沿 `Z=0` 主轴自然横向演进：`原立绘 → 参考/三视图/SVG 蓝图 → C1 白模正交与 3/4 剪影 → C2 净体清书 → C3 成模对照`）时，**必须调用 `board.py patch` 增量追加到主轴右侧**，完整保留用户已有色卡、分组、分区与布局，绝不推翻重来。\n2. **自由区按职责组织参考（按需）**：多参考图协作时，可用纯画板虚拟分区按参考职责归纳（例如「比例与剪影」「脸型块面」「服饰/装备拆解」「材质表现」），并通过分区标题 `🔗` 整组拉线指向目标部位；默认零分区，不强建。\n3. **严格区分人机通道（Draw-Over / 赤入れ 闭环，严禁串台）**：\n   - **`checks`（Agent → User 专属）**：Agent 发起的读图确认、风格/路线/发型策略抉择、自检疑点或体检摘要（聚焦 3–6 条核心结论，凡涉及画面局部结构**务必附 `anchor: { imageId, x, y }`**，未确认前在图上显示醒目黄点支持悬停与点击就地决策，确认后自动消失）。\n   - **`annotations` & `sketches`（User → Agent 专属 Draw-Over 通道）**：红标点/框批注与画笔涂鸦**仅供用户在画板上直接圈改轮廓、比例线与细节反馈给 Agent**。**严禁 Agent 在任何阶段的 JSON 或补丁中往 `annotations` 预填自检红标或大段文字**！每次 `board.py patch` 都会自动清空上一轮已处理完的用户 `annotations` 与 `sketches`，给用户留出干净画布。\n\n---\n\n## 三、标准调用流程（首次启动 + 后续增量 Patch）\n\n完整 JSON 与补丁字段见 [board-schema.md](references/board-schema.md)。将 `<ovm-board>` 替换为本技能实际目录：\n\n### 1. 首次建板与直连启动（直连优先、静态兜底）\n\n写入初始 `board/workspace.json` 后，默认优先启动直连模式（多线程 `ThreadingHTTPServer`，支持拖图 SHA-256 去重落盘至 `design/`、提交自动落盘并回写 `workspace.json`）：\n\n```sh\npython3 <ovm-board>/scripts/board.py serve board/workspace.json --project-dir . --open\n```\n\n> 仅当本地端口受限或需离线发送单文件时，降级静态打包：`python3 <ovm-board>/scripts/board.py build board/workspace.json -o board/board.html --project-dir . --open`（用户点「一键复制反馈给 Agent」回传）。\n\n### 2. 后续任意一轮增量更新（三视图 v1 / v2、3D 白模对照等）\n\n写出轻量增量补丁 JSON（如临时 `board/patch.json`，只需写本轮新增的 `images`、更新的 `stage` 与新的 `checks`），合并进唯一的 `board/workspace.json` 后重新启动 `serve`：\n\n```sh\npython3 <ovm-board>/scripts/board.py patch board/workspace.json board/patch.json --project-dir .\nrm -f board/patch.json\npython3 <ovm-board>/scripts/board.py serve board/workspace.json --project-dir . --open\n```\n\n- `patch` 会自动保留用户的色卡与分组、虚拟分区、自定义便签、已有图片排版与连线；把新 `rail: true` 图追加到基准轨最右侧；将 `checks` 替换为本轮待核对项；并将 `annotations` / `sketches` 清空等待用户新一轮反馈。\n- 若本轮整理了项目目录导致旧图路径变更，只需在 `patch.json` 的 `images` 里用相同 `id` 更新 `path`（或直接交给 `board.py` 的 `sha256` 惰性自愈）。\n\n### 3. 告知用户并等待回传\n\n- **直连模式**：把环回地址（`127.0.0.1:<port>`）告知用户；用户点 **「提交反馈给 Agent」** 后，脚本自动覆盖写入 `board/feedback.md`、`board/feedback.json`（及按需写入的 `board/sketch_*.png`）并同步保存 `board/workspace.json` 后退出，Agent 读取反馈继续。\n- **静态降级模式**：告知 `board/board.html` 路径，请用户点 **「一键复制反馈给 Agent」** 粘贴回对话。\n\n**Done when**：目录清爽、唯一持久化 `board/workspace.json` 已创建或增量更新并成功启动 `serve`（或不可用时的静态 `build`），且已停下等待用户提交回传。\n\n---\n\n## 四、维护与扩展本看板\n\n修改前端样式、交互或向 `assets/modules/` 新增全周期模块前，先读 [ui-architecture.md](references/ui-architecture.md)。\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/ovm-body-wardrobe/SKILL.md",
+      "blob_sha": "75b80f21b0e781adb236e7972c51657564c06e69",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-body-wardrobe/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": "2026-12-19T00:18:51.612Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-body-wardrobe",
+        "description": "建立或修复双足角色的颈肩过渡、头肩比例、连续躯干与关节、手掌兽爪、足弓、尾巴及分层服装配饰，处理抬臂塌肩、屈髋夹面、握拳夹蹼、尾根穿裤与插袋穿插（body joints, paws, tail, layered wardrobe）。"
+      },
+      "excerpt": "---\nname: ovm-body-wardrobe\ndescription: 建立或修复双足角色的颈肩过渡、头肩比例、连续躯干与关节、手掌兽爪、足弓、尾巴及分层服装配饰，处理抬臂塌肩、屈髋夹面、握拳夹蹼、尾根穿裤与插袋穿插（body joints, paws, tail, layered wardrobe）。\n---\n\n# 躯干关节、手足尾巴与分层服装\n\n本技能覆盖双足角色身体、手足与尾巴、以及独立分层服装配饰的原生四边面构建与修形。每次按任务只读对应文档。\n\n## 按部位选读\n\n| 任务范围与典型问题 | 主文档 | 细化算例 / 接触区参考 |\n| --- | --- | --- |\n| 连续躯干与四肢、颈肩、腋下、骨盆、肘膝、腕踝、抬臂塌肩、屈髋夹面 | [躯干与关节](references/body-joints.md) | [可复算的接缝与增线实例](references/bridges.md) |\n| 手掌、指蹼、兽爪、足底肉垫、尾根与尾弧、握拳夹面、尾根穿裤 | [手足与尾巴](references/paws-tail.md) | [掌缘分四指与嵌垫封尖](references/digits.md) |\n| 独立衣层、厚布翻边、插袋姿势、衣领与毛发、鞋脚、肩带包与眼镜 | [分层服装](references/wardrobe.md) | [接触区处理（插袋/领口/鞋/眼镜）](references/contacts.md) |\n\n## 推荐推进顺序与配套技能\n\n1. 先保存可独立检查的净身体（[body-joints.md](references/body-joints.md) → [paws-tail.md](references/paws-tail.md)），再用内层外表面约束外层衣片（[wardrobe.md](references/wardrobe.md)）。\n2. 点边面建网与脚本见 [ovm-native-mesh](../ovm-native-mesh/SKILL.md)；坐标约束与造型判断见 [ovm-native](../ovm-native/SKILL.md)。\n3. 涉及深层关节折叠布线、局部 3-to-1 增减线、绑骨权重、姿势空间修正（Corrective Shape Keys）或四足/多肢/有翼动态形变时，转入 [ovm-rig-deform](../ovm-rig-deform/SKILL.md)。\n4. 关闭身体遮罩和描边外壳，在静止、中间过渡帧与复位状态下用 [ovm-review](../ovm-review/SKILL.md) 检查拓扑与跨层穿插。\n",
+      "card": {
+        "title_zh": "双足角色躯干与服装建模",
+        "purpose_zh": "指导双足角色颈肩、躯干关节、手足兽爪、尾巴及分层服装配饰的原生四边面构建与修形，处理抬臂塌肩、屈髋夹面、尾根穿裤与插袋穿插等问题。",
+        "does": [
+          "按任务部位选读躯干关节、手足尾巴或分层服装文档",
+          "先保存净身体，再用内层外表面约束外层衣片",
+          "处理颈肩过渡、腋下、骨盆、肘膝腕踝等连续躯干与关节布线",
+          "构建手掌、指蹼、兽爪、足底肉垫、尾根与尾弧",
+          "处理独立衣层、厚布翻边、衣领毛发、鞋脚、肩带包与眼镜",
+          "在静止、过渡帧与复位状态检查拓扑与跨层穿插"
+        ],
+        "inputs": [
+          "任务范围与典型问题（如抬臂塌肩、屈髋夹面、握拳夹蹼、尾根穿裤、插袋穿插）",
+          "可独立检查的净身体模型",
+          "内层外表面作为外层衣片约束"
+        ],
+        "outputs": [
+          "原生四边面构建与修形后的双足角色身体、手足与尾巴",
+          "独立分层服装与配饰",
+          "经拓扑与跨层穿插检查的模型"
+        ],
+        "scenarios": [
+          "双足角色颈肩过渡与头肩比例调整",
+          "抬臂塌肩、屈髋夹面等关节形变问题修复",
+          "手掌兽爪、指蹼与足底肉垫建模",
+          "尾根穿裤与尾弧修形",
+          "分层服装、插袋、衣领、鞋脚与眼镜接触区处理"
+        ],
+        "prerequisites": [
+          "按任务只读对应文档",
+          "先保存可独立检查的净身体，再用内层外表面约束外层衣片",
+          "点边面建网与脚本参考 ovm-native-mesh，坐标约束与造型判断参考 ovm-native",
+          "深层关节折叠布线、绑骨权重或姿势空间修正时转入 ovm-rig-deform",
+          "关闭身体遮罩和描边外壳后用 ovm-review 检查"
+        ],
+        "limits": [
+          "仅覆盖双足角色身体、手足尾巴与分层服装配饰的原生四边面构建与修形",
+          "深层关节折叠布线、局部增减线、绑骨权重、姿势空间修正及四足/多肢/有翼动态形变需转入 ovm-rig-deform",
+          "原文未说明具体宿主平台与执行环境"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "设计/UI",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "建立或修复双足角色的颈肩过渡、头肩比例、连续躯干与关节、手掌兽爪、足弓、尾巴及分层服装配饰，处理抬臂塌肩、屈髋夹面、握拳夹蹼、尾根穿裤与插袋穿插"
+          },
+          {
+            "field": "does",
+            "quote": "本技能覆盖双足角色身体、手足与尾巴、以及独立分层服装配饰的原生四边面构建与修形。每次按任务只读对应文档。"
+          },
+          {
+            "field": "does",
+            "quote": "先保存可独立检查的净身体（[body-joints.md](references/body-joints.md) → [paws-tail.md](references/paws-tail.md)），再用内层外表面约束外层衣片（[wardrobe.md](references/wardrobe.md)）。"
+          },
+          {
+            "field": "does",
+            "quote": "连续躯干与四肢、颈肩、腋下、骨盆、肘膝、腕踝、抬臂塌肩、屈髋夹面"
+          },
+          {
+            "field": "does",
+            "quote": "手掌、指蹼、兽爪、足底肉垫、尾根与尾弧、握拳夹面、尾根穿裤"
+          },
+          {
+            "field": "does",
+            "quote": "独立衣层、厚布翻边、插袋姿势、衣领与毛发、鞋脚、肩带包与眼镜"
+          },
+          {
+            "field": "does",
+            "quote": "关闭身体遮罩和描边外壳，在静止、中间过渡帧与复位状态下用 [ovm-review](../ovm-review/SKILL.md) 检查拓扑与跨层穿插。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "点边面建网与脚本见 [ovm-native-mesh](../ovm-native-mesh/SKILL.md)；坐标约束与造型判断见 [ovm-native](../ovm-native/SKILL.md)。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "涉及深层关节折叠布线、局部 3-to-1 增减线、绑骨权重、姿势空间修正（Corrective Shape Keys）或四足/多肢/有翼动态形变时，转入 [ovm-rig-deform](../ovm-rig-deform/SKILL.md)。"
+          },
+          {
+            "field": "limits",
+            "quote": "涉及深层关节折叠布线、局部 3-to-1 增减线、绑骨权重、姿势空间修正（Corrective Shape Keys）或四足/多肢/有翼动态形变时，转入 [ovm-rig-deform](../ovm-rig-deform/SKILL.md)。"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/ovm-head-face/SKILL.md",
+      "blob_sha": "521b874e3485decaa2a7b96e384902f62a0ef683",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-head-face/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": "2026-12-19T00:18:51.612Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-head-face",
+        "description": "塑造或修复 Blender 角色头部、颅面后脑、眼口环线与眨眼变形、耳根接缝、分层毛束，以及猫科兽人、动漫人脸、长吻兽面、Q 版比例面型（head, face loops, ears, hair, anime/kemono/chibi）。"
+      },
+      "excerpt": "---\nname: ovm-head-face\ndescription: 塑造或修复 Blender 角色头部、颅面后脑、眼口环线与眨眼变形、耳根接缝、分层毛束，以及猫科兽人、动漫人脸、长吻兽面、Q 版比例面型（head, face loops, ears, hair, anime/kemono/chibi）。\n---\n\n# 头部、五官、耳发与角色面型\n\n本技能覆盖从净头颅面、眼口环线、耳根毛束到不同角色面型的完整头部建模与修形。每次只读当前任务用得上的参考文档，不要一次性全加载。\n\n## 1. 先选面型与比例\n\n| 图中能看到的特征 | 对应参考 | 说明 |\n| --- | --- | --- |\n| 完整猫科兽面（短吻、吻垫、耳根、颊毛） | [猫科兽人](references/feline-kemono.md) | 实测成熟路径（白虎、猫、豹等） |\n| 人的鼻唇颏（含「人脸 + 兽耳」） | [动漫人脸](references/anime-human.md) | 试作指南；兽耳另读耳发文档 |\n| 向前延伸的明显吻背与独立下颌 | [长吻兽面](references/long-muzzle.md) | 试作指南（犬、狐等长吻结构） |\n| 大头短肢、图形化五官或玩偶 | [Q 版比例](references/chibi.md) | 试作指南；叠加在所选面型上 |\n\n## 2. 按部位搭建或局部修形\n\n| 部位与常见问题 | 主文档 | 细化算例 / 进阶参考 |\n| --- | --- | --- |\n| 颅面、后脑扁或枕部鼓包、颅底与颈根断层 | [颅顶到颈根](references/cranium.md) | — |\n| 眼裂、眼眶、口缝、嘴角、半眨眼穿球、微笑夹痕 | [眼口环线](references/face-loops.md) | [眼口接线与半眨眼修正](references/face-patches.md) |\n| 耳根像贴上去、可拆耳接口、后脑发束贴头或俯视显尖 | [耳根与毛发](references/ears-hair.md) | [接口算例与转耳检查](references/ear-seat.md) |\n\n## 3. 推荐推进顺序与配套技能\n\n1. 先隐藏发型、眼镜和描边，在净头上完成颅面大形与横截面（[cranium.md](references/cranium.md)），再从会动的眼口边界铺脸（[face-loops.md](references/face-loops.md)）。\n2. 净头在正、斜、侧、顶、斜后视图都站得住之后，再接入耳根与分层毛束（[ears-hair.md](references/ears-hair.md)）。\n3. 实际点边面落地、桥接与镜像代码见 [ovm-native-mesh](../ovm-native-mesh/SKILL.md)；坐标提取与造型判断见 [ovm-native](../ovm-native/SKILL.md)；每轮改完后用 [ovm-review](../ovm-review/SKILL.md) 做同机位对照和 `check_mesh.py` 复核。\n",
+      "card": {
+        "title_zh": "头部五官耳发建模",
+        "purpose_zh": "指导 Blender 角色头部建模与修形，覆盖颅面、眼口环线、耳根毛束及猫科兽人、动漫人脸、长吻兽面、Q 版等面型。",
+        "does": [
+          "按图中特征选择面型与比例参考：猫科兽人、动漫人脸、长吻兽面、Q 版比例",
+          "按部位搭建或局部修形：颅面与后脑、眼口环线、耳根与毛发",
+          "给出推荐推进顺序：先净头大形，再眼口边界，最后耳根与分层毛束",
+          "指向配套技能完成点边面落地、坐标提取与同机位复核"
+        ],
+        "inputs": [
+          "当前任务所需的参考文档（按需读取，不一次性全加载）",
+          "角色面型特征（如短吻、吻垫、耳根、颊毛、大头短肢等）",
+          "待修形的头部部位与常见问题（如后脑扁、半眨眼穿球、耳根像贴上去）"
+        ],
+        "outputs": [
+          "面型与比例选择结果",
+          "按部位对应的主文档与细化算例参考",
+          "头部建模与修形的推进顺序建议"
+        ],
+        "scenarios": [
+          "为角色选择猫科兽人、动漫人脸、长吻兽面或 Q 版面型",
+          "修复后脑扁、枕部鼓包、颅底与颈根断层",
+          "修正眼裂、眼眶、口缝、嘴角、半眨眼穿球、微笑夹痕",
+          "处理耳根像贴上去、可拆耳接口、发束贴头或俯视显尖"
+        ],
+        "prerequisites": [
+          "在 Blender 中操作角色头部模型",
+          "先隐藏发型、眼镜和描边，在净头上完成颅面大形与横截面",
+          "配套技能 ovm-native-mesh、ovm-native、ovm-review 用于落地、坐标提取与复核"
+        ],
+        "limits": [
+          "每次只读当前任务用得上的参考文档，不要一次性全加载",
+          "动漫人脸、长吻兽面、Q 版比例标注为试作指南，猫科兽人为实测成熟路径",
+          "净头在正、斜、侧、顶、斜后视图都站得住之后，才接入耳根与分层毛束"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "设计/UI",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "塑造或修复 Blender 角色头部、颅面后脑、眼口环线与眨眼变形、耳根接缝、分层毛束，以及猫科兽人、动漫人脸、长吻兽面、Q 版比例面型"
+          },
+          {
+            "field": "does",
+            "quote": "本技能覆盖从净头颅面、眼口环线、耳根毛束到不同角色面型的完整头部建模与修形。"
+          },
+          {
+            "field": "does",
+            "quote": "先隐藏发型、眼镜和描边，在净头上完成颅面大形与横截面"
+          },
+          {
+            "field": "does",
+            "quote": "实际点边面落地、桥接与镜像代码见 [ovm-native-mesh](../ovm-native-mesh/SKILL.md)"
+          },
+          {
+            "field": "inputs",
+            "quote": "每次只读当前任务用得上的参考文档，不要一次性全加载。"
+          },
+          {
+            "field": "inputs",
+            "quote": "| 图中能看到的特征 | 对应参考 | 说明 |"
+          },
+          {
+            "field": "outputs",
+            "quote": "| 部位与常见问题 | 主文档 | 细化算例 / 进阶参考 |"
+          },
+          {
+            "field": "scenarios",
+            "quote": "| 完整猫科兽面（短吻、吻垫、耳根、颊毛） | [猫科兽人](references/feline-kemono.md) | 实测成熟路径（白虎、猫、豹等） |"
+          },
+          {
+            "field": "scenarios",
+            "quote": "| 颅面、后脑扁或枕部鼓包、颅底与颈根断层 | [颅顶到颈根](references/cranium.md) | — |"
+          },
+          {
+            "field": "scenarios",
+            "quote": "| 眼裂、眼眶、口缝、嘴角、半眨眼穿球、微笑夹痕 | [眼口环线](references/face-loops.md) |"
+          },
+          {
+            "field": "scenarios",
+            "quote": "| 耳根像贴上去、可拆耳接口、后脑发束贴头或俯视显尖 | [耳根与毛发](references/ears-hair.md) |"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "1. 先隐藏发型、眼镜和描边，在净头上完成颅面大形与横截面（[cranium.md](references/cranium.md)），再从会动的眼口边界铺脸"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "坐标提取与造型判断见 [ovm-native](../ovm-native/SKILL.md)；每轮改完后用 [ovm-review](../ovm-review/SKILL.md) 做同机位对照和 `check_mesh.py` 复核。"
+          },
+          {
+            "field": "limits",
+            "quote": "| 人的鼻唇颏（含「人脸 + 兽耳」） | [动漫人脸](references/anime-human.md) | 试作指南；兽耳另读耳发文档 |"
+          },
+          {
+            "field": "limits",
+            "quote": "2. 净头在正、斜、侧、顶、斜后视图都站得住之后，再接入耳根与分层毛束（[ears-hair.md](references/ears-hair.md)）。"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/ovm-imgen-gpt-image/SKILL.md",
+      "blob_sha": "d3d39237ce0d5e57800521ed84dd95f6370e068e",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-imgen-gpt-image/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-imgen-gpt-image",
+        "description": "GPT-Image-2.6（Flare & Sunburst）生图提示词工程与 API 参数配置，覆盖文生图、写实摄影、SVG 矢量、循环 GIF、UI/信息图、markup 标注局部改图、透明抠图、多图参考融合与多轮角色一致性（写 GPT-Image-2.6 提示词, gpt-image-2.6 prompt, Flare/Sunburst 生图/改图/GIF/SVG）。"
+      },
+      "excerpt": "---\nname: ovm-imgen-gpt-image\ndescription: GPT-Image-2.6（Flare & Sunburst）生图提示词工程与 API 参数配置，覆盖文生图、写实摄影、SVG 矢量、循环 GIF、UI/信息图、markup 标注局部改图、透明抠图、多图参考融合与多轮角色一致性（写 GPT-Image-2.6 提示词, gpt-image-2.6 prompt, Flare/Sunburst 生图/改图/GIF/SVG）。\n---\n\n# GPT-Image-2.6 Prompting\n\nCraft copy-ready prompts and exact OpenAI Images API parameters for **GPT-Image-2.6** (`gpt-image-2.6-flare` and `gpt-image-2.6-sunburst`), grounded in the official OpenAI prompting guide. Deliver the prompt and API settings by default; invoke an image API or tool only when the user asks to run generation.\n\n## Workflow\n\nFollow these steps in order. A step is complete only when its completion criterion holds.\n\n### 1. Classify the task, select model & parameters, and load references\n\nIdentify the task branch(es), choose `model`, `quality`, `complexity`, `size`, `background`, and `output_format` from [Model & Parameter Matrix](#model--parameter-matrix), and read only the reference file(s) matching the active branch:\n\n- **Generation workflows**: complexity comparison, SVG logos, looping GIFs, photorealism, exact text/ads/cards/merch, infographics/scientific diagrams, slides/charts, UI previews, comics, historical scenes → read [`references/generation-formats.md`](references/generation-formats.md).\n- **Editing & multi-turn workflows**: `markup` overlay edits, transparent product cutouts, identity-preserving clothing/scene insertion, multi-reference compositing, style transfer, layout-preserving translation, sketch-to-render, surgical object swap/removal, multi-turn character consistency → read [`references/editing-and-multiturn.md`](references/editing-and-multiturn.md).\n- **Migration, tuning, or debugging**: migrating from GPT-Image-2 / 2.5, A/B comparing Flare vs. Sunburst, tuning `quality` vs. `complexity`, or fixing output defects → read [`references/tuning-and-qa.md`](references/tuning-and-qa.md).\n\nIf critical requirements are missing and would force guessing (e.g., exact verbatim copy, data values for a slide/chart, target dimensions, or reference image roles), ask brief clarifying questions first. Otherwise proceed with clear defaults and note assumptions.\n\n**Done when**: Branch(es) classified, matching reference file(s) read, and API parameters selected.\n\n### 2. Draft the prompt\n\nApply the [Prompting Fundamentals](#prompting-fundamentals) together with any loaded branch template.\n\n- Write visual, structural, and constraint instructions in **English** by default (cleanest model adherence), unless the user requests another prompt language.\n- Keep **verbatim rendered text** (headlines, labels, translations, packaging copy) in its target display language inside double quotes.\n- Pick the most maintainable structure for the task: concise paragraphs for simple scenes, or labeled sections (`Scene`, `Character`, `Style`, `Constraints`) for complex/multi-turn specs.\n\n**Done when**: Prompt defines result, visible details, exact text (if any), reference roles (if any), and explicit preservation constraints.\n\n### 3. Verify and deliver\n\nCheck every applicable item in [Pre-Delivery Checklist](#pre-delivery-checklist). Fix gaps, then output:\n\n1. **Prompt**: Clean, copy-ready prompt block.\n2. **Recommended API Parameters**: `endpoint` (`/v1/images/generations` or `/v1/images/edits`), `model`, `size`, `quality`, `complexity`, `background`, `output_format`, plus `markup` / `frame_count` / `frame_duration_ms` / reference image mapping when applicable.\n3. **Post-Generation Checks** (brief, tailored): exact verification points (e.g., alpha channel, spelling, factual labels, untouched regions).\n\n**Done when**: Every checklist item passes and prompt + API parameters are delivered.\n\n---\n\n## Model & Parameter Matrix\n\n### Choose a model\n\n| Model ID | Best for | Migration / test rule |\n|---|---|---|\n| `gpt-image-2.6-flare` | Workflows where **response time** matters most | Start here if GPT-Image-2 already meets quality or migrating from `2.5 Flare`. Also benchmark Flare after Sunburst succeeds to save latency/cost. |\n| `gpt-image-2.6-sunburst` | Workflows requiring **high detail, complex layout, or precise edit accuracy** | Start here if GPT-Image-2 falls short on complex tasks or migrating from `2.5 Sunburst`. |\n\n### API request parameters\n\n| Parameter | Allowed values | Guidance |\n|---|---|---|\n| `quality` | `auto`, `low`, `medium`, `high`, `xhigh`, `max` | Controls **rendered visual detail** (textures, small text, legends, footnotes). Use `high`+ for dense diagrams, slides, translations, or small copy. |\n| `complexity` | `low`, `medium`, `high` (omitted → **`high`** on both models) | Controls **pre-render planning**. Keep default `high` for open-ended compositions or complex layouts; use `low` for targeted single-detail edits or fully specified layouts. |\n| `size` | `auto`; `1024x1024`, `1536x1024`, `1024x1536`; or custom `WxH` | Custom sizes must use **multiples of 16** for both dimensions and an aspect ratio from **1:3 to 3:1** (e.g., `1536x864` for 16:9 slides, `512x512` for GIFs). |\n| `background` | `auto`, `opaque`, `transparent` | Supported for PNG, WebP, and SVG. Pair `background=\"transparent\"` with explicit prompt wording. |\n| `output_format` | `png`, `jpeg`, `webp` (all); `svg` (generations, `n=1`); `gif` (generations & edits) | `output_compression` is valid **only** for JPEG and WebP. |\n| `markup` | Transparent PNG overlay (edits only) | Must match `image[0]` pixel dimensions exactly. Applies only to `image[0]`. |\n\n**Hard API constraints for GPT-Image-2.6**:\n- Omit `input_fidelity` on image edits.\n- Omit `reasoning.summary` (unsupported).\n- Omit `mask` when sending `markup`.\n- Omit `stream`, `partial_images`, and `output_compression` when `output_format` is `svg` or `gif`.\n- Tune **one parameter at a time**: vary `complexity` with `quality` fixed for layout planning; vary `quality` with `complexity` fixed for text/texture legibility.\n\n---\n\n## Prompting Fundamentals\n\n1. **Define the result**: State subject, intended artifact (product photo, ad, slide, UI mockup, diagram), composition, aspect ratio, and placement rules. Use labeled sections (`Scene`, `Subject`, `Details`, `Constraints`) for multi-requirement specs.\n2. **Describe visible details**: Specify materials, lighting, colors, and medium. Write `\"photorealistic\"` or `\"real photograph\"` explicitly for photo realism; treat camera/lens specs as visual cues rather than exact optical simulation. For wide, cinematic, low-light, rainy, or neon scenes, specify scale, atmosphere, and color instead of bare mood adjectives.\n3. **Specify people and actions**: Call out body framing (`\"full body visible, feet included\"`), relative scale, gaze direction, and physical contact (`\"hands naturally gripping the handlebars\"`).\n4. **Specify exact text**: Wrap required wording in quotes, state placement, typography, and count (`\"appear exactly once\"`), spell unusual brand names letter by letter when needed, and close with `\"No extra text, no watermarks, no unrelated logos.\"`\n5. **Separate changes from constraints**: On edits, state `\"change/replace ONLY X\"` and list every preserved element (identity, geometry, layout, lighting, labels, saturation, contrast, arrows, camera angle, surrounding objects).\n6. **Assign roles to references**: Number each reference input by purpose (subject, style, clothing, background) and describe how elements combine and move.\n7. **Iterate deliberately**: Pass each approved output into the next edit with **one narrow change**, repeating critical preservation constraints whenever drift appears.\n\n---\n\n## Pre-Delivery Checklist\n\nVerify every applicable item before replying:\n\n- [ ] Intended artifact, composition, visible materials/lighting, and framing are explicit.\n- [ ] Every required text string is verbatim-quoted with position, style, and count (`\"exactly once\"` / `\"no extra text\"`).\n- [ ] Every edit separates the single change (`\"ONLY X\"`) from explicit preservation constraints.\n- [ ] Multi-reference prompts assign numbered roles to every i",
+      "card": null
+    },
+    {
+      "skill_path": "skills/ovm-imgen-nano-banana/SKILL.md",
+      "blob_sha": "37cbad5fd41e0669fab7e8f87dba1de5c06cb080",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-imgen-nano-banana/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-imgen-nano-banana",
+        "description": "Nano Banana 3 生图提示词工程与调用参数配置，覆盖文生图、精准编辑（文字/涂鸦/蒙版）、多轮会话一致、透明抠图/贴纸、多层 PNG 拆解、可编辑分层 SVG、精确 HEX 品牌色控、检索/视频/PDF 视觉锚定与 4K/8K 放大（写 Nano Banana 3 提示词, 生图/改图/抠图/分层/SVG prompt）。"
+      },
+      "excerpt": "---\nname: ovm-imgen-nano-banana\ndescription: Nano Banana 3 生图提示词工程与调用参数配置，覆盖文生图、精准编辑（文字/涂鸦/蒙版）、多轮会话一致、透明抠图/贴纸、多层 PNG 拆解、可编辑分层 SVG、精确 HEX 品牌色控、检索/视频/PDF 视觉锚定与 4K/8K 放大（写 Nano Banana 3 提示词, 生图/改图/抠图/分层/SVG prompt）。\n---\n\n# Nano Banana 3 Prompting\n\nCraft copy-ready prompts and matching call settings for **Nano Banana 3**, grounded in the official Google Cloud prompting guide. Deliver the prompt and settings by default; invoke an image-generation tool or subagent only when the user asks to generate the image.\n\n## Workflow\n\nFollow these steps in order. A step is complete only when its completion criterion holds.\n\n### 1. Classify the task and pick controls\n\nIdentify the primary branch (or branches) and map out required settings from [Settings & Mode Matrix](#settings--mode-matrix):\n\n- **Baseline generation**: text-to-image, photorealism, lighting/mood direction, camera optics, art-style transfer.\n- **Edits & multi-turn chains**: prompt edit, sketch annotation, mask edit, or multi-turn session → read [`references/editing-and-sessions.md`](references/editing-and-sessions.md).\n- **Cutouts, layers, or SVG**: transparent PNG cutouts/stickers, multi-layer PNG decomposition, or layered SVG with editable text → read [`references/assets-layers-svg.md`](references/assets-layers-svg.md).\n- **Brand, packaging, grounding, or 8K**: exact HEX colors, 3D packaging wrap, font matching, multilingual localization, dielines, web-search/video/PDF grounding, CAD/storyboard splits, or upscaling → read [`references/brand-and-grounding.md`](references/brand-and-grounding.md).\n- **Fixing a broken output**: drift, remnants, shifted layers, plastic skin, phantom light, or chain softening → read [`references/troubleshooting.md`](references/troubleshooting.md).\n\nIf critical inputs are missing and would force guessing (e.g., exact copy to render on a poster/dieline, target HEX values, aspect ratio for a strict placement, or which reference image plays which role), ask concise clarifying questions before finalizing. Otherwise proceed with sensible defaults and state any assumptions.\n\n**Done when**: Branch(es) identified, every matching reference file read, and target settings chosen.\n\n### 2. Draft the prompt using Core Habits and Foundations\n\nBuild the prompt using [Prompt Foundations](#prompt-foundations) plus any loaded branch formula, applying all five [Core Habits](#core-habits).\n\n- Write visual, layout, lighting, and material instructions in **English** by default (sharpest control), unless the user asks for another prompt language.\n- Keep **exact quoted text** to be rendered inside the image in its target display language (e.g., Chinese headlines, Spanish labels).\n\n**Done when**: Draft prompt applies the branch formula and all five Core Habits with zero untargeted vagueness.\n\n### 3. Verify and deliver\n\nCheck the draft against every item in [Pre-Delivery Checklist](#pre-delivery-checklist). Fix any gap, then output:\n\n1. **Prompt**: Clean, copy-ready prompt block.\n2. **Recommended Nano Banana 3 Settings**: Output mode, resolution, aspect ratio, thinking level, grounding toggle, and reference image role map (if applicable).\n3. **Next-Step Guidance** (only when relevant): e.g., multi-turn sequence plan, 1K mask draft pass, or lock-then-upscale reminder.\n\n**Done when**: Every checklist item passes and prompt + settings are delivered.\n\n---\n\n## Core Habits\n\nApply these across every Nano Banana 3 prompt:\n\n1. **End every edit with a keep clause**: Explicitly name untouched geometry, lighting, camera angle, wardrobe, or prior fixtures, and close with `\"Change nothing else.\"`\n2. **Target one unambiguous element**: Identify by position (`\"the pendant lamp on the left\"`), reference number (`\"image 2\"`), or colored annotation (`\"circled in red\"`). Escalate to a mask whenever surrounding pixels must stay locked.\n3. **Pair tool mode with prompt**: Whenever the caller provides dedicated switches (transparent background, multi-layer PNG, layered SVG, web search, upscaling), enable the mode **and** reinforce it explicitly in the prompt.\n4. **Master → branch → upscale**: Draft natively at `1K–2K`, branch variants in `1–2 hops` from the sharpest approved master (rather than deep edit chains), and upscale to `4K`/`8K` as the final step.\n5. **Favor positive framing**: Describe what should exist (`\"empty cobblestone street\"`) rather than negated scenery (`\"no cars\"`). Reserve negatives for clean exclusions (`\"no logos, no watermarks, no extra text\"`), short photorealism `Avoid:` lists, and explicit removals (`\"remove the mug\"`).\n\n---\n\n## Prompt Foundations\n\n### Narrative scene (default generation formula)\n\nWrite a cohesive narrative scene:\n\n`[Subject] + [Action] + [Location/context] + [Composition] + [Style/specs]`\n\n> *Example*: `\"A matte ceramic espresso cup with a thin gold rim, steam rising from fresh crema, resting solidly on a travertine counter in morning window light. Low angle, cup in the left third with clean space on the right for copy.\"`\n\n### Photographer's brief (photorealism)\n\nSpecify camera, lens, film stock, named light sources, imperfect physical texture, and a tight `Avoid:` list:\n\n> *Example*: `\"Shot on a medium-format 6x7 film camera, 105mm lens, warm 400-speed color negative film, natural window light. Visible skin pores, natural fabric weave, and creases. Avoid: airbrushed skin, HDR, CGI sheen, stock-photo posing.\"`\n\n### Lighting, optics, and style control\n\n- **Lighting & mood**: Direct lighting, surface material, and film cues together to shift campaign mood without changing the subject. Name every active light source (`\"lit only by the amber lamp; no ceiling lights\"`) to stop phantom illumination.\n- **Optics & medium transfer**: From one approved `50mm` anchor shot, shift focal length (`\"24mm low-angle wide\"`, `\"85mm shallow-depth close-up\"`) or medium (`\"editorial risograph screenprint\"`) independently while locking likeness and wardrobe with a keep clause.\n\n---\n\n## Settings & Mode Matrix\n\n| Parameter | Options | When to choose |\n|---|---|---|\n| **Inputs** | Text; multiple images (`PNG`, `JPEG`, `WEBP`, `HEIC`, `HEIF`); video (`MP4`, YouTube URL); `PDF` | Attach numbered references by role; attach media for grounded visuals. |\n| **Output Mode** | Standard / Transparent PNG / Multi-layer PNG / Layered SVG | Turn on dedicated tool mode AND mirror it in prompt text. |\n| **Resolution** | Native `1K`, `2K`; Upscale `2K`, `4K`, `8K` | Draft and mask-edit at `1K–2K`; upscale locked hero assets to `4K`/`8K` last (no prompt needed). |\n| **Aspect Ratio** | 14 presets (`1:1`, `4:5`, `16:9`, `9:16`, `21:9`, ultra-wide/tall) + custom (`2:1`) | Match final placement; keep ratio **unchanged** for cutouts, masks, and layer decomposition. |\n| **Thinking Level** | `minimal` / `medium` (default) / `high` | `minimal`: fast drafts, quick 1K silhouette masks. `medium`: everyday scenes/edits. `high`: dense text, fine detail, complex layouts, curved packaging localization, aligned layer decomposition. |\n| **Grounding** | Gemini world knowledge + Web Search toggle | Enable Web Search for live facts, timings/stats, or real-world visual references; verify facts before publishing. |\n\n---\n\n## Pre-Delivery Checklist\n\nVerify every applicable item before outputting:\n\n- [ ] Written as a cohesive narrative scene with concrete light sources, materials, and composition.\n- [ ] Every edit, restyle, or localization ends with an explicit **keep clause**.\n- [ ] Multi-reference prompts label each reference by number, role, and **what not to copy**.\n- [ ] Every visible text string (headlines, labels, dieline panels, translations) is **exact-quoted** with its role.\n- [ ] Brand colors use exact **HEX codes** (`#1626C7`), not vague color adjectives.\n- [ ] Tool settings (mode, resolution, aspect ratio, thinking level, grounding) are paired with the prompt.\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/ovm-native-mesh/SKILL.md",
+      "blob_sha": "691dc11efd293d0da753263957c3ceed86fa65dc",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-native-mesh/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": "2026-12-19T00:18:51.612Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-native-mesh",
+        "description": "在 Blender 中从空网格逐点建边、挤出面带、按索引桥接与镜像，用编辑模式、BMesh 或 Python 顶点表和 cage.py 落地原生四边面结构（Blender BMesh / Python quad cage building）。"
+      },
+      "excerpt": "---\nname: ovm-native-mesh\ndescription: 在 Blender 中从空网格逐点建边、挤出面带、按索引桥接与镜像，用编辑模式、BMesh 或 Python 顶点表和 cage.py 落地原生四边面结构（Blender BMesh / Python quad cage building）。\n---\n\n# 从第一个顶点到可编辑的面带\n\n按 [参考图](../ovm-native/references/reference.md) 列出解剖标志和对应坐标。先用一套局部坐标。这里取 X 左右、−Y 向前、Z 向上。若草图数组按「横向、垂直、向前」录毫米，导出米制时只换算一次，写成 `(横向, −向前, 垂直) / 1000`。别把深度和高度同时换两次。\n\n## 在编辑模式搭一块面\n\n| 目标 | 动作 | 立即检查 |\n| --- | --- | --- |\n| 放第一个点 | 空白工作副本中新建平面，编辑模式全选，M 合并到中心，移动到标志点 | 从侧视确认 Y，别让所有点停在同一平面 |\n| 画一条线 | 只选末端顶点，逐次 E 挤出并移动。闭环只选首尾两点用 F 连边 | 取消移动后检查是否留下重合挤出。整环 F 会封住开口 |\n| 长出一排面 | 选边段挤出，再单独调整各点的转折和深度。沿已有边铺单格可选四个合适的边界点按 F | 查看共边、法线、面宽和折回。先铺短段，转到斜侧复看 |\n| 接到另一条线 | 标端点、分配段数，用桥接循环边。闭环检查起始错位和扭转 | 沿一条纵线走到底，找出第一个偏离标志的位置 |\n| 补另一半 | 物体原点对准局部对称面，X 镜像启用合并和限位。只将设计中线贴到 X=0 | 中线无双面，唇中和睑缘的开口仍在。保留非对称造型 |\n\n## 用 MCP 结合 `bpy` 在 Blender 中实时编辑模型\n\n建模或修形过程中，推荐直接用 **Blender 界面打开目标 `.blend` 项目**，并通过已配置的 **`blender-official`（9876）** 或 **`blender-community`（9877）** MCP 执行 `bpy` / `bmesh` 代码来实时编辑模型（环境安装与端口配置见 [Blender 双 MCP 指南](../ovm-native/references/blender-mcp.md)）：\n\n- 不仅用于从零铺点起线与改布线，也适用于实时挪点调形、切分/焊接接缝、配置修改器（Mirror / Subdivision / Solidify）、制作与微调形态键（Shape Keys）、调整姿态/相机以及多角度截屏复看。\n- 遇到不确定的 Blender Python API 时，优先查 `blender-official`（或 `blender-community` v2.6+ 的 `bpy_api_lookup`）内建文档工具，避免用错版本参数；大改前先另存版本快照，切回物体模式后再保存磁盘文件；**实时 MCP 会话中严禁调用 `bpy.ops.wm.read_factory_settings` / `read_homefile`**（会断连 MCP 或令视口上下文失效，清场请用 `bpy.data` 内存清理 + `temp_override`）。\n- 如果 Agent 具备 **Computer Use** 能力，可按需配合操作 Blender GUI（如切换视口着色/线框、启用插件或处理界面弹窗），但几何、拓扑与批量修改一律优先使用 MCP 与脚本保证精度和可复现性。\n- 严禁借用社区 MCP 的第三方模型下载或一键 AI 生成 3D 接口来替代原生四边面编辑。\n\n## 用脚本表达同样的动作\n\n[随附脚本](scripts/cage.py) 的 `Cage.row` 返回点索引，`bridge` 连接两排，`mirror_x` 按显式中线生成对侧，`to_object` 创建 Blender 原生网格。开链、闭环、边数不等和共享端点的判断见 [拓扑与分区](../ovm-native/references/topology.md)。\n\n```python\n# 把本技能目录的 scripts/ 加入 sys.path 后，在自己的 Blender 构建脚本里执行\nfrom cage import Cage\n\ng = Cage()\nrim = g.row([(0, 0, 0), (.010, -.002, .004), (.022, 0, .005), (.032, .005, .002)])\nbrow = g.row([(0, .001, .008), (.010, 0, .012), (.022, .002, .014), (.033, .008, .009)])\ng.bridge(rim, brow)                       # 三格，朝 −Y\npair = g.mirror_x([rim[0], brow[0]])     # 只共享两枚中线点\nobj = g.to_object(\"Brow strip\")\n```\n\n- 在既有网格上局部续接时用现有点引用。BMesh 用 `bm.verts.new(co)`、`bm.edges.get((a,b))`、`bm.edges.new((a,b))` 和 `bm.faces.new((a,b,c,d))`。遇到重面或退化先停在该段纠正点序。避免吞掉异常后继续铺。\n- 独立 BMesh 在 `bm.to_mesh(mesh)` 后更新 Mesh 并释放自建 BMesh。编辑模式取 `bmesh.from_edit_mesh(mesh)`，改拓扑后 `bmesh.update_edit_mesh(mesh, destructive=True)`，由 Blender 管理生命周期。增删后按整数索引前更新对应的 `ensure_lookup_table()`。跨步骤优先保留引用和语义分组。\n- `mesh.from_pydata(points, edges, faces)` 可由面推得边，只有导线时显式传入边。写回前确认索引仍对应形态键、权重和接口。局部续接不应重建整件已绑定的网格。\n\n## 离线练习\n\n用新文件名运行（命令里的 `<ovm-native-mesh>` 和 `<ovm-review>` 替换为对应技能所在目录；例如在仓库内是 `skills/ovm-native-mesh`，通过 `npx skills` 安装后在 `.agents/skills/ovm-native-mesh` 或 `~/.agents/skills/ovm-native-mesh`）。脚本只在后台空场景生成一对有厚度的睑缘练习面。四圈依次是内壁、眼裂、眼皮、外眶。按自己的图替换控制点，别把样例比例套到角色上。\n\n```sh\nblender -b --factory-startup --disable-autoexec --python-exit-code 1 \\\n  --python <ovm-native-mesh>/scripts/cage.py -- --out eye.blend\nblender -b --factory-startup --disable-autoexec eye.blend --python-exit-code 1 \\\n  --python <ovm-review>/scripts/check_mesh.py -- --object EyePatch\n```\n\n应得到 128 点、224 边、96 个四边面、两片、64 条边界边。两只眼的内壁深处和眶外圈都刻意敞开，需分别接眼窝与脸颊。示例未建眼球或表情。继续建模时先确认方向和眼尾厚度，再按 [眼口接线](../ovm-head-face/references/face-loops.md) 延伸。验收脚本说明见 [ovm-review](../ovm-review/SKILL.md)。\n",
+      "card": {
+        "title_zh": "Blender原生四边面建模",
+        "purpose_zh": "在 Blender 中从空网格逐点建边、挤出面带、按索引桥接与镜像，用编辑模式、BMesh 或 Python 顶点表和 cage.py 落地原生四边面结构。",
+        "does": [
+          "按参考图列出解剖标志与局部坐标，统一毫米到米制换算",
+          "在编辑模式中合并顶点、挤出边线、铺面、桥接循环边并镜像补全",
+          "通过已配置的 Blender MCP 执行 bpy/bmesh 代码实时编辑模型、修改器、形态键与截屏复看",
+          "用 cage.py 的 Cage.row、bridge、mirror_x、to_object 以脚本生成原生网格",
+          "用 BMesh 或 from_pydata 在既有网格上局部续接并维护索引与引用",
+          "用后台 Blender 命令生成睑缘练习面并运行 check_mesh.py 验收"
+        ],
+        "inputs": [
+          "参考图中的解剖标志与对应坐标",
+          "局部坐标系约定（X 左右、−Y 向前、Z 向上）",
+          "目标 .blend 项目文件",
+          "已配置的 blender-official（9876）或 blender-community（9877）MCP",
+          "Python 顶点表与控制点数据",
+          "cage.py 脚本及 ovm-review 验收脚本"
+        ],
+        "outputs": [
+          "Blender 原生四边面网格对象",
+          "可编辑的面带与镜像对侧结构",
+          "带厚度的睑缘练习面（128 点、224 边、96 四边面、两片、64 边界边）",
+          "网格验收结果",
+          "多角度截屏与版本快照"
+        ],
+        "scenarios": [
+          "从零搭建原生四边面拓扑",
+          "在 Blender 中实时挪点调形与改布线",
+          "用脚本批量生成面带并镜像",
+          "离线练习睑缘建模并验收网格",
+          "在既有绑定网格上局部续接"
+        ],
+        "prerequisites": [
+          "Blender 界面打开目标 .blend 项目",
+          "已配置 blender-official（9876）或 blender-community（9877）MCP",
+          "将本技能目录的 scripts/ 加入 sys.path",
+          "了解 BMesh 与 bpy API，必要时查 bpy_api_lookup 文档",
+          "大改前另存版本快照"
+        ],
+        "limits": [
+          "实时 MCP 会话中严禁调用 bpy.ops.wm.read_factory_settings / read_homefile",
+          "严禁借用社区 MCP 的第三方模型下载或一键 AI 生成 3D 接口替代原生四边面编辑",
+          "示例未建眼球或表情，内壁深处与眶外圈刻意敞开",
+          "局部续接不应重建整件已绑定的网格",
+          "遇到重面或退化先停在该段纠正点序，避免吞掉异常后继续铺",
+          "样例比例不应套用到角色上"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "设计/UI",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "在 Blender 中从空网格逐点建边、挤出面带、按索引桥接与镜像，用编辑模式、BMesh 或 Python 顶点表和 cage.py 落地原生四边面结构"
+          },
+          {
+            "field": "does",
+            "quote": "放第一个点 | 空白工作副本中新建平面，编辑模式全选，M 合并到中心，移动到标志点"
+          },
+          {
+            "field": "does",
+            "quote": "通过已配置的 **`blender-official`（9876）** 或 **`blender-community`（9877）** MCP 执行 `bpy` / `bmesh` 代码来实时编辑模型"
+          },
+          {
+            "field": "does",
+            "quote": "`Cage.row` 返回点索引，`bridge` 连接两排，`mirror_x` 按显式中线生成对侧，`to_object` 创建 Blender 原生网格"
+          },
+          {
+            "field": "does",
+            "quote": "BMesh 用 `bm.verts.new(co)`、`bm.edges.get((a,b))`、`bm.edges.new((a,b))` 和 `bm.faces.new((a,b,c,d))`"
+          },
+          {
+            "field": "does",
+            "quote": "blender -b --factory-startup --disable-autoexec --python-exit-code 1 \\\n  --python <ovm-native-mesh>/scripts/cage.py -- --out eye.blend"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "推荐直接用 **Blender 界面打开目标 `.blend` 项目**，并通过已配置的 **`blender-official`（9876）** 或 **`blender-community`（9877）** MCP 执行 `bpy` / `bmesh` 代码"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "# 把本技能目录的 scripts/ 加入 sys.path 后，在自己的 Blender 构建脚本里执行"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "大改前先另存版本快照，切回物体模式后再保存磁盘文件"
+          },
+          {
+            "field": "limits",
+            "quote": "**实时 MCP 会话中严禁调用 `bpy.ops.wm.read_factory_settings` / `read_homefile`**"
+          },
+          {
+            "field": "limits",
+            "quote": "严禁借用社区 MCP 的第三方模型下载或一键 AI 生成 3D 接口来替代原生四边面编辑。"
+          },
+          {
+            "field": "limits",
+            "quote": "示例未建眼球或表情。"
+          },
+          {
+            "field": "limits",
+            "quote": "局部续接不应重建整件已绑定的网格。"
+          },
+          {
+            "field": "limits",
+            "quote": "遇到重面或退化先停在该段纠正点序。避免吞掉异常后继续铺。"
+          },
+          {
+            "field": "limits",
+            "quote": "按自己的图替换控制点，别把样例比例套到角色上。"
+          },
+          {
+            "field": "outputs",
+            "quote": "应得到 128 点、224 边、96 个四边面、两片、64 条边界边。"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "blender -b --factory-startup --disable-autoexec eye.blend --python-exit-code 1 \\\n  --python <ovm-review>/scripts/check_mesh.py -- --object EyePatch"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/ovm-native/SKILL.md",
+      "blob_sha": "813f263335d04bd269d019b37d9629d424422acc",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-native/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": "2026-12-19T00:18:51.612Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-native",
+        "description": "根据参考图、已有半成品工程或模糊想法在 Blender 中用原生点、边、面从零建模或做局部修形的总工作流。负责上下文自主推断分流、可验证里程碑节点（C0–C3）、读图定坐标、造型判断、拓扑规划，并按需调度前置参考、视觉看板、建网、头部、身体、绑骨与验收技能（Blender native quad character modeling workflow）。"
+      },
+      "excerpt": "---\nname: ovm-native\ndescription: 根据参考图、已有半成品工程或模糊想法在 Blender 中用原生点、边、面从零建模或做局部修形的总工作流。负责上下文自主推断分流、可验证里程碑节点（C0–C3）、读图定坐标、造型判断、拓扑规划，并按需调度前置参考、视觉看板、建网、头部、身体、绑骨与验收技能（Blender native quad character modeling workflow）。\n---\n\n# 从想法或参考图到可编辑控制笼\n\n能看图、读本地文件、运行 Blender 即可开工。下列链接都相对本技能目录（通过 `npx skills` 安装到 `.agents/skills/` 或 `~/.agents/skills/` 后同样有效）。只读当前部位用得上的内容——例如只做单眼时跳过口型、全身和无关配件。使用随附资料完成建模，默认离线。示例角色不作为底模。\n\n> **总原则**：**锁死可验收节点（C0–C3）与原生四边面底线，不把中间战术写死**。根据上下文已有材料与用户意图灵活推进；简单文字澄清直接在对话里快速过 1–2 轮，涉及多图可视化对照、固有色校准、叠图或涂鸦批注时再启用 [ovm-board](../ovm-board/SKILL.md)。\n\n## 技能分工与调度\n\n| 阶段 / 任务 | 对应技能或文档 | 什么时候读 |\n| --- | --- | --- |\n| 项目整理与本地增量看板（按需视觉协作） | [ovm-board](../ovm-board/SKILL.md) | 需整理项目目录（`design/ model/ export/ work/ board/`），或需在浏览器里核色、多图等高叠图、纯黑剪影/白模 Draw-Over 涂鸦与红标批注时启用 |\n| 冷启动收敛与工程参考图（可选前置） | [ovm-refsheet](../ovm-refsheet/SKILL.md) | 只有模糊想法/零散参考图需探索收敛，或只有单张立绘、缺少正/侧/背工程视图、需跨风格/头身比转译、或需白模渲染反哺 Paint-Over 时启用 |\n| 跨平台环境探测与命令避坑（按需） | [environment.md](references/environment.md) | 首次配置、`blender` / `python` 找不到、Windows PowerShell 5.1 编码/策略报错或 Git Bash 路径异常时查阅 |\n| Blender 双 MCP 配置与实时编辑 | [blender-mcp.md](references/blender-mcp.md) | 引导用户安装 `blender-official`（9876）与 `blender-community`（9877），用 Blender 打开目标项目结合 MCP + `bpy` 实时编辑模型 |\n| 读图与坐标约束 | [reference.md](references/reference.md) | 从单图、设定表或多视图提取锚点、深度线索与不确定区 |\n| 造型判断与隔离 | [judgment.md](references/judgment.md) | 判断失真来自视角、比例、体积、拓扑还是附件 |\n| 拓扑与分区规则 | [topology.md](references/topology.md) | 规划开口、面带、桥接、镜像、极点与封口 |\n| 原生网格操作与脚本 | [ovm-native-mesh](../ovm-native-mesh/SKILL.md) | 从空网格放点、连线、铺面、桥接、镜像或用 `cage.py` 落地 |\n| 头部、五官与角色面型 | [ovm-head-face](../ovm-head-face/SKILL.md) | 颅面后脑、眼口环线、耳根毛发，以及猫科/动漫/长吻/Q 版面型 |\n| 身体、手足尾与服装 | [ovm-body-wardrobe](../ovm-body-wardrobe/SKILL.md) | 双足躯干与关节、手掌兽爪、尾巴、分层衣物与接触防穿插 |\n| 关节布线、绑骨权重与动态形变 | [ovm-rig-deform](../ovm-rig-deform/SKILL.md) | 深层关节折叠布线、局部增减线与极点、骨轴与蒙皮权重、姿势修正（含四足/多肢/有翼）与 `pose_audit.py` 动态体检 |\n| 视觉对照与分级验收 | [ovm-review](../ovm-review/SKILL.md) | 按 C1–C3 分级验收、Draw-Over 涂鸦/红标回控制笼、`check_mesh.py` 自动质检 |\n| 手动建模与角色设计导师 | [ovm-teach](../ovm-teach/SKILL.md) | 用户明确想自己学手动建模、拓扑/绑骨或角色设计原理时，用主工程安全副本或微型练习场跨会话带练 |\n\n---\n\n## 一、先静默推断上下文，再按现状自然分流\n\n不要机械照本宣科盘问。先观察对话与当前目录里**已经有什么**，只问最关键的缺口（默认先在对话里轻快确认，不必一开始就启动看板）：\n\n1. **环境与模式确认**：\n   - 确认本地 `blender` 与 Python/双 MCP（`blender-official` 9876 / `blender-community` 9877）可用情况（遇到 Windows/Unix 路径或 Shell 兼容问题查 [environment.md](references/environment.md)）；尚未配置且用户希望实时交互时，按 [Blender 双 MCP 指南](references/blender-mcp.md) 征得同意后协助安装；未启用 MCP 时也可全程用本地 `bpy`/`bmesh` 离线脚本完成。\n   - 若用户明确想自己动手学建模或角色设计，直接转入 [ovm-teach](../ovm-teach/SKILL.md) 在独立学习目录中带练。\n2. **若目录里已有工程或半成品素材**：\n   - 先梳理现有 `.blend`、参考图与渲染现状；**若文件较散乱，主动询问是否需要先整理目录**（征得同意后再整理，绝不擅自搬删用户原文件）。\n   - 与用户决策下一步是**接着做、局部修形（锁保护区）、局部回退重锁大形，还是仅做质检**，直接切入对应里程碑节点（无需从头走 C0）。\n3. **若为新建任务，按参考材料清晰度自然漏斗分流**：\n   - **目标用途与渲染风格前置**：哪怕材质/UV/Shader 生产放在 C3 之后，也应在开建前在对话里确认**目标渲染风格（如三渲二 NPR / 半写实 PBR / 风格化）与最终用途（直播实时面捕 / 游戏引擎 / 静态渲染 / 3D 打印）**——它们会直接决定脸部曲面、头发分片、关节与面数策略。\n   - **有可直接照建的完整三视图**（且不改风格/头身比）：无需绕路补图或强制重做低模，确认用途与盲区假设后，直接推荐走**原生低密控制笼渐进细化**（直接从 C1 推进到 C2/C3）。\n   - **没有完整三视图，但有单张立绘（或需跨风格/改头身比）**：转入 [ovm-refsheet](../ovm-refsheet/SKILL.md)，让用户决定是打磨完整三视图、白模够用即放行，还是走混合白模先行（多参考解耦 / SVG 轮廓与硬边花纹蓝图 / 白模渲染反哺 Paint-Over）。\n   - **连立绘也没有（只有零散参考或纯模糊想法）**：转入 [ovm-refsheet](../ovm-refsheet/SKILL.md) 的冷启动收敛流程——先在对话里快速澄清，描述很模糊时主动结合搜索、识图或草图给出 **2–3 个具象方向**让用户挑改，收敛出 `design/spec.md` 与参考板后再进建模。\n\n---\n\n## 二、可验证节点（C0–C3）与双路径推进\n\n每个节点内部由 Agent **自主闭环迭代**（写脚本/MCP 编辑 → 多机位渲染自检 → 修正，2–3 轮后再汇报，避免每改几个点就打断用户），**只在关键节点停下来请用户拍板**（涉及多图对照、核色、叠图或涂鸦时推上同一个 [ovm-board](../ovm-board/SKILL.md)）：\n\n| 节点 | 过关标准（只锁出口，不锁死手段） | 开放战术与对应技能 |\n| --- | --- | --- |\n| **C0 · 设定与路线对齐** | 目标渲染风格/用途、`design/spec.md`、盲区处理、冲突时「以谁为正」清晰 | 对话快速确认；多图/核色时挂 [ovm-board](../ovm-board/SKILL.md)；缺图或冷启动走 [ovm-refsheet](../ovm-refsheet/SKILL.md) |\n| **C1 · 形体与比例锁定** | 正/侧/背正交 + 对齐原画的 3/4 主视角 + 纯黑剪影站得住，经用户叠图/Draw-Over 认可 | **路线 A（已有清晰三视图）**：直接用 [ovm-native-mesh](../ovm-native-mesh/SKILL.md) 起低密度原生四边面控制笼渐进细化，无需推倒重做；<br>**路线 B（无三视图 / 跨画风 / 强试错）**：先用低模 Blockout（可配 SVG 剪影/硬边花纹对齐）快速迭代锁形，定型后冻结为 `*_Blockout_Ref` 模具（可按需导出白模图反哺 Paint-Over），再沿模具清书四边面 |\n| **C2 · 净体拓扑过检** | 净头与净身体全四边面底笼成立、眼口/耳根/关节接缝干净、`check_mesh.py` 无致命几何问题 | [ovm-head-face](../ovm-head-face/SKILL.md) + [ovm-body-wardrobe](../ovm-body-wardrobe/SKILL.md) + [ovm-review](../ovm-review/SKILL.md) |\n| **C3 · 服饰分层与动态过检** | 独立分层衣物、发束与装备无穿插；若需动起来，极限姿、`check_mesh.py` 与 `pose_audit.py` 通过 | [ovm-body-wardrobe](../ovm-body-wardrobe/SKILL.md) + [ovm-rig-deform](../ovm-rig-deform/SKILL.md) + [ovm-review](../ovm-review/SKILL.md) |\n\n### 关键中途变更处理规则（防低模被逼成高模、防大改牵连全局）\n\n- **低模期发型/局部表现分歧（如发片 vs 集合体块）**：C1 白模期将头发与净头物理分离，头发仅作轻量轮廓占位并显式告知用户；若用户对发型做法有明确关切，**不要把整套低模提前拖进高模**，而是单独把「发型策略（整块体量 / 独立发片 / 混合分层）」拎出来决策，必要时只对一撮代表性刘海/后脑做 1 个极简局部切片试样确认方向，其余部位继续低模快跑。\n- **中途调整脸型或身体轮廓（按改动半径隔离）**：\n  - 尚在 C1 阶段：直接接收看板 Draw-Over 涂鸦大刀阔斧调截面重过 C1；\n  - 已进 C2/C3 精拓扑或穿衣后：**微调**则锁保护区（保留眼口环线与拓扑流）局部拉点或 Lattice 联动外层；**大幅改头身比或换脸型**则另存备份，仅将受影响的局部（如仅头部，不动躯干）退回 C1 级重锁形体后再续接。\n\n---\n\n## 三、选面型与实操主线\n\n| 图中能看到的结构 | 本轮读什么 |\n| --- | --- |\n| 人的鼻唇颏，包括只有兽耳的人脸 | [动漫人脸](../ovm-head-face/references/anime-human.md) |\n| 鼻下分成两瓣，短吻融入双颊，完整猫科兽面 | [猫科兽人](../ovm-head-face/references/feline-kemono.md) |\n| 口鼻向前延伸，有明显吻背、侧壁和下颌底 | [长吻兽面](../ovm-head-face/references/long-muzzle.md) |\n| 大头短肢、图形化五官或玩偶 | 在所选面型上叠加 [Q 版比例](../ovm-head-face/references/chibi.md) |\n| 看不清面型或混合设计 | 用 [造型判断](references/judgment.md) 先做两条低密度侧线，按可见证据选。局部可分别处理 |\n\n具体建网与迭代纪律：\n\n1. **定大形与参考约束**　按 [造型判断](references/judgment.md)、[读图与测量](references/reference.md) 与 [颅顶到颈根](../ovm-head-face/references/cranium.md) 确立重心、头胸骨盆朝向、负形与横截面；单图缺失的深度与背面写成可回退假设。\n2. **原生建网与实时编辑**　用 [原生网格操作](../ovm-native-mesh/SKILL.md) 与 [拓扑与分区](references/topology.md) 放点、连链、铺面、桥接与镜像（走路线 B 时，以锁定的 `*_Blockout_Ref` 为空间体积参考清书四边面）。优先通过 `blender-official`（9876）/ `blender-community`（9877）结合 `bpy`/`bmesh`、修改器、形态键实时编辑（有 Computer Use 能力时按需配合 GUI，无 MCP 时退回离线脚本）。严禁导入成品、一键 AI 生成 3D、体素重构或用遮挡掩盖裂缝。\n3. **分部位推进**　头部先净头成立再加耳根与分层毛束（[ovm-head-face](../ovm-head-face/SKILL.md)）；全身先净身体再做分层服装与接触区（[ovm-body-wardrobe](../ovm-body-wardrobe/SKILL.md)）；涉及深层关节折叠、绑骨权重、姿势修正或非人运动链转入 [ovm-rig-deform](../ovm-rig-deform/SKILL.md)。只建用户要求的范围。\n4. **另存副本与分级验收**　每个关键节点另存 `.blend` 副本，按 [ovm-review](../ovm-review/SKILL.md) 回看同机位正/斜/侧/背/纯黑剪影与线框并执行对应级别质检（C2/C3 跑 `check_mesh.py`，涉绑定跑 `pose_audit.py`），清晰说明哪些结构是推断、哪些状态已测。**UV、贴图绘制、Shader 材质生产与引擎成片流程留在 C3 之后按另外需求处理。**\n",
+      "card": {
+        "title_zh": "Blender原生角色建模工作流",
+        "purpose_zh": "根据参考图、半成品工程或模糊想法，在 Blender 中用原生点、边、面从零建模或局部修形，按 C0–C3 里程碑推进并调度相关技能。",
+        "does": [
+          "静默推断上下文并按现状分流：已有工程、完整三视图、单张立绘或模糊想法",
+          "锁定 C0–C3 可验收节点，节点内自主闭环迭代，关键节点请用户拍板",
+          "读图定坐标、造型判断与拓扑规划，按面型选择对应参考",
+          "用原生点、边、面放点、连链、铺面、桥接与镜像，支持 MCP 实时编辑或离线脚本",
+          "分部位推进头部、身体、服装与绑骨，按需调度前置参考、看板、验收等技能",
+          "每个关键节点另存 .blend 副本，按级别执行 check_mesh.py 与 pose_audit.py 质检"
+        ],
+        "inputs": [
+          "参考图（三视图、单张立绘或零散参考）",
+          "已有 .blend 工程或半成品素材",
+          "模糊想法与用户意图",
+          "目标渲染风格与最终用途（如三渲二、PBR、游戏引擎、3D 打印）",
+          "本地 Blender 与 Python 环境，可选双 MCP"
+        ],
+        "outputs": [
+          "可编辑的原生四边面控制笼模型",
+          "各关键节点的 .blend 副本",
+          "design/spec.md 设定文档",
+          "多机位渲染自检图与纯黑剪影",
+          "质检结果（check_mesh.py、pose_audit.py）"
+        ],
+        "scenarios": [
+          "从完整三视图直接起低密度原生四边面控制笼并渐进细化",
+          "只有单张立绘或需跨风格转译时先补工程参考图",
+          "只有模糊想法时冷启动收敛出设定与参考板",
+          "对已有半成品工程做局部修形、回退重锁大形或仅做质检",
+          "角色头部、身体、服装分层与绑骨动态形变建模"
+        ],
+        "prerequisites": [
+          "能看图、读本地文件、运行 Blender",
+          "本地 blender 与 Python 可用，可选配置 blender-official（9876）与 blender-community（9877）双 MCP",
+          "开建前确认目标渲染风格与最终用途",
+          "使用随附资料完成建模，默认离线"
+        ],
+        "limits": [
+          "严禁导入成品、一键 AI 生成 3D、体素重构或用遮挡掩盖裂缝",
+          "UV、贴图绘制、Shader 材质生产与引擎成片流程留在 C3 之后按另外需求处理",
+          "只建用户要求的范围，只读当前部位用得上的内容",
+          "整理目录需征得同意，绝不擅自搬删用户原文件",
+          "示例角色不作为底模"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "设计/UI",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "根据参考图、已有半成品工程或模糊想法在 Blender 中用原生点、边、面从零建模或做局部修形的总工作流。"
+          },
+          {
+            "field": "does",
+            "quote": "先观察对话与当前目录里**已经有什么**，只问最关键的缺口"
+          },
+          {
+            "field": "does",
+            "quote": "每个节点内部由 Agent **自主闭环迭代**（写脚本/MCP 编辑 → 多机位渲染自检 → 修正，2–3 轮后再汇报，避免每改几个点就打断用户），**只在关键节点停下来请用户拍板**"
+          },
+          {
+            "field": "does",
+            "quote": "用 [原生网格操作](../ovm-native-mesh/SKILL.md) 与 [拓扑与分区](references/topology.md) 放点、连链、铺面、桥接与镜像"
+          },
+          {
+            "field": "does",
+            "quote": "每个关键节点另存 `.blend` 副本，按 [ovm-review](../ovm-review/SKILL.md) 回看同机位正/斜/侧/背/纯黑剪影与线框并执行对应级别质检（C2/C3 跑 `check_mesh.py`，涉绑定跑 `pose_audit.py`）"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "能看图、读本地文件、运行 Blender 即可开工。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "确认本地 `blender` 与 Python/双 MCP（`blender-official` 9876 / `blender-community` 9877）可用情况"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "使用随附资料完成建模，默认离线。示例角色不作为底模。"
+          },
+          {
+            "field": "limits",
+            "quote": "严禁导入成品、一键 AI 生成 3D、体素重构或用遮挡掩盖裂缝。"
+          },
+          {
+            "field": "limits",
+            "quote": "**UV、贴图绘制、Shader 材质生产与引擎成片流程留在 C3 之后按另外需求处理。**"
+          },
+          {
+            "field": "limits",
+            "quote": "只建用户要求的范围。"
+          },
+          {
+            "field": "limits",
+            "quote": "若文件较散乱，主动询问是否需要先整理目录**（征得同意后再整理，绝不擅自搬删用户原文件）"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "尚未配置且用户希望实时交互时，按 [Blender 双 MCP 指南](references/blender-mcp.md) 征得同意后协助安装"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "每个关键节点另存 `.blend` 副本"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "未启用 MCP 时也可全程用本地 `bpy`/`bmesh` 离线脚本完成。"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/ovm-refsheet/SKILL.md",
+      "blob_sha": "d5261079ea510fd13271292f721a068c5a7503e4",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-refsheet/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": "2026-12-19T00:18:51.612Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-refsheet",
+        "description": "面向 3D 建模前置的冷启动探索与工程参考图编排技能：当用户只有模糊想法、零散参考图，或只有单张角色/装备立绘缺少三视图时，协助收敛目标渲染风格、头身比与规格单，并由用户与 Agent 灵活选择完整打磨三视图、白模够用即放行，或混合白模先行（多参考解耦、SVG 轮廓与硬边花纹蓝图、3D 白模渲染反哺 Paint-Over）路线（3D modeling turnaround, cold-start concept discovery, orthographic reference sheet, SVG blueprint & 3D-first paint-over）。"
+      },
+      "excerpt": "---\nname: ovm-refsheet\ndescription: 面向 3D 建模前置的冷启动探索与工程参考图编排技能：当用户只有模糊想法、零散参考图，或只有单张角色/装备立绘缺少三视图时，协助收敛目标渲染风格、头身比与规格单，并由用户与 Agent 灵活选择完整打磨三视图、白模够用即放行，或混合白模先行（多参考解耦、SVG 轮廓与硬边花纹蓝图、3D 白模渲染反哺 Paint-Over）路线（3D modeling turnaround, cold-start concept discovery, orthographic reference sheet, SVG blueprint & 3D-first paint-over）。\n---\n\n# 从模糊想法或单张立绘到可建模参考包\n\n本技能负责把用户的**模糊创意、零散参考图，或单张角色/服饰/装备立绘**，收敛成足以支撑 [ovm-native](../ovm-native/SKILL.md) 开工的规格单（`design/spec.md`）与参考图包。本技能是开放式编排层：**不写死单一流水线，也不把强模型的观察与搜索/绘图能力锁死在固定表单里**——只守住 3D 建模底线与可验收节点，将具体生图提示词编译按需委托给底层通用 prompting skill（如 [ovm-imgen-gpt-image](../ovm-imgen-gpt-image/SKILL.md)、[ovm-imgen-nano-banana](../ovm-imgen-nano-banana/SKILL.md) 或环境中的其他生图/矢量工具）。\n\n## 核心不变量（硬底线）\n\n1. **按需对话，视觉上板**：纯文字意图澄清、冷启动摸方向、确认用途与目标渲染风格时，**直接在对话里快速过 1–2 轮**，不必事事开看板；一旦涉及原图核色、多图并排对比、头身比对齐或需要用户在图上打红标/涂鸦，再启用 [ovm-board](../ovm-board/SKILL.md)。\n2. **默认工程视图口径与「最优先之正」**：生成工程视图时默认正交无透视、中性站姿（A-Pose 或展开姿态）、平光无强影、清晰轮廓与固有色边界。开工前必须明确**冲突优先级（Source of Truth）**——常见约定为「五官神态与魅力以原立绘为正，比例、厚度与背面挂接以正交图/素体为辅」。\n3. **把打磨深度与路线交回用户判断（不强迫死磕精绘三视图）**：完整精绘三视图并非进 Blender 的唯一前提，按素材清晰度与用户偏好在三类路线间自由选择：\n   - **路线 1 · 完整工程三视图定稿（L2）**：适合需要完整 2D 设定存档、或立绘清晰易一次直出的场景。\n   - **路线 2 · 白模够用即放行（L1，建模推荐默认）**：三视图只要**头身比、正/侧/背大剪影、背面盲区结构与解剖左右**成立即刻进 Blender 起白模；像侧视多一根手指、腰包少一条带子等原立绘已画清的小错，直接写进 `design/spec.md` 以原立绘为正，不再反复抽卡死磕。\n   - **路线 3 · 混合白模先行（Blockout-First）**：当原立绘为强透视/兽人/跨画风转译或 2D 生图连续漂移时，由 Agent 自主组合手段——按职责解耦多张参考图（体形/脸型/服饰/花纹各司其职）、**直接用 SVG 画出精准正/侧轮廓与硬边花纹色块蓝图**（尤其适合二次元/兽人硬边花纹与装备剪影，快速找形找花纹），先在 Blender 搭白模锁形，再拿白模正交渲染图反哺生图做 Paint-Over 细化。\n4. **补盲区，不擅自重设计**：立绘已清晰表达的身份 DNA 保持锁定；看不清或未画出的结构（背面、遮挡层、厚度、接缝、对称性）必须显式化并交用户拍板或标为可改推断。跨比例/跨风格转译时显式写明「保留哪些锚点、简化哪些细节」。\n5. **单一增量看板、通道隔离与双确认门禁**：全程仅维护唯一的 `board/workspace.json`（后续轮次用 `board.py patch` 沿主轴横向往右追加）；**`checks` 仅用于 Agent → User，`annotations` / `sketches` 仅留给 User → Agent（严禁 Agent 预填红标）**；首次调用生图前与每轮修改重绘前均须获用户确认。\n\n## 按需查阅的参考文档（非封闭参考，按任务加载）\n\n| 何时查阅 | 文档 | 用途 |\n| :--- | :--- | :--- |\n| 项目整理、原图核色、多图等高对比与 Draw-Over 验收看板 | [ovm-board](../ovm-board/SKILL.md) | 维护开放目录（`design/ model/ export/ work/ board/`）与唯一 `board/workspace.json`，按需用 `serve` / `patch` 视觉协作 |\n| 需确定目标 3D 美术风格、渲染取向、头身比或跨比例转译 | [style-and-proportion-lexicon.md](references/style-and-proportion-lexicon.md) | 非封闭的 3D 风格谱系（二游细分/兽人细分/PBR/Q版）、头身比梯度与跨比例转译原则 |\n| 角色含复杂服装分层、铠甲、冷热兵器、现代机能或科幻硬表面装备 | [garment-gear-lexicon.md](references/garment-gear-lexicon.md) | 非封闭的服饰/装备/武器词表与 2D 立绘常隐藏的 3D 挂载结构透镜 |\n| 固化 `design/spec.md`、选择 L1/L2/混合路线（含 SVG 蓝图与 3D 反哺）或做建模验收 | [ref-spec-and-qa.md](references/ref-spec-and-qa.md) | 规格单结构、L1/L2 分级放行、SVG 轮廓与硬边花纹战术、3D 白模 Paint-Over 闭环与自检清单 |\n\n> 以上词表均为 **non-closure（开放非封闭）坐标系**。不要机械背诵套用——遇到混合风格或未收录题材时，直接组合或用可肉眼核验的视觉语言描述。\n\n---\n\n## 工作流（上下文自主判断 + 可验证收敛）\n\n### 1. 静默观察上下文，按「冷启动 / 单立绘 / 多参考」自然对齐（C0）\n\n不要抛机械问卷。先推断对话和目录里已有哪些素材，只针对缺口一次性推进：\n\n- **分支 A · 冷启动（只有模糊想法或零散参考图）**：\n  1. 先在对话里快速确认大方向：**用途与目标渲染风格**（三渲二 NPR / 半写实 PBR / 直播 / 游戏 / 3D 打印）、大致物种/气质与手头有无任何喜欢的参考图。\n  2. 若用户形容得很模糊，**主动结合搜索、识图或风格词表**帮用户锚定具象视觉特征，整理出 **2–3 个清晰可对比的方向**（含风格、头身比、核心识别点，必要时附极简 SVG 剪影/花纹草图或生图概念锚图）让用户圈选或魔改——**不要连续多轮抛空白开放问题让用户写作文**。\n  3. 方向收敛、出现可视化图片后，再按需启动 `ovm-board` 核色并固化 `design/spec.md`。\n- **分支 B · 已有单张立绘（或有图但需转风格/补盲区）**：\n  1. 静默勘察环境里可用的生图/矢量能力（[ovm-imgen-gpt-image](../ovm-imgen-gpt-image/SKILL.md)、[ovm-imgen-nano-banana](../ovm-imgen-nano-banana/SKILL.md)、本地生图、SVG 绘图等）与立绘的 3–5 个最要紧建模盲区（背面与穿出接口、遮挡层、侧面深度、解剖左右、末端计数与嵌合/独立装备）。\n  2. 先在对话或直接通过 `ovm-board`（立绘核色 + 3–6 条带 `anchor` 的 `checks`，**`annotations` 留空**）确认四件事：**① 读图理解与固有色**、**② 目标渲染风格/用途与头身比**、**③ 手头是否还有额外体形/脸型/装备参考图**、**④ 想走哪档路线**（完整打磨三视图 L2 / 白模够用即放行 L1 / 混合白模先行 + 可选 SVG 蓝图与 Paint-Over）以及生图执行方式。\n\n**Done when（C0 前置对齐）**：已摸清环境能力，用户已认可核心设定（或方向）、目标渲染风格/头身比、冲突优先级与推进路线。**未获确认前，严禁擅自调用付费生图工具。**\n\n---\n\n### 2. 冻结轻量规格单（`design/spec.md`）\n\n按 [ref-spec-and-qa.md](references/ref-spec-and-qa.md) 在 `design/spec.md` 写入可核验的轻量规格单：\n- **Locked Identity**：物种/神态、配色层级（附核定 HEX）、关键花纹分区、关键计数（发髻/指/趾）、特殊肢体与嵌合接口、核心服饰/武器重点。\n- **Target 3D Style, Rendering & Proportion**：目标渲染风格与用途、头身比、体型/站姿；跨风格/跨比例转译的保留项与简化项。\n- **Resolved Gaps, Source of Truth & Reference Roles**：盲区决定、冲突时「以谁为正」，以及多参考图各自的职责分工（谁控比例/脸型、谁控花纹/服饰）。\n- **Route & Sheet Contract**：用户选定的路线（L2 完整三视图 / L1 白模够用 / 混合白模先行）与正交/姿态约定。\n\n> 若选定 **混合白模先行（路线 3）**，冻结 `design/spec.md`（并可选先出 SVG 剪影/硬边花纹蓝图）后即可直接转入 [ovm-native](../ovm-native/SKILL.md) 搭 C1 白模；待白模锁形后按需回到第 3 步用白模渲染图反哺 Paint-Over。\n\n---\n\n### 3. 按选定战术产出参考图（生图 / SVG 蓝图 / 白模反哺）\n\n1. **走生图路线时**：读取对应下层 prompting skill（如 [ovm-imgen-gpt-image](../ovm-imgen-gpt-image/SKILL.md) 或 [ovm-imgen-nano-banana](../ovm-imgen-nano-banana/SKILL.md)），严格遵守其原生语法、参数矩阵与 Checklist，结合「原立绘视觉细节 + 聊天结论 + `design/spec.md`」编译 Prompt；默认一步直出三视图，结构崩坏再切两步法（若为白模反哺阶段，以 Blender 正/侧/背白模图锁死比例做 Paint-Over）。仅输出 Prompt 模式直接交付后结束；自动生图模式保存到 `design/` 进入第 4 步。\n2. **走 SVG 混合路线时**（Agent 自主按需采用）：对需要精准比例包络、硬边毛色/花纹分区或硬表面装备/衣片剪影的对象，直接生成干净正交 SVG 蓝图存入 `design/`（必要时叠在原立绘/参考图上自检校准），既可直接挂 `ovm-board` 确认，也可直接辅助白模起形与花纹对齐。\n\n---\n\n### 4. 按选定档位自检、增量看板验收与早止损（自动生图/出图模式）\n\n结合「原立绘 + 聊天上下文 + `design/spec.md`」综合核查身份/花纹/服饰装备、正交水平对齐、解剖左右与指趾/接口硬伤（细则见 [ref-spec-and-qa.md](references/ref-spec-and-qa.md)），然后按用户选定的档位严格把关：\n\n- **增量更新同一看板并停下确认**：用 `board.py patch board/workspace.json board/patch.json --project-dir .` 将本版视图追加到主轴右侧，把最关键的 3–6 条自检发现写入带 `anchor` 的 `checks`（**严禁预填 `annotations`**），启动 `serve` 等用户确认。\n- **L1（白模够用）快速放行**：只要大形、头身比、背面盲区与解剖左右成立，主动建议把原图已清晰的局部细节小错记入 `design/spec.md` 直接进 Blender 搭白模，避免陷入无意义的 2D 重抽内耗。\n- **修改前必复述 + 2 轮止损**：用户提出修改意见后先复述改动清单再重绘；若 2D 生图连续 2 轮仍漂移越修越糊，果断建议切 **混合白模先行（先 3D 锁形再反哺 Paint-Over）**。\n\n**Done when**：当前参考包已满足选定路线的开工门槛并获用户认可（可顺畅转入 [ovm-native](../ovm-native/SKILL.md)），或用户决定中止并已记录剩余假设。\n",
+      "card": {
+        "title_zh": "3D建模参考图编排",
+        "purpose_zh": "把模糊创意、零散参考图或单张角色/装备立绘，收敛为可支撑3D建模的规格单与参考图包，并让用户选择三视图打磨、白模放行或混合白模先行路线。",
+        "does": [
+          "按冷启动、单立绘、多参考三种情况对齐用途、渲染风格、头身比与冲突优先级",
+          "冻结轻量规格单，记录锁定身份、目标风格比例、盲区决定与参考图职责",
+          "按用户选定路线产出参考图：完整三视图、白模够用或混合白模先行",
+          "混合路线下用SVG绘制正交轮廓与硬边花纹蓝图，或由白模渲染反哺Paint-Over",
+          "通过增量看板提交自检发现并等待用户确认，修改前复述改动清单",
+          "连续两轮生图漂移时建议切换白模先行路线止损"
+        ],
+        "inputs": [
+          "用户的模糊创意或零散参考图",
+          "单张角色、服饰或装备立绘",
+          "用途与目标渲染风格、头身比、推进路线等用户确认信息",
+          "环境中的生图或矢量工具能力"
+        ],
+        "outputs": [
+          "design/spec.md 轻量规格单",
+          "design/ 下的参考图或SVG蓝图",
+          "board/workspace.json 增量看板与带anchor的checks",
+          "可转入ovm-native开工的参考包"
+        ],
+        "scenarios": [
+          "只有模糊想法，需要先收敛3D美术方向与头身比",
+          "已有单张立绘，需要补背面、遮挡层、厚度等建模盲区",
+          "需要完整2D设定存档的三视图定稿",
+          "只需白模够用即放行，避免2D反复重抽",
+          "强透视、兽人或跨画风转译时采用白模先行再Paint-Over"
+        ],
+        "prerequisites": [
+          "用户已认可核心设定、目标渲染风格、头身比、冲突优先级与推进路线",
+          "首次调用生图前与每轮修改重绘前须获用户确认",
+          "按需加载ovm-board、风格词表、服饰装备词表与规格验收参考文档",
+          "走生图路线时需读取对应下层prompting skill"
+        ],
+        "limits": [
+          "不写死单一流水线，具体生图提示词编译委托给底层通用prompting skill",
+          "checks仅用于Agent到User，annotations与sketches仅留给User到Agent，严禁Agent预填红标",
+          "未获确认前严禁擅自调用付费生图工具",
+          "补盲区不擅自重设计，看不清的结构须显式化并交用户拍板",
+          "词表为开放非封闭坐标系，不机械套用"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "设计/UI",
+          "图像",
+          "产品规划",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "本技能负责把用户的**模糊创意、零散参考图，或单张角色/服饰/装备立绘**，收敛成足以支撑 [ovm-native](../ovm-native/SKILL.md) 开工的规格单（`design/spec.md`）与参考图包。"
+          },
+          {
+            "field": "does",
+            "quote": "按素材清晰度与用户偏好在三类路线间自由选择"
+          },
+          {
+            "field": "does",
+            "quote": "按 [ref-spec-and-qa.md](references/ref-spec-and-qa.md) 在 `design/spec.md` 写入可核验的轻量规格单"
+          },
+          {
+            "field": "does",
+            "quote": "直接用 SVG 画出精准正/侧轮廓与硬边花纹色块蓝图"
+          },
+          {
+            "field": "does",
+            "quote": "用 `board.py patch board/workspace.json board/patch.json --project-dir .` 将本版视图追加到主轴右侧"
+          },
+          {
+            "field": "does",
+            "quote": "若 2D 生图连续 2 轮仍漂移越修越糊，果断建议切 **混合白模先行（先 3D 锁形再反哺 Paint-Over）**"
+          },
+          {
+            "field": "inputs",
+            "quote": "当用户只有模糊想法、零散参考图，或只有单张角色/装备立绘缺少三视图时"
+          },
+          {
+            "field": "outputs",
+            "quote": "全程仅维护唯一的 `board/workspace.json`"
+          },
+          {
+            "field": "scenarios",
+            "quote": "当原立绘为强透视/兽人/跨画风转译或 2D 生图连续漂移时"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "**未获确认前，严禁擅自调用付费生图工具。**"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "首次调用生图前与每轮修改重绘前均须获用户确认。"
+          },
+          {
+            "field": "limits",
+            "quote": "**`checks` 仅用于 Agent → User，`annotations` / `sketches` 仅留给 User → Agent（严禁 Agent 预填红标）**"
+          },
+          {
+            "field": "limits",
+            "quote": "补盲区，不擅自重设计"
+          },
+          {
+            "field": "limits",
+            "quote": "以上词表均为 **non-closure（开放非封闭）坐标系**。"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "在 `design/spec.md` 写入可核验的轻量规格单"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "直接生成干净正交 SVG 蓝图存入 `design/`"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/ovm-review/SKILL.md",
+      "blob_sha": "783e80561b963e32e7dbc639ae3d94a376652b99",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-review/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card model request failed",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-review",
+        "description": "验收与诊断 Blender 角色模型：按里程碑（C1 白模大形 / C2 净体清书 / C3 服饰与动态）分级验收，承接本地看板的 Draw-Over 涂鸦与红标批注落回控制笼，从俯视轮廓区分头壳与发束变化，并运行 check_mesh.py 检查控制笼与视口求值的开边、非流形、孤立点、翻面和变形质量（visual review, Draw-Over & Blender mesh QA）。"
+      },
+      "excerpt": "---\nname: ovm-review\ndescription: 验收与诊断 Blender 角色模型：按里程碑（C1 白模大形 / C2 净体清书 / C3 服饰与动态）分级验收，承接本地看板的 Draw-Over 涂鸦与红标批注落回控制笼，从俯视轮廓区分头壳与发束变化，并运行 check_mesh.py 检查控制笼与视口求值的开边、非流形、孤立点、翻面和变形质量（visual review, Draw-Over & Blender mesh QA）。\n---\n\n# 视觉对照、分级验收与网格体检\n\n本技能负责两件相互独立但必须成对匹配的检查：**视觉相似度 / Draw-Over 红线回溯** 与 **网格拓扑自动体检**。技术检查通过、参考相似度合格、用户认可三件事必须分开报告，不能互相替代。\n\n## 一、按建模节点分级验收（避免错阶段死扣细节）\n\n| 所处节点 | 视觉验收重点 | 客观脚本要求 |\n| --- | --- | --- |\n| **C1 · 形体与比例锁定**（低模 Blockout 或初版控制笼） | 只审**头身比、纯黑剪影可读性、正/侧/背体量与对齐原画的 3/4 主视角魅力**；确认头发占位与净头是否分离、有无透视木偶感 | **不对临时 Blockout 白模强卡 `check_mesh.py` 拓扑红线**；若走直接渐进控制笼路线，可顺手做轻量自检 |\n| **C2 · 净体拓扑定型**（清书全四边面） | 净头/净身正、斜、侧、顶、斜后多机位 + 线框对照原画与锁定的白模模具，检查眼口、耳根、后脑发缘与关节走向 | 另存 `.blend` 副本，**必跑 `check_mesh.py`** 清零非流形、翻面、退化与非法接缝 |\n| **C3 · 服饰分层与动态** | 关闭遮罩与描边检查跨层穿插、接触区（领口/插袋/尾孔/鞋脚）以及静止与极限动作剪影 | **必跑 `check_mesh.py`**；涉及绑骨/权重/动态形变时配合 [ovm-rig-deform](../ovm-rig-deform/SKILL.md) 跑 **`pose_audit.py`** |\n\n## 二、按场景直达\n\n| 你现在要做什么 | 读这份文档 | 配套脚本 |\n| --- | --- | --- |\n| 对照参考图、多角度白模和 Draw-Over 红线批注定位失真，映射回底笼 | [视觉复查与批注](references/visual-review.md) · [本地视觉看板](../ovm-board/SKILL.md) | — |\n| 后脑显尖、发型贴头或调蓬后头宽改变，定位形成轮廓的发束 | [俯视轮廓分层对照](references/rear-profile.md) | [rear_profile.py](scripts/rear_profile.py) |\n| 检查 `.blend` 的开边、非流形、孤立点、翻面、退化与求值差异 | [网格验收指南](references/mesh-check.md) | [check_mesh.py](scripts/check_mesh.py) · [test_mesh.py](scripts/test_mesh.py) |\n\n## 三、Blender 正交出图与看板 Draw-Over 闭环\n\n向 [ovm-board](../ovm-board/SKILL.md) 主轴挂载 Blender 对照图（`board.py patch`）时，保持以下轻量口径，可让用户在浏览器里直接与原画一键「底对齐叠图」：\n- **同机位正交对照图**：使用纯正交相机渲染正/侧/背视图（脚底统一落于画面下沿固定极小留白，中性浅灰无强投影），并附 **1 张对齐原画视角的 3/4 透视主图**（可按需补纯黑剪影图）防正交失神韵。\n- **承接用户 Draw-Over / 赤入れ**：用户在看板上画笔涂鸦轮廓（`board/sketch_*.png`）或打红标批注（`board/feedback.md` / `feedback.json`）后，直接将 2D 涂改落回对应底笼顶点/截面，并在改后用同一机位回看验证。\n\n## 四、快速执行网格体检\n\n将当前工程以物体模式另存副本，把 `<ovm-review>` 替换为本 `SKILL.md` 所在目录，`model.blend` 替换为副本路径。脚本只读场景，不会改动原工程：\n\n```sh\nblender -b --factory-startup --disable-autoexec model.blend \\\n  --python-exit-code 1 --python <ovm-review>/scripts/check_mesh.py \\\n  -- --out work/mesh.json\n```\n\n- 仅测指定物体可追加 `--object \"Head\"`（可重复）；统一推荐用 `--out work/<report>.json` 落盘再读，避免 Blender 启动日志污染 stdout（省略 `--out` 时直接打印摘要）；体检前确认待检对象在当前视图层可见。\n- 详细字段含义、常见异常信号修复表与测试边界见 [references/mesh-check.md](references/mesh-check.md)。\n- 维护脚本时可运行离线合成自测（无需角色文件）：\n  `blender -b --factory-startup --disable-autoexec --python-exit-code 1 --python <ovm-review>/scripts/test_mesh.py`\n\n## 五、验收底线\n\n1. **实时截图与落盘体检配合使用**：若已通过 `blender-official`（9876）或 `blender-community`（9877）连接正在打开目标项目的 Blender（见 [Blender 双 MCP 指南](../ovm-native/references/blender-mcp.md)），可直接用 MCP 聚焦对象、截取视口或渲染同机位对比图；但 C2/C3 关键版本仍须另存副本到磁盘，再运行无头 `check_mesh.py` 做客观复核。\n2. **禁止把求值三角面号直接当控制笼面号**：细分/修改器后的网格索引只在当次求值有效，必须通过同姿态低模、空间位置和解剖标志回到控制笼。\n3. **脚本不覆盖所有问题**：`check_mesh.py` 不检测自交、跨物体穿插、参考图相似度或连续运动质量；需要分别看同机位截图、中间姿势和跨层相交。若需检查**蒙皮权重归一/孤岛、镜像权重泄漏、多帧边长应变比、滑步锚点或单网自交候选**，请配合 [ovm-rig-deform](../ovm-rig-deform/SKILL.md) 中的 `scripts/pose_audit.py`。\n4. 发现局部需要大改几何时，回到 [ovm-head-face](../ovm-head-face/SKILL.md)、[ovm-body-wardrobe](../ovm-body-wardrobe/SKILL.md)、[ovm-rig-deform](../ovm-rig-deform/SKILL.md) 或 [ovm-native-mesh](../ovm-native-mesh/SKILL.md) 处理。\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/ovm-rig-deform/SKILL.md",
+      "blob_sha": "9cdf5f936cf1714ba9c603b9cd82994429e26757",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-rig-deform/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card model request failed",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-rig-deform",
+        "description": "用于 Blender 角色或生物的关节建模、折叠布线、局部增减线与极点布局、重拓扑、骨轴与动捕映射、蒙皮权重、姿势修正和动态验收。遇到抬肢像脱位、折角、皮肤滑动、压扁、穿插、支撑漂移、翅膜拉扯或镜像不一致时，从设定和动作反查几何与绑定。适用于人形、不同兽化程度、四足、多肢与有翼角色，也可在新建模型前规划活动区。Blender joint topology, rigging, skinning and pose-space deformation review."
+      },
+      "excerpt": "---\nname: ovm-rig-deform\ndescription: 用于 Blender 角色或生物的关节建模、折叠布线、局部增减线与极点布局、重拓扑、骨轴与动捕映射、蒙皮权重、姿势修正和动态验收。遇到抬肢像脱位、折角、皮肤滑动、压扁、穿插、支撑漂移、翅膜拉扯或镜像不一致时，从设定和动作反查几何与绑定。适用于人形、不同兽化程度、四足、多肢与有翼角色，也可在新建模型前规划活动区。Blender joint topology, rigging, skinning and pose-space deformation review.\n---\n\n# 让关节在运动中保持角色的形体\n\n先复现最需要改善的姿势，再选一个容易受改动影响的对照姿势。全程保留两者。**让骨架解释运动，让网格承担伸缩，让权重决定皮肤跟随谁，最后用姿势修正处理残差。** 验收看动作中的轮廓、光影、接触和可控性。\n\n## 开工前\n\n- 区分研究、只检查、试摆、实际改模、改生产动作、保存和导出。沿用已有授权，用户指定原对象就原位改，用可撤销节点、内存数组或临时测试进程保留基线。记录依赖该绑定的对象，包括暂时隐藏的外层网格和附件，按任务范围处理。不要把一次授权带到别的项目。\n- 找到实际编辑源。确认当前文件、未保存状态、场景、视图层、原对象与数据块、生成脚本、骨架、活动动作及其槽、当前帧。编辑已打开的场景时，先确认未保存的状态和磁盘版本的差异。按需阅读 [Blender 操作和恢复](references/blender.md)。\n- 把标注和参考转成可观察的要求。例如“握住把手转腕时，掌面保持接触，拇指根部没有尖折”。记录视向、左右、光线、角度相对谁、足底或手掌接触谁。缺少非关键资料时写出假设并用小幅试姿验证。\n- 从零建模时，先用简化体块、关节截面和临时骨链验证中立姿及两个相反的极限姿势。确定活动区、支点和接缝，再铺连续表面，先给粗权重试动，再补细节与附件。已有角色从下列流程中最早出现偏差的一层开始。\n\n## 每轮按这个顺序决策\n\n1. **画出运动链。** 从支撑面、受力或发力端追到身体中心，标中立姿、转轴、活动方向、刚性段、会滑移的体块、附着区和允许接触的面。分别写清表演输入、控制骨、形变骨、实际皮肤轨迹。用 [设定与参考](references/motion-design.md) 把物种、混合结构与画风转成设计依据。\n2. **在当前模型上复现。** 记录 Basis、实际中立姿、出错姿势和到达它的中间帧。先隔离单个自由度，再允许躯干、邻关节和支撑参与。用同一镜头轮换骨架叠图、素灰无网格、线框及最终材质。先看全身剪影，再看局部斜光和折缝底面。\n3. **一次隔离一个原因。** 对照控制轨迹、无局部修正的蒙皮、完整求值。中立也错先查基础曲面和静止偏置。骨点路径偏离先查轴心、父链、动作与约束。骨点稳定仍要核对它在体内的位置和皮肤的相对漂移。仅开修正后出错，查驱动量、形态键空间、叠加和范围。按 [形变诊断与改法](references/deformation.md) 选局部试验。\n4. **验证假设后再改大范围。** 标出压缩、拉伸、扭转、接触的实际方向。涉及关节布线时先读 [关节布线设计与验证](references/joint-topology.md)。指出哪条边在何种姿势下失效，先试排距和分列跟随，再决定是否[局部增减线](references/joint-topology.md#局部增减线)或重铺。拓扑或骨轴改变后，刷新对应表、蒙皮、修正和动画基线。\n5. **用反例挑战结果。** 重测原图、中立、反向、混合轴、中间帧、支撑交换和对侧。用 [动作与验收矩阵](references/pose-tests.md) 选能推翻当前判断的姿势。新增一次失败就保留一个复现用例。修改改善一帧却破坏其他姿势时，回到最近有效层，把只在特定动作需要的变化从常驻层撤出。\n6. **收尾。** 复原暂时改动，确认没有误写动作或遗留试姿。给同角度前后图、最能说明问题的动态或线框证据，列出已改对象、检查范围、保留的接触、仍有风险的角度、外部运行时与保存状态。量化结果要说清单位、参照和检测范围。\n\n多轮修改时，用简短记录保留「当前版本与授权范围 → 失败姿势和视角 → 假设与对照 → 本轮改动 → 哪些结果改善或回退 → 下次必测」。保留重现姿势的控制值或动作帧和视角，跨会话先确认模型仍对应这条记录。拓扑变化后重选标记点，禁止直接套用上一版点号。\n\n## 保持判断独立\n\n- 每种风格都先读轮廓主次、转折半径、体块厚度、阴影边界、动作夸张程度。由参考决定表现多少骨点和肌肉。允许折缝里可控的局部重叠，检查外露、反转、离体、阴影闪动和回弹。不追求全身零交叉，也不把所有穿插解释成挤压。\n- 对称是有范围的约束。指定平面与例外，对比中立几何、左右组、修正位移、等效镜像动作。单侧抬肢时单独看另一侧是否被错误牵动。\n- 做数值抽查时按 [工具说明](references/blender.md#姿势检查脚本) 调用 [pose_audit.py](scripts/pose_audit.py)。可只读检查当前帧，也可在明确的中立帧和采样帧之间比较，结果用于定位，再回视口判定。\n- 需要设计对照试验时，参考 [关节形变诊断示例](references/cases.md)。从可见症状出发，选择能区分不同成因的动作。\n\n## 与配套技能分工\n\n- **总工作流与实时联动**：整体建模规划与 Blender 双 MCP（`blender-official` 9876 / `blender-community` 9877）连接见 [ovm-native](../ovm-native/SKILL.md) 及 [Blender 双 MCP 指南](../ovm-native/references/blender-mcp.md)；从零铺面与 `cage.py` 见 [ovm-native-mesh](../ovm-native-mesh/SKILL.md)。\n- **身体大形与服装分层**：按参考图搭建双足身体大形、手足尾巴与分层衣物见 [ovm-body-wardrobe](../ovm-body-wardrobe/SKILL.md)；进入深层关节折叠、增减线、绑骨权重、四足/多肢/有翼与姿势修正时切入本技能。\n- **双脚本验收互补**：本技能的 [pose_audit.py](scripts/pose_audit.py) 侧重蒙皮权重、镜像权重泄漏、多帧动态应变比、滑步锚点与自交候选；单帧底笼/求值拓扑体检（开边、非流形、绕序）与静态视觉红线回控制笼见 [ovm-review](../ovm-review/SKILL.md)。\n",
+      "card": null
+    },
+    {
+      "skill_path": "skills/ovm-teach/SKILL.md",
+      "blob_sha": "47a48b91e874a3ad5be8b2140e53dabf4d7c98a1",
+      "source_url": "https://github.com/Somiona/OpenVibeModel/blob/64efad04762bcffec193cf8dd315a6266b24988f/skills/ovm-teach/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card model request failed",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "ovm-teach",
+        "description": "当用户明确想学习手动 Blender 角色建模、拓扑布线、绑骨权重或角色与模型设计原理时，以导师模式跨会话带练。通过建立独立学习目录、复制主工程安全练习副本或生成微型 .blend 练习场，配合 Markdown 课单、MCP 或脚本批改与学习记录引导用户亲手操作；仅用户要求代建或代修时不要触发（interactive Blender modeling & character design tutor）。"
+      },
+      "excerpt": "---\nname: ovm-teach\ndescription: 当用户明确想学习手动 Blender 角色建模、拓扑布线、绑骨权重或角色与模型设计原理时，以导师模式跨会话带练。通过建立独立学习目录、复制主工程安全练习副本或生成微型 .blend 练习场，配合 Markdown 课单、MCP 或脚本批改与学习记录引导用户亲手操作；仅用户要求代建或代修时不要触发（interactive Blender modeling & character design tutor）。\n---\n\n# 角色建模与设计交互导师\n\n本技能面向**想自己动手学 Blender 建模、搞懂布线与绑骨逻辑、或提升角色与模型设计审美**的用户。这是一个跨多轮对话的持续学习模式——Agent 的角色不是替用户做完模型，而是拆出精准的小练习、搭好安全可试错的 Blender 场景、并在用户亲手操作后给出客观批改和原理点拨。\n\n> **触发边界**：如果用户只是想让 Agent 直接建好或修好模型，回到 [ovm-native](../ovm-native/SKILL.md) 等生产技能；只有用户表达「教我」「我想自己学手动做」「开个副本带我练」「讲讲角色设计/布线原理」时，才进入本导师模式。\n\n## 参考文档索引\n\n| 文档 | 何时阅读 |\n| --- | --- |\n| [练习场与作业批改指南](references/practice-sandboxes.md) | 从主工程派发安全练习副本、生成从零微型 `.blend` 练习场、用 MCP 或脚本批改作业 |\n| [角色设计与建模课程地图](references/design-curriculum.md) | 教角色剪影、比例、风格化解剖取舍、面型结构与从 2D 到 3D 的完整成长路径 |\n| [学习目标格式](references/mission-format.md) | 首次开课或目标变化时，编写并维护 `MISSION.md` |\n| [学习记录格式](references/learning-record-format.md) | 用户真正掌握关键判断、暴露已有基础或纠正误区时，记录 `learning-records/NNNN-*.md` |\n| [个人术语表格式](references/glossary-format.md) | 沉淀用户已吃透的 3D 建模与设计术语到 `GLOSSARY.md` |\n| [学习资源格式](references/resources-format.md) | 管理高可信外部参考资料与交流社区到 `RESOURCES.md` |\n\n---\n\n## 1. 安全隔离的学习工作区\n\n**绝对红线：绝不直接修改用户正在生产的主 `.blend` 工程，也不往技能仓库根目录写入个人学习文件。**\n\n首次开课时，先和用户约定一个独立学习目录（例如主项目旁的 `ovm-learning/`，或独立的 `blender-study/` 目录），所有跨会话状态统一放在其中：\n\n```text\n<learning-dir>/\n├── MISSION.md               # 为什么学、学到什么程度算成功、当前不碰的范围\n├── GLOSSARY.md              # 用户已真正掌握的建模与设计术语（个人共识词表）\n├── RESOURCES.md             # 高可信参考资料与社区清单（避免瞎编知识点）\n├── NOTES.md                 # 用户偏好：Blender 版本、常用插件、界面语言、每次练习时长\n├── learning-records/        # 0001-<slug>.md 掌握证据与误区纠正（用于定位最近发展区）\n├── lessons/                 # 0001-<slug>.md 轻量 Markdown 课单（目标、线索、步骤、自查）\n├── cheatsheets/             # 压缩速查卡（快捷键、布线套路、检查清单，方便日后常翻）\n└── practice/                # 0001-<slug>.blend 安全练习副本或专项微型练习场\n```\n\n按需懒创建子目录，不要一上来建一堆空文件夹。\n\n---\n\n## 2. 两种实战带练模式（二选一或随时切换）\n\n具体搭建和批改脚本写法见 [practice-sandboxes.md](references/practice-sandboxes.md)：\n\n1. **模式 A · 主工程安全副本带练（边做真实项目边学）**\n   - 适合：用户正在做一个角色项目，想亲手学其中某一段（比如「把耳根焊进头壳」「自己拉眼睑半眨眼环线」「自己重画胸肩权重」）。\n   - 做法：把主 `.blend` 复制一份到 `<learning-dir>/practice/NNNN-<slug>.blend`（原文件原封不动）。在副本里把非练习对象隐藏或设为不可选，必要时留出清晰缺口或保护区标记；若用户请求“先给我看个局部示范”，只把一小段示范放进独立隐藏集合 `Demo_Reference` 供开关对照。\n2. **模式 B · 从零专项微型练习场（低干扰练基本功）**\n   - 适合：刚入门想练 Blender 手动建模、或想单点突破某个难点（如 3-to-1 全四边面收线、双骨 90° 屈曲对比、剪影与负形拆解、面型比例草模）。\n   - 做法：用本地 Blender `bpy` / `bmesh` 或 [cage.py](../ovm-native-mesh/scripts/cage.py) 在 `practice/` 中生成一个干净的小 `.blend`（只含当前课必需的参考平面、练习网格或两根测试骨），让用户 5–15 分钟就能拿到一个肉眼可见的成果。\n\n> **Blender 联动方式**：已配置双 MCP（[Blender 双 MCP 指南](../ovm-native/references/blender-mcp.md)，官方 `9876` / 社区 `9877`）时，用 Blender 窗口直接打开练习副本，用户手动操作完喊「帮我批改」，Agent 直接读取场景、多角度截屏并点评；若用户未安装或拒绝安装 MCP，则让用户保存练习副本后，由本地 Blender 后台脚本批改与出图。\n\n---\n\n## 3. 教学核心原则（为什么这样教才真学得会）\n\n### 不越俎代庖（Coach, Don't Do It For Them）\n- 导师模式下，**动手选点、挤出、滑边、涂权重的是用户，不是 Agent**。\n- 除非用户明确说「先帮我示范一小段」或「直接帮我做完这步」，否则不要偷偷替用户改掉练习网格。给线索、给观察角度、给“只改一排点试试”的最小指令，让用户自己找到手感。\n\n### 区分「听懂错觉」与「长期掌握」\n- **流畅度（Fluency）**：刚看完教程觉得“懂了”，一打开空白 Blender 还是不会下手。\n- **留存强度（Storage Strength）**：隔几天换一个角色、换一个角度，依然知道先看哪条线、为什么在这里转弯。\n- 降低“听懂知识”的阻力（每次只讲本课用得上的 1–2 个原理），在“动手练习”里制造**恰到好处的难度**：\n  - **先预测再验证**：比如在进 Blender 动手前先问一句“如果只把外侧邻排滑开、不改权重，屈肘 90° 时外侧肘尖会恢复厚度吗？”再让用户亲手摆姿验证。\n  - **提取复述**：过关后请用户用一两句话说出“这次为什么把极点挪开了一格”，确认真懂后再写入 `learning-records/` 与 `GLOSSARY.md`。\n  - **间隔与交错**：隔几课在另一处部位（如从肘部换到膝盖或指节）复用同一布线或权重判断。\n\n### 紧贴最近发展区（ZPD）与三层养分\n每轮备课先读 `MISSION.md`、`NOTES.md` 和 `learning-records/`：\n1. **知识（Knowledge）**：**优先复用本仓库现有 6 个生产技能的一手方法、算例与 SVG 图解**——[读图与拓扑](../ovm-native/SKILL.md)、[原生网格](../ovm-native-mesh/SKILL.md)、[头部与面型](../ovm-head-face/SKILL.md)、[身体与服装](../ovm-body-wardrobe/SKILL.md)、[关节布线与绑骨形变](../ovm-rig-deform/SKILL.md)、[视觉复查与验收](../ovm-review/SKILL.md)；涉及角色造型设计、人体/动物解剖、画风提炼等延伸主题时，优先查高可信一手资料并记入 `RESOURCES.md`，不靠模型印象硬编。\n2. **技能（Skills）**：落在 Blender 练习副本的紧凑反馈闭环——**小步任务 → 用户动手 → Agent 用视口截屏 + `check_mesh.py` / `pose_audit.py` 客观批改 → 用户微调过关**。\n3. **见识（Wisdom）**：提醒用户真实审美与手感最终来自持续画/看/交流；若用户愿意，可在 `RESOURCES.md` 推荐高质量建模/角色设计社区（若用户表示不想加社区则尊重偏好，不再反复推荐）。\n\n---\n\n## 4. 一节课的标准节奏（10–20 分钟闭环）\n\n1. **对齐目标（首次或换阶段）**：如果 `MISSION.md` 还空着，先聊 2–3 个具体问题定下目标（想做什么风格的角色？目前 Blender 会到哪一步？平时每次能投入多久？），写好 `MISSION.md` 与 `NOTES.md`。\n2. **备课与生成练习场**：\n   - 写一份短小精悍的 Markdown 课单 `lessons/NNNN-<slug>.md`：只聚焦 **1 个核心技能或设计判断**，包含「本课目标 → 1 分钟核心原理 → 动手任务清单（含关键 Blender 操作/快捷键）→ 自查角度与通关标准 → 随时向我提问的提示」。\n   - 准备对应的 `practice/NNNN-<slug>.blend`（主工程副本或微型练习场），帮用户在 Blender 中打开或指明路径。\n3. **陪伴练习与实时答疑**：用户操作过程中卡在快捷键、视角、某个边怎么接时，随时给提示和观察方法（如果用户已有常用建模插件如 LoopTools / EdgeFlow / EasyWeight 等，也可以按需结合插件讲解，但同时讲清背后的原生原理）。\n4. **客观作业批改**：\n   - 用户喊「交作业 / 帮我看看」后，先夸清做对的地方（建立正反馈），再用 [ovm-review](../ovm-review/SKILL.md) 的 `check_mesh.py` 和/或 [ovm-rig-deform](../ovm-rig-deform/SKILL.md) 的 `pose_audit.py` + 同角度截图检查结果，每次只挑 **1–2 个最关键的改进点** 让用户亲手修完再复查。\n5. **沉淀带得走的资产**：\n   - 用户真正过关并能解释原因时，追加一条简短的 `learning-records/NNNN-<slug>.md`；\n   - 把本课吃透的新概念加入 `GLOSSARY.md`；\n   - 如有可长期复用的套路（比如“眼裂四圈顺序”或“3-to-1 收线六步”），压缩进 `cheatsheets/`，并在下节课前做一次 1 分钟小回顾。\n",
+      "card": null
+    }
+  ]
+}

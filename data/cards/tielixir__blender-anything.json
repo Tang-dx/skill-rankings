@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "repo": "TiElixir/blender-anything",
+  "tree_sha": "5910f3cc1e46496b424d49de0c69a93ba54a5f0f",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/blender-anything/SKILL.md",
+      "blob_sha": "8be912aa47ae08cd9dc40cabf1d99596a2706a26",
+      "source_url": "https://github.com/TiElixir/blender-anything/blob/8469b2a9404c86e91ce37c18ca13325ec6aaa247/skills/blender-anything/SKILL.md",
+      "fetched_at": "2026-12-19T00:18:51.612Z",
+      "generated_at": "2026-12-19T00:18:51.612Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "blender-anything",
+        "description": "Rebuild a real scene in Blender from a phone video, at true scale, with the camera path, lighting and exposure matched to the footage. Works for rooms, shops, streets, facades, courtyards and single objects. Use this whenever someone has a video or a set of overlapping photos of a place or thing and wants it in Blender, wants a 3D model, floor plan, digital twin or set \"from this video\", wants measurements taken from footage, or wants a render or CG element to line up with or be lit like a real "
+      },
+      "excerpt": "---\nname: blender-anything\ndescription: Rebuild a real scene in Blender from a phone video, at true scale, with the camera path, lighting and exposure matched to the footage. Works for rooms, shops, streets, facades, courtyards and single objects. Use this whenever someone has a video or a set of overlapping photos of a place or thing and wants it in Blender, wants a 3D model, floor plan, digital twin or set \"from this video\", wants measurements taken from footage, or wants a render or CG element to line up with or be lit like a real clip, even if they never say \"reconstruct\" or \"camera solve\". Also use it to fix a Blender scene whose scale, camera match or lighting does not agree with its reference video, and whenever a LiDAR scan, point cloud, or RealityScan or Polycam model of a place comes into it.\n---\n\n# BLENDER-ANYTHING: video to Blender\n\nMeasure first, model second. Two people can model a chair by eye and both look fine; put them in the same shot as the video and both are visibly wrong. Solving the cameras first means every later question (\"how wide is that desk?\", \"is this lamp too warm?\") has an answer you can check against a frame.\n\nThe loop: **frames → marks → solve → measure → build → light → compare**, then go round again on whatever the comparison shows.\n\n## What you need\n\n- Python 3.10 or newer; `ffmpeg` on PATH; Blender 5 (tested on 5.3; older versions are untested). Check before starting. The Python packages are yours to install: see \"Set up Python\" below.\n- Optional: a 3D scan of the place (phone LiDAR or photogrammetry), or RealityScan on Windows to make one from the frames.\n- Scripts live in `scripts/` next to this file. `scripts/blender/` runs inside Blender.\n- Build in **background Blender** (`blender -b`). It is faster, and it leaves any Blender the person has open alone. A Blender MCP server is handy for showing the result, not needed for the work.\n- Keep working files in a scratch folder. Only the .blend, the renders, the evidence table and `.venv` belong in the person's folder.\n\n## Set up Python\n\nDo this before anything else, and do not ask the person to do it. The packages go in `.venv` in their project folder, never in their system or user Python.\n\nIf `.venv` is already there, reuse it and skip the first line: making it again can wipe it. With `uv`:\n\n```\nuv venv --python \">=3.10\" .venv\nuv pip install --python .venv \"numpy>=1.24\" \"scipy>=1.10\" \"pillow>=10\"\n```\n\nKeep `--python .venv` on the install, or `uv` may pick another active environment. Without `uv` (the first `python` may be `python3` or `py`):\n\n```\npython -m venv .venv\n.venv/bin/python -m pip install \"numpy>=1.24\" \"scipy>=1.10\" \"pillow>=10\"\n```\n\n**On Windows, write `.venv/Scripts/python` wherever this skill says `.venv/bin/python`.** Run every script that way, from the project folder, with the full path to `scripts/`. There is nothing to activate. Scripts run with `blender -b -P` use Blender's own Python and need none of this.\n\nIf it fails, fix the environment or tell the person what is missing. Do not fall back to a plain `pip install`, `--user` or `--break-system-packages`.\n\n## 1. Look before planning\n\n```\n.venv/bin/python scripts/frames.py extract clip.mp4 work/frames --fps 4\n.venv/bin/python scripts/frames.py sheet work/frames work/sheet.jpg\n```\n\nView the sheets, then single frames at full size. Work out:\n\n- **When it was filmed.** `extract` prints the UTC time; convert it. A clip from 4:47 in the morning has no sun in it, however bright it looks.\n- **What lights it.** Follow shadows back to their source. Often one lamp does nearly everything.\n- **The surfaces**, as a plan: ground, walls, facades, roofs. Rough sizes are fine. Do not assume right angles.\n- **Something of known size**: tiles, bricks, paving, a door (about 2.0 to 2.1 m), a car, an A4 sheet.\n- **A 3D scan.** If the person has a LiDAR or photogrammetry scan, or a LiDAR phone to make one, use it: see \"With a 3D scan\" below.\n- **Any second source**: a floor plan, a satellite view, or a screenshot of a robot vacuum's map. Ask for one if the place is a home. Use it to check the solve, not to replace it, and work out its scale rather than trusting it. A vacuum map is drawn in square cells, often 5 cm: count pixels per cell to get its scale, and read a wall's angle from its staircase (one cell across for every three along is 18.4°). The outline is where the robot could drive, so furniture against a wall looks like wall.\n\nIf the scene is mostly foliage, terrain, water or crowds, say early that this method fits badly: it needs corners and flat surfaces. Photogrammetry or Gaussian splatting suits those better.\n\n## 2. Mark points\n\n```\n.venv/bin/python scripts/frames.py grid work/frames work/g.jpg 12 40\n```\n\nChoose 20 to 40 sharp frames that overlap. Read pixel positions of small, unmistakable things (corners, screws, sockets, the end of a rod) off the gridded frames, and write them into `scene.json`. **Read `references/scene-config.md` for the format and what makes a good mark.**\n\nAim for 8 to 15 marks in every frame, and for each thing to appear in several frames filmed from different spots. This step decides how good everything after it can be; an extra twenty minutes here saves hours later.\n\n## 3. Solve\n\n```\n.venv/bin/python scripts/solve_scene.py work/scene.json work/solution.json\n```\n\nRead the report rather than just the file:\n\n- **Median miss** of 1 to 3 px is good. Above about 5, look at the \"worst marks\" list: usually one mark names the wrong thing.\n- **\"not solved\"** frames share too little with the rest. Mark more shared points or drop them. Do not place them by eye.\n- **\"SCALE IS A GUESS\"** means nothing in the config has a real size. Fix it, or tell the person sizes are relative.\n- Every point has a standard error in `stderr`. Use it: a desk that is 1.40 m ± 2 cm and one that is 1.40 m ± 30 cm are different facts.\n\nCheck scale with `scripts/flatten.py`, which shows the ground from straight above: if the tiles come out at 560 mm instead of 600, everything is 7% small. When two ways of counting tiles both fit, use a second size to decide.\n\n## With a 3D scan\n\nRead `references/scans.md` first. In short:\n\n```\n.venv/bin/python scripts/scan.py prepare scan.ply work/scan                    # then look at work/scan/plan.png\n.venv/bin/python scripts/scan.py align work/scan work/solution.json            # after solving: where do they disagree?\n```\n\n- **Check** every solve against the scan. A gap marked `<-- check` is something to look into on the frames, not something to average away.\n- **Size**: only when the video has nothing of known size, `scan.py feed` passes the scan's distances into a second solve. A tape measure beats a scan. A photogrammetry scan has no size until one distance is measured.\n- **Cameras**: `realityscan.py` and `scan.py cameras` can replace marking and solving. Prove it by laying renders over frames, and fall back to marks if many frames are missing or the mesh is poor.\n- Say which numbers came from the scan, and do not quote it as more exact than it is (a few centimetres).\n\n## 4. Measure the rest\n\nUse `scripts/measure.py` for anything you did not mark: `tri` for things seen from two places, `on` for things on a solved surface, `at_height` for things at a known height, `sun` for daylight direction. Believe its WEAK DEPTH warning.\n\n## 5. Build\n\nWrite one Python scene script on top of `scripts/blender/kit.py` and re-run it from scratch each time. `examples/rebuild_example.py` in the repository shows the shape. Start with surfaces and large objects, render, and compare before adding detail.\n\nTag each object with how you know it:\n\n```python\nevidence(obj, 'measured', 'four corners solved', 0.02)\nevidence(obj, 'estimated', 'one view, depth from typical size')\nevidence(obj, 'guessed', 'behind the curtain, never filmed')\nwrite_evidence('scene-evidence.md')\n```\n\n`measured` means the solver or a real triangulation placed it, not that it looks right. This table is what lets the person trust the ",
+      "card": {
+        "title_zh": "视频重建Blender场景",
+        "purpose_zh": "从手机视频或重叠照片重建真实尺度的Blender场景，匹配相机路径、光照与曝光，并支持测量、渲染对齐及修正已有场景。",
+        "does": [
+          "从视频抽帧并生成帧表，分析拍摄时间、光源、表面与已知尺寸参照物",
+          "在网格帧上标记特征点，求解相机位姿并检查重投影误差与尺度",
+          "结合LiDAR或摄影测量扫描校验解算结果，必要时用扫描距离辅助定尺",
+          "测量未标记物体、表面高度与日光方向，并提示弱深度警告",
+          "用Python脚本在Blender后台构建场景，为每个对象标注证据等级",
+          "输出证据表，并支持渲染与参考帧对比后迭代修正"
+        ],
+        "inputs": [
+          "手机视频或一组重叠照片",
+          "可选的三维扫描（LiDAR、点云、RealityScan或Polycam模型）",
+          "可选的平面图、卫星图或扫地机器人地图等第二来源",
+          "已知尺寸参照物（瓷砖、门、车、A4纸等）",
+          "Python 3.10+、ffmpeg、Blender 5及脚本目录"
+        ],
+        "outputs": [
+          "相机求解结果solution.json",
+          "场景配置scene.json与证据表scene-evidence.md",
+          "Blender场景文件.blend",
+          "渲染图与对比结果",
+          "测量数值及标准误差"
+        ],
+        "scenarios": [
+          "把房间、店铺、街道、立面、庭院或单个物体的视频重建为Blender场景",
+          "从视频生成3D模型、平面图、数字孪生或布景",
+          "从视频中测量真实尺寸",
+          "让渲染或CG元素与真实视频对齐或匹配光照",
+          "修正Blender场景中与参考视频不符的尺度、相机匹配或光照"
+        ],
+        "prerequisites": [
+          "Python 3.10或更新版本，ffmpeg在PATH中，Blender 5（测试于5.3）",
+          "在项目目录的.venv中安装numpy、scipy、pillow，不安装到系统Python",
+          "脚本位于skill同级的scripts/目录，Blender脚本在scripts/blender/中",
+          "建议在后台Blender（blender -b）中构建，工作文件放在临时目录"
+        ],
+        "limits": [
+          "方法依赖角点和平面，对植被、地形、水体或人群为主的场景适配差",
+          "未提供真实尺寸时尺度只能为相对值，报告会提示SCALE IS A GUESS",
+          "扫描尺寸精度仅到几厘米，不能当作更精确的测量",
+          "求解失败或重投影误差过大的帧不能凭肉眼放置",
+          "旧版Blender未测试",
+          "扫描相机替代标记求解需用渲染叠加验证，网格质量差时需回退到标记"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "视频",
+          "图像",
+          "设计/UI",
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Rebuild a real scene in Blender from a phone video, at true scale, with the camera path, lighting and exposure matched to the footage."
+          },
+          {
+            "field": "does",
+            "quote": "The loop: **frames → marks → solve → measure → build → light → compare**, then go round again on whatever the comparison shows."
+          },
+          {
+            "field": "does",
+            "quote": "Choose 20 to 40 sharp frames that overlap. Read pixel positions of small, unmistakable things (corners, screws, sockets, the end of a rod) off the gridded frames, and write them into `scene.json`."
+          },
+          {
+            "field": "does",
+            "quote": "Read the report rather than just the file: - **Median miss** of 1 to 3 px is good."
+          },
+          {
+            "field": "does",
+            "quote": "Write one Python scene script on top of `scripts/blender/kit.py` and re-run it from scratch each time."
+          },
+          {
+            "field": "inputs",
+            "quote": "Use this whenever someone has a video or a set of overlapping photos of a place or thing and wants it in Blender"
+          },
+          {
+            "field": "inputs",
+            "quote": "Optional: a 3D scan of the place (phone LiDAR or photogrammetry), or RealityScan on Windows to make one from the frames."
+          },
+          {
+            "field": "outputs",
+            "quote": "Only the .blend, the renders, the evidence table and `.venv` belong in the person's folder."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Works for rooms, shops, streets, facades, courtyards and single objects."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Also use it to fix a Blender scene whose scale, camera match or lighting does not agree with its reference video"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Python 3.10 or newer; `ffmpeg` on PATH; Blender 5 (tested on 5.3; older versions are untested). Check before starting."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The packages go in `.venv` in their project folder, never in their system or user Python."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Build in **background Blender** (`blender -b`)."
+          },
+          {
+            "field": "limits",
+            "quote": "If the scene is mostly foliage, terrain, water or crowds, say early that this method fits badly: it needs corners and flat surfaces."
+          },
+          {
+            "field": "limits",
+            "quote": "**\"SCALE IS A GUESS\"** means nothing in the config has a real size. Fix it, or tell the person sizes are relative."
+          },
+          {
+            "field": "limits",
+            "quote": "Say which numbers came from the scan, and do not quote it as more exact than it is (a few centimetres)."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "uv pip install --python .venv \"numpy>=1.24\" \"scipy>=1.10\" \"pillow>=10\""
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
