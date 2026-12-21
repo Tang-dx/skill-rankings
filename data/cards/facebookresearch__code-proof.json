@@ -1,0 +1,156 @@
+{
+  "schema": 1,
+  "repo": "facebookresearch/code-proof",
+  "tree_sha": "c43c761902349070d344f6cd20c5b88ff3a9791e",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/code-proof/SKILL.md",
+      "blob_sha": "3360181be058e0a727f8e2dfe12d6f40cb1bb32b",
+      "source_url": "https://github.com/facebookresearch/code-proof/blob/a9855841611852b50c570ee90a2f27e60556946c/skills/code-proof/SKILL.md",
+      "fetched_at": "2026-12-21T00:18:35.600Z",
+      "generated_at": "2026-12-21T00:18:35.600Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "code-proof",
+        "description": "Verify code with Lean 4 and search for counterexamples — use this skill for \"is this function right?\", \"find a bug in this function\", bug hunts, properties across many functions, and \"prove this C code has no undefined behaviour / meets its spec\". Breeze encodes a few functions of any language in a Lean while language, records approximations, and proves or refutes an informal spec with native replay required for counterexamples. Flight mechanically translates code into a shared tested Lean seman"
+      },
+      "excerpt": "---\nname: code-proof\ndescription: Verify code with Lean 4 and search for counterexamples — use this skill for \"is this function right?\", \"find a bug in this function\", bug hunts, properties across many functions, and \"prove this C code has no undefined behaviour / meets its spec\". Breeze encodes a few functions of any language in a Lean while language, records approximations, and proves or refutes an informal spec with native replay required for counterexamples. Flight mechanically translates code into a shared tested Lean semantics and proves human-approved pinned properties. Cert, when proofcert is installed on Linux x86_64, proves safety and postconditions against CompCert Csem for C code. Every result states lane, domain, assumptions, evidence and limits.\n---\n\n# Code Proof\n\nChoose the lane according to the kind of claim to be established, not according to how far a build has progressed. Breeze and Flight primarily uncover faults; for the specified C properties, Cert proves the absence of undefined behaviour and specification violations within `Csem`, provided the approved preconditions and mandatory gates hold. Each report must name its lane and delimit the precise scope of its evidence.\n\n| lane | purpose | what a theorem is about | languages covered | usual scale of effort |\n|---|---|---|---|---|\n| **breeze** | quickly dig into a handful of functions | an agent-authored encoding plus its approximation ledger | arbitrary | minutes |\n| **flight** | check properties spanning functions, shared state, and protocols | a mechanical translation held at a fixed shared-semantics revision | bootstrapped example semantics and frontends only, never complete; extend them for what the code uses | days to weeks |\n| **cert** | establish C safety and postconditions, including library contracts | CompCert `Csem` applied to the extracted C file | C on Linux x86_64 where `proofcert/` is present | days to weeks |\n\n- **Breeze:** a kernel-checked theorem speaks for its encoding together with its spec. Ledger entries and comparisons against native execution back that link up but never amount to proof of it.\n- **Flight:** a kernel-checked theorem speaks for the translation together with the pinned semantics. Tests against the pinned language implementation back the translation but do not prove it; any drift in either needs the affected evidence checked again.\n- **Cert:** when the cert gates are satisfied, safety theorems exclude undefined behaviour in `Csem`; spec theorems deliver the postcondition whenever the preconditions hold (in any-client form, for each accepted library client). Trusted components comprise the Lean port, libc specs, the C front end, the statement approved by a person, and any SafeC edit. Termination, stack limits, concurrency past the presumed boundaries, binary correctness under gcc or clang, and ISO C conduct on which `Csem` differs — notably signed overflow — are outside the claim. Full scope is in `cert/CERT.md`.\n\nA native replay counts as confirmation of a defect only if, on untouched source, with a lawful input, it exhibits the alleged behaviour through a fit observation channel. Missing or unsuccessful proof by itself never confirms a source defect.\n\nWhere `proofcert/` is present, it holds the Lean port of the CompCert 3.17 pieces (`Csyntax`, `Csem`, memory model), the C extractor, and the `SafeCompCert` statement vocabulary, weakest-precondition calculus, and provenance checks. Every path below is relative to this skill.\n\n## Start: common preflight, then choose a lane\n\n\n```bash\nbash scripts/preflight.sh\n```\n\nWhen the lane is unspecified, preflight begins by probing the Breeze checker's executable launcher, then elan, lake and lean, toolchain equality, then a build of `breeze/lean` without `memguard.sh`. The lane-free and Breeze paths run the checker's `--help` offline: `python3` 3.11 or newer is mandatory. A launcher that is missing or unworkable triggers an immediate **STOP**, not installation on the fly. Direct Flight and Cert preflights omit that Breeze-only probe but retain the shared Lean and toolchain probes. A `STOP` halts the affected work; reasoning never substitutes for a Lean check. Propose a lane and await the user's selection unless the request already names an installed lane, chooses **both**, or uses `promote <name>`. An unattended sweep must state its lane. A **both** request launches breeze in one subagent immediately and flight in another until its first blocking **STOP**, reporting each lane separately. Requests with no lane still **STOP** for the user's pick, even in autonomous mode: the choice of lane is the one decision made before autonomy begins. Autonomy never bypasses a lane's own STOPs: for example, naming breeze without stating or delegating the semantics still stops for that choice (`breeze/BREEZE.md`).\n\n| lane | when it fits | next file |\n|---|---|---|\n| **breeze** | a few sequential (`wp`) or concurrent (`sc`, sequentially consistent interleavings) functions with comments, docstrings, or tests; a fast look; a language lacking a working mechanical translation | `breeze/BREEZE.md` |\n| **flight** | numerous functions or a call graph; shared state, concurrency, or cross-invocation properties; statements needing human approval and pinning | `flight/FLIGHT.md` |\n| **cert** | C safety or spec proof against `Csem`, rather than evidence about a by-agent or tested semantics | `cert/CERT.md` |\n\nSuggest the cheapest installed lane that can support the claim as worded. A request to show C free of undefined behaviour or matching its spec belongs to cert. When its platform, language, or installation probes stop, describe that limit; flight or breeze may be offered only for their narrower claims, never as a swap-in equivalent. Adding support for a missing flight language may take days; breeze can look into an encoding without that addition.\n\nAlso ask once, at the start, whether the user wants **interactive** back-and-forth or **autonomous** end-to-end execution. Breeze is mostly autonomous; flight pauses for property approval and semantics-extension decisions; cert pauses for assumptions and proof gaps. Once a lane is selected, in autonomous mode make each decision yourself (except lane-specific STOPs not yet stated or delegated, e.g. Breeze semantics), record it, and list every decision in the final artifact so the user can iterate. Ownership rules still hold: never pin properties or take contact actions on your own.\n\nRecord the selection, open the lane file, and work in step with these shared rules. Label reports `breeze lane`, `flight lane`, or `cert lane`.\n\n## Ground rules for all lanes\n\n- **Flight ships examples, not complete semantics.** The semantics and frontends under `semantics/` are bootstrapped examples meant to help you start extending them. Never assume a construct, library or language feature is covered; check, and extend when it is not.\n- **Verification does not authorize source fixes or outreach.** Keep the checked code exactly as found unless the user asks for a fix. A report may propose a fix, tried only on a scratch copy, marked as not applied and outside proof coverage; never rewrite the code under check, and leave it out in scout mode. Do not contact owners, add reviewers, open issues or incident reports, or merge without explicit authorization for that act. Keep confirmed findings apart from proposed fixes and proof-driven refactoring ideas.\n- **Subagents return reports as text.** Any lane or scout delegation brings back its report as text; the orchestrator then authors `REPORT.md` as the orchestrator's own step, instead of the subagent writing report files.\n- **Native execution needs verified isolation.** Differential comparison, witness replay, back-tests, and reproductions against the original project require the same safety when they have the same effects. Work only through approved local harnesses with scratch data and no writes to production or shared state. Even an in-process server may reach r",
+      "card": {
+        "title_zh": "代码形式化验证",
+        "purpose_zh": "用 Lean 4 对代码做形式化验证并搜索反例，按 breeze、flight、cert 三条通道分别给出定理、假设、证据与适用范围。",
+        "does": [
+          "按待证主张选择 breeze、flight 或 cert 通道，并标注报告所属通道",
+          "breeze：将少量函数编码进 Lean 并记录近似，证明或反驳非形式规格",
+          "flight：把代码机械翻译到共享 Lean 语义，证明经人工批准并固定的性质",
+          "cert：在 Linux x86_64 且存在 proofcert 时，针对 CompCert Csem 证明 C 代码安全性与后置条件",
+          "要求反例经原生重放确认，且仅在未改动源码、合法输入下成立",
+          "运行预检脚本检查 Lean 工具链与检查器可用性，缺失即停止而非现场安装"
+        ],
+        "inputs": [
+          "待验证的代码（任意语言，cert 通道限 C）",
+          "待证主张或非形式规格，如函数正确性、无未定义行为、后置条件",
+          "通道选择（breeze、flight、cert 或 both）与交互或自主执行模式",
+          "flight 通道需人工批准并固定的性质；cert 通道需批准的假设与前置条件"
+        ],
+        "outputs": [
+          "标注通道的报告，说明领域、假设、证据与局限",
+          "经内核检查的定理及其所针对的编码、翻译或 Csem 语义",
+          "近似记录与原生执行对比、反例的原生重放确认",
+          "由编排者撰写的 REPORT.md，含所做决策与未应用的修复建议"
+        ],
+        "scenarios": [
+          "判断某个函数是否正确，或寻找函数中的缺陷",
+          "跨多个函数、共享状态或协议的性质检查",
+          "证明 C 代码无未定义行为或满足规格",
+          "对缺乏可用机械翻译的语言做快速探查"
+        ],
+        "prerequisites": [
+          "python3 3.11 或更新版本为强制要求",
+          "Lean 工具链（elan、lake、lean）及 Breeze 检查器可执行启动器，缺失即 STOP",
+          "cert 通道需 Linux x86_64 且存在 proofcert/ 目录",
+          "原生执行与重放需经批准的本地隔离环境与临时数据"
+        ],
+        "limits": [
+          "breeze 的定理只针对代理编写的编码与规格，近似记录不构成证明",
+          "flight 语义与前端仅为引导示例，从不完整，需按代码所用特性扩展",
+          "cert 不覆盖终止性、栈限制、并发、gcc/clang 二进制正确性及 Csem 与 ISO C 的差异（如有符号溢出）",
+          "证明缺失或失败本身不能确认源码缺陷",
+          "验证不授权修改源码、联系维护者、开 issue 或合并",
+          "未指定通道时即使自主模式也须停止等待用户选择"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "测试",
+          "代码审查",
+          "安全",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Verify code with Lean 4 and search for counterexamples"
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Every result states lane, domain, assumptions, evidence and limits."
+          },
+          {
+            "field": "does",
+            "quote": "Choose the lane according to the kind of claim to be established, not according to how far a build has progressed."
+          },
+          {
+            "field": "does",
+            "quote": "**breeze** | quickly dig into a handful of functions | an agent-authored encoding plus its approximation ledger | arbitrary | minutes"
+          },
+          {
+            "field": "does",
+            "quote": "**flight** | check properties spanning functions, shared state, and protocols | a mechanical translation held at a fixed shared-semantics revision"
+          },
+          {
+            "field": "does",
+            "quote": "**cert** | establish C safety and postconditions, including library contracts | CompCert `Csem` applied to the extracted C file | C on Linux x86_64 where `proofcert/` is present"
+          },
+          {
+            "field": "does",
+            "quote": "A native replay counts as confirmation of a defect only if, on untouched source, with a lawful input, it exhibits the alleged behaviour through a fit observation channel."
+          },
+          {
+            "field": "does",
+            "quote": "A launcher that is missing or unworkable triggers an immediate **STOP**, not installation on the fly."
+          },
+          {
+            "field": "inputs",
+            "quote": "Suggest the cheapest installed lane that can support the claim as worded."
+          },
+          {
+            "field": "inputs",
+            "quote": "Also ask once, at the start, whether the user wants **interactive** back-and-forth or **autonomous** end-to-end execution."
+          },
+          {
+            "field": "outputs",
+            "quote": "Label reports `breeze lane`, `flight lane`, or `cert lane`."
+          },
+          {
+            "field": "outputs",
+            "quote": "the orchestrator then authors `REPORT.md` as the orchestrator's own step, instead of the subagent writing report files."
+          },
+          {
+            "field": "scenarios",
+            "quote": "use this skill for \"is this function right?\", \"find a bug in this function\", bug hunts, properties across many functions"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "`python3` 3.11 or newer is mandatory."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "preflight begins by probing the Breeze checker's executable launcher, then elan, lake and lean, toolchain equality"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Work only through approved local harnesses with scratch data and no writes to production or shared state."
+          },
+          {
+            "field": "limits",
+            "quote": "**Flight ships examples, not complete semantics.**"
+          },
+          {
+            "field": "limits",
+            "quote": "Termination, stack limits, concurrency past the presumed boundaries, binary correctness under gcc or clang, and ISO C conduct on which `Csem` differs — notably signed overflow — are outside the claim."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}

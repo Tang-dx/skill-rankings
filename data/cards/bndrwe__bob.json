@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "repo": "Bndrwe/bob",
+  "tree_sha": "3fbca6aba6457b27057c04145b01cdc97aef13ec",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/bob/SKILL.md",
+      "blob_sha": "8d0d3a873123d6f1536f0e7c751f9adffee69522",
+      "source_url": "https://github.com/Bndrwe/bob/blob/6cab334b75db8fd564bd75d98e3fb4663a1f584b/skills/bob/SKILL.md",
+      "fetched_at": "2026-12-21T00:18:35.600Z",
+      "generated_at": "2026-12-21T00:18:35.600Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "bob",
+        "description": "Model 3D parts and scenes with Bob, a headless modeler and path tracer. Use to make solid parts for printing, GLB models for three.js or Blender, or rendered product shots, from a short script."
+      },
+      "excerpt": "---\nname: bob\ndescription: Model 3D parts and scenes with Bob, a headless modeler and path tracer. Use to make solid parts for printing, GLB models for three.js or Blender, or rendered product shots, from a short script.\n---\n\n# Modeling with Bob\n\nRun `bob spec` first: the grammar, the shapes and operations with their arguments, materials,\nlights, the pitfalls and an example scene that runs as is. Read `bob spec materials`, `scene`,\n`anim`, `sculta` (gears, threads, text, lofts, deforms, copies) or `cli` only when you need them.\nThrough MCP the same steps are the tools `spec`, `eval`, `render` (it shows you the PNG) and\n`inspect`.\n\n## The loop\n\n1. Write the script (`.pipe`). Metres, Z up, degrees. Shapes are centred on the origin: use `z0=`.\n2. `bob eval --json s.pipe` (milliseconds). Each part reports `watertight`, `volume`, `bbox_min`\n   and `bbox_max`, plus `components` when it is not in one piece and `genus` when it has holes\n   through it (a mug with a handle has 1). A `warnings` list names likely mistakes: a cut that\n   misses, an add that leaves pieces apart, an add that drops the tool's material (a part has\n   one: keep differently coloured pieces as separate parts), parts that almost touch, an empty\n   part, a material name that is no preset.\n3. Fix until every part is watertight, in as many pieces as you meant, with no warnings. Check\n   sizes, layout and contact from the boxes (a cup stands on a table when its `bbox_min` z equals\n   the table's `bbox_max` z): no render needed for that.\n4. Look once: `bob eval --preview --render s.png s.pipe` (400 px, 8 samples, under a second).\n5. Final: `bob eval --render s.png --out s.glb s.pipe`. `--out` writes the last part; add\n   `--scene` to write every part, with the lights and camera.\n\nAn error gives the line and column and what is wrong: fix exactly that and rerun.\n\n## Many models at once\n\nBatch when you build several models, or sizes and colours of one, instead of one call each.\nKeep the knobs as top-level variables (`w = 1.2`), then:\n\n- `bob eval --out-dir out a.pipe b.pipe c.pipe` writes `out/a.glb`, `out/b.glb`, ... (the folder\n  must exist; `--ext stl` for other formats) and prints one JSON line per script, `script` first.\n  A failing script does not stop the rest.\n- `--set w=2` replaces the value of `w = ...` in the script, for any run. For a sweep in one call:\n  `bob eval --out-dir out --variant w=0.8 --variant 'w=1.6;top=\"steel\"' table.pipe` writes\n  `out/table_0.glb`, `out/table_1.glb`.\n- Through MCP: `eval` with `sets: [{\"w\": 0.8}, {\"w\": 1.6, \"top\": \"steel\"}]` and `out_dir`, or\n  `scripts: {\"name\": script, ...}`. One call returns a compact line per model.\n\n## Two more examples\n\n```\nvase = revolve(spline([(0,0), (0.05,0), (0.09,0.06), (0.06,0.18), (0.035,0.24), (0.045,0.28)], 8), segs=64)\n  | shell(0.003) | smooth() | mat(\"ceramic\", color=(0.485,0.626,0.798))\nrender(size=(800,800), spp=64)\n```\n\n```\nhouse = box(6, 4, 3, z0=0) | add(extrude2d([(-3.2,0), (3.2,0), (0,2)], 0, 4.4) | rot(90,0,0) | move(0,2.2,3))\n  | cut(box(1, 1, 2, at=(0,-2,1)))\n  | mat(color=(0.931,0.906,0.854), roughness=0.9)\nlawn = box(40, 40, 0.1, z0=-0.1) | mat(color=(0.537,0.701,0.424), roughness=1)\nworld(physical=2, sun=(-0.5,-1,0.35))\ncamera((12,-14,4), (0,0,2), fov=40)\nrender(size=(1280,720), spp=64)\n```\n\nColours are sRGB, as in CSS or a colour picker: `color=(0.8, 0.1, 0.1)` (0 to 1) or `color=\"#cc1a1a\"`.\nLight `power` is in watts and falls off with distance: about 10 W for an area light half a metre\nfrom a small part, 300 W at 2 to 3 metres for a table, and a `world(sun=...)` for outdoors.\nWith `light(at=[p1, p2, ...])` each light gets the full `power`, so divide it by the count.\n\n## Tips\n\n- `revolve` a list of `(r, z)` points for anything round (vases, pawns, bottles); `spline(pts, n)`\n  smooths a few control points first.\n- `tube(path, [r0, r1])` tapers along a 3D path (a spout, a leg); `sweep(profile, path)` carries a\n  2D outline along one.\n- `bevel(vertical, w)` rounds vertical edges (`segs=1` chamfers); `shell(t)` hollows, open at the\n  top by default; `subsurf(n)` smooths a coarse cage (each level quadruples the faces).\n- `at=` takes a list of points, so one `cut` drills a whole bolt pattern. `def f(r, h=r * 2) = expr`\n  and comprehensions keep repeated parts short.\n- A `thread` starts at z=0, not centred: `align_z0(z)` it onto a bolt head, overlapping a little,\n  then `add`. Two gears of one module mesh at `module * (z1 + z2) / 2`, the second turned\n  `180 / z2` degrees when `z2` is even.\n- Water is a box with `mat(\"water\", shader=\"ripple\", scale=3, bump=8)`, its bottom sunk a little\n  into the basin or floor (faces that coincide render badly); `color=` is the tint after 1 m.\n- `examples/` has a gear train, office chair, guitar, teapot, bicycle, lamp, sneaker and V8 engine.\n\n## Trees, characters, water and game assets\n\n- Game-ready GLB: one part per material or moving piece, named as the engine should see it. Model\n  a repeated piece once at the origin, bottom on z=0, and place it with `inst` (copies `name_0`,\n  `name_1`, ...). `group(\"level/walls\", [\"wall\", \"door\"])` builds the node tree (a name takes its\n  inst copies); `pivot=(x,y,z)` puts the group's origin on a hinge or joint. Low poly: `segs=6..10`,\n  `icosphere(r, 1)`, `flat()`. Colours are sRGB, as in CSS or hex.\n- Trees: limbs are `tube(path, [r0, r1], segs=8)` on `resample(spline([a, mid, b], 4), 6)`. A\n  recursive `def limbs(p, ..., d) = [tube(...)] + [m for c in kids(...) for m in limbs(..., d - 1)]\n  if d > 0 else []` grows them; `join(limbs(...))` keeps them as one part without booleans (fast,\n  overlaps fine). A twin `def tips(...)` gives the branch ends for `inst(_leaf, at=...)`; vary\n  angles and sizes with `rand(i, seed=)`. Stylised: stacked `cone`s (pine), `icosphere` blobs.\n- Characters: `def` joint points with a side `s` (1 or -1), limbs `tube([a, b], [r0, r1])` plus a\n  sphere at the joint, torso `revolve` scaled flat, head an `icosphere`. About 7.5 heads tall,\n  hips at half height. Nest groups on the joints: hero > spine > shoulder_l > elbow_l.\n- Water: `sheet(rows=[[(x, y, wave(x, y)) for x in xs] for y in ys], t=0.02) | smooth() |\n  mat(\"water\")`, `wave` a sum of 2 or 3 sines in different directions; rings with `wrap_u=true`\n  make a round pond. Put a dark bed below and let the bank overlap the edge.\n- No slices or dicts: `[xs[i] for i in range(0, len(xs), 2)]`, lists join with `+`.\n  See `examples/tree.pipe`, `character.pipe`, `pond.pipe` and `game_kit.pipe`.\n- Realistic renders: texture every large surface (`def bark(m) = mat(m, texture=, rough_tex=,\n  bump_tex=, tscale=)`; examples/textures has bark, plaster, flagstone, rock, grass, wood), give\n  smooth height maps a big `bump=` (10 to 30), split leaves and grass into 2 or 3 parts in\n  slightly different colours, light with `world(physical=)` and a low sun, and keep the camera low.\n  Water: sink `mat(\"water\", depth=, shader=\"ripple\")` a little into its bed. A cut box must clear\n  the solid on every side, or a thin lid is left over.\n- Motion (`render(frames=)` reruns the script with `t`): waves as travelling sines with\n  `omega = sqrt(9.81 * k)`; wind as sway that grows and lags toward the twigs, a phase offset\n  per limb from `rand(id)`, plus fast leaf flutter. See the `*_real.pipe` examples.\n\n## Other tools\n\nBob writes Y-up glTF with metallic-roughness materials, so three.js\n(`new GLTFLoader().load('s.glb', g => scene.add(g.scene))`) and Blender read it directly. For\nBlender, `tools/blender/bob_import.py` imports a `--scene` GLB or a `.pipe` with Bob's shaders\nrebuilt as node materials.\n",
+      "card": {
+        "title_zh": "Bob 三维建模与渲染",
+        "purpose_zh": "用简短脚本建模三维零件与场景，检查水密性并渲染出图，导出 GLB/STL 供打印、three.js 或 Blender 使用。",
+        "does": [
+          "编写 .pipe 脚本定义几何体、材质、灯光与相机",
+          "用 bob eval 检查水密性、体积、包围盒、连通分量与警告",
+          "用 bob eval --render 生成预览图或最终渲染图",
+          "用 --out 或 --out-dir 导出 GLB，--ext stl 导出 STL",
+          "用 --set 与 --variant 批量生成不同尺寸或颜色的变体",
+          "通过 MCP 的 spec、eval、render、inspect 工具执行同样步骤"
+        ],
+        "inputs": [
+          ".pipe 建模脚本（米为单位，Z 轴向上，角度制）",
+          "命令行参数如 --out、--out-dir、--ext、--set、--variant、--scene",
+          "MCP 调用中的 sets、out_dir、scripts 参数",
+          "材质、纹理、灯光与相机设置（如 world、camera、render）"
+        ],
+        "outputs": [
+          "JSON 评估结果：watertight、volume、bbox_min、bbox_max、components、genus、warnings",
+          "PNG 渲染图（预览 400px 或指定尺寸）",
+          "GLB 模型文件（Y-up glTF，金属度-粗糙度材质）",
+          "STL 文件（--ext stl）",
+          "批量运行时每个脚本一行 JSON 输出"
+        ],
+        "scenarios": [
+          "制作可 3D 打印的实体零件",
+          "生成供 three.js 或 Blender 使用的 GLB 模型",
+          "渲染产品展示图",
+          "批量生成同一模型的多种尺寸或配色变体",
+          "制作游戏用低模资产、树木、角色与水面场景"
+        ],
+        "prerequisites": [
+          "先运行 bob spec 了解语法、形状、操作、材质与灯光",
+          "脚本使用米为单位、Z 轴向上、角度制",
+          "批量输出时目标文件夹必须已存在",
+          "Blender 导入需使用 tools/blender/bob_import.py"
+        ],
+        "limits": [
+          "脚本语言不支持切片和字典，需用列表推导与 + 拼接",
+          "每个零件只能有一种材质，不同颜色需拆成独立零件",
+          "螺纹从 z=0 开始而非居中，需 align_z0 对齐",
+          "重合面渲染效果差，水面需略微沉入底面",
+          "切割盒必须完全清除实体，否则会留下薄壳"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "设计/UI",
+          "图像",
+          "游戏",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Model 3D parts and scenes with Bob, a headless modeler and path tracer. Use to make solid parts for printing, GLB models for three.js or Blender, or rendered product shots, from a short script."
+          },
+          {
+            "field": "does",
+            "quote": "`bob eval --json s.pipe` (milliseconds). Each part reports `watertight`, `volume`, `bbox_min` and `bbox_max`, plus `components` when it is not in one piece"
+          },
+          {
+            "field": "does",
+            "quote": "Look once: `bob eval --preview --render s.png s.pipe` (400 px, 8 samples, under a second)."
+          },
+          {
+            "field": "does",
+            "quote": "Final: `bob eval --render s.png --out s.glb s.pipe`. `--out` writes the last part; add `--scene` to write every part, with the lights and camera."
+          },
+          {
+            "field": "does",
+            "quote": "`bob eval --out-dir out a.pipe b.pipe c.pipe` writes `out/a.glb`, `out/b.glb`, ... (the folder must exist; `--ext stl` for other formats)"
+          },
+          {
+            "field": "does",
+            "quote": "Through MCP the same steps are the tools `spec`, `eval`, `render` (it shows you the PNG) and `inspect`."
+          },
+          {
+            "field": "inputs",
+            "quote": "Write the script (`.pipe`). Metres, Z up, degrees."
+          },
+          {
+            "field": "inputs",
+            "quote": "`--set w=2` replaces the value of `w = ...` in the script, for any run."
+          },
+          {
+            "field": "outputs",
+            "quote": "Bob writes Y-up glTF with metallic-roughness materials, so three.js (`new GLTFLoader().load('s.glb', g => scene.add(g.scene))`) and Blender read it directly."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use to make solid parts for printing, GLB models for three.js or Blender, or rendered product shots, from a short script."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Game-ready GLB: one part per material or moving piece, named as the engine should see it."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Run `bob spec` first: the grammar, the shapes and operations with their arguments, materials, lights, the pitfalls and an example scene that runs as is."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "(the folder must exist; `--ext stl` for other formats)"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "For Blender, `tools/blender/bob_import.py` imports a `--scene` GLB or a `.pipe` with Bob's shaders rebuilt as node materials."
+          },
+          {
+            "field": "limits",
+            "quote": "No slices or dicts: `[xs[i] for i in range(0, len(xs), 2)]`, lists join with `+`."
+          },
+          {
+            "field": "limits",
+            "quote": "an add that drops the tool's material (a part has one: keep differently coloured pieces as separate parts)"
+          },
+          {
+            "field": "limits",
+            "quote": "A `thread` starts at z=0, not centred: `align_z0(z)` it onto a bolt head, overlapping a little, then `add`."
+          },
+          {
+            "field": "limits",
+            "quote": "A cut box must clear the solid on every side, or a thin lid is left over."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
