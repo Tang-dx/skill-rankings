@@ -1,0 +1,474 @@
+{
+  "schema": 1,
+  "repo": "google-gemini/gemini-skills",
+  "tree_sha": "04a294c1280cfe96862f92a4488873f0c3809ee6",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/gemini-api-cli/SKILL.md",
+      "blob_sha": "47fd34ff73ec7fd46ec800a9c7565985407ba7fa",
+      "source_url": "https://github.com/google-gemini/gemini-skills/blob/f4f25e3c8b55af599231b0a00f97dfd56d031cb2/skills/gemini-api-cli/SKILL.md",
+      "fetched_at": "2026-12-23T00:18:46.755Z",
+      "generated_at": "2026-12-23T00:18:46.755Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "gemini-api-cli",
+        "description": "Call the Gemini API from the shell with gemini-api. Use for media generation (images, TTS, music, video), file and YouTube analysis, audio/video transcription, Deep Research, and sandboxed agents."
+      },
+      "excerpt": "---\nname: gemini-api-cli\ndescription: Call the Gemini API from the shell with gemini-api. Use for media generation (images, TTS, music, video), file and YouTube analysis, audio/video transcription, Deep Research, and sandboxed agents.\n---\n\nThe `gemini-api` CLI exposes every Gemini API resource as a shell subcommand. Compared to `curl`: media and transcription commands decode output to disk and print only the file path, `-i` attaches local files or `files/<id>` URIs, `--jq` extracts fields in-process (raw strings by default, no external `jq`), `--dry-run` previews redacted HTTP requests offline, and list endpoints auto-paginate with `--all` (cap pages with `--max-pages N`; `--page-size` sets server page size).\n\n## CLI vs SDK\n\n**CLI for shell work, SDK for application code.** Use `gemini-api` from terminals, scripts, and CI jobs to generate media files, analyze local PDFs or recordings, run Deep Research, and manage agent sandboxes (`gemini-api` is a stateless Gemini API client, distinct from the deprecated `@google/gemini-cli` interactive coding agent). Use the Google GenAI SDKs (`gemini-api-dev`, `gemini-live-api-dev`, `genie-4-live-world`) when calls live inside application source or need bidirectional Live API / Live Interactions WebSockets or WebRTC.\n\n## Install and auth\n\n```sh\n# macOS / Linux (set GEMINI_VERSION=<tag> to pin a release)\ncurl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash\n```\n\nCredentials resolve in order (first match wins): `--api-key` / `--access-token` flags, `GEMINI_API_KEY` / `GEMINI_ACCESS_TOKEN` env vars, the OS keychain, then `~/.config/gemini-api/config.yaml`.\n\n- Env var (agents and CI): `export GEMINI_API_KEY=\"...\"`\n- Workstation key: `gemini-api configure --api-key \"...\"` saves to the OS keychain. Pass `--no-keyring` or `GEMINI_NO_KEYRING=true` on headless Linux to use `config.yaml`; `gemini-api auth logout` clears stored keys.\n- Active auth check: `gemini-api whoami` (add `-o json` for JSON) prints masked credentials and the winning source.\n\n> **The #1 auth trap:** an exported `GEMINI_API_KEY` overrides credentials stored in the keychain or `config.yaml`, billing whichever project that env var belongs to. Check `gemini-api whoami` to see which source won, or run `env -u GEMINI_API_KEY gemini-api ...` to ignore the env var.\n\n## Command structure\n\n```text\ngemini-api <intent> [prompt] [flags]          # task commands with model and modality presets\ngemini-api <resource> <action> [flags]        # REST resource groups\n```\n\nRun `gemini-api --help` to list commands, or `<subcommand> --help` for flags and examples (`--usage` dumps a 45 KB KDL spec, so stick to `--help` to save context).\n\n| Command | Key flags / actions | Default model & behavior |\n|---|---|---|\n| `generate [prompt]` | `-m`, `-i`, `--stdin`, `--system`, `--previous-interaction-id`, `--stream=false`, `--body` | `gemini-4-neon`; streams text deltas to stdout |\n| `image [prompt]` | `-m`, `-i`, `--input-resolution` (low..ultra_high), `--mask`, `--background` (auto\\|transparent\\|opaque), `--task` (upscale\\|svg_layering), `--aspect-ratio`, `--image-size` (1K..8K or WxH), `--output-mime-type` (image/jpeg\\|image/png), `--thinking-level`, `--search` (web\\|image\\|web,image), `--previous-interaction-id`, `--out`, `--body` | `gemini-nano-banana-3`; writes all returned image(s) (incl. decomposed layers and `.svg` + `-preview.<ext>`), prints path(s) |\n| `tts [text]` | `-m`, `-f`, `--stdin`, `-v`/`--voice` (default Kore, or `voice_<id>`), `--style`, `--voice-prompt`, `--multi-speaker`, `--language`, `--out` | `gemini-3.8-flash-tts`; speaks `text` verbatim (delivery in `--style`, persona in `-v`/`--voice-prompt`; `v0.5.0+`), writes 24 kHz WAV, prints path (interaction unstored) |\n| `music [prompt]` | `-m`, `-f`, `--stdin`, `--out`, `--body` | `lyria-4`; writes 48 kHz stereo MP3 (or WAV via `--body`), prints path |\n| `video [prompt]` | `-m`, `-i`, `--aspect-ratio`, `--resolution` (360p..4k), `--previous-interaction-id`, `--async`, `--resume`, `--out`, `--body` | `gemini-omni-1.2-flash` (pass `-m` on `≤ v0.4.5`); polls until done, writes MP4, prints path (`upscale` via `--body`) |\n| `analyze [question]` | `-i` (required, repeatable), `--stdin`, `--system`, `-m` | `gemini-4-neon`; answers over PDFs, media, CSV/text, YouTube URLs (unstored) |\n| `decide [question]` | `-m`, `-i` (repeatable), `--stdin`, `--mime-type`, `--body`, `--schema` | `gemini-decision-2`; evaluates calibrated yes/no, choice, and rubric score questions with 0 output tokens |\n| `transcribe` | `-m`, `-i` (required, repeatable), `--format` (md, text, json, srt), `--no-speakers`, `--no-timestamps`, `--out` | `gemini-transcribe-1` (audio; up to 8h, 15m with speaker labels — pass `--no-speakers` for longer audio; runs synchronously) or `gemini-4-neon` (video); writes `--out` (or `./transcript-*`), prints path (unstored) |\n| `agent` | `run`, `status`, `cancel`, `delete-interaction`; `create`, `list`, `get`, `delete` | Runs models or managed agents; manages custom agent definitions |\n| `voices` | `create [--store] -v '<json>'`, `list [--all]`, `get <id>`, `delete <id>` | Designs/remixes (`prompted`) or replicates (`replicated`, via `--body @file.json`) custom voices (`v0.5.0+`); `list` filters catalog, `get`/`delete` are custom-only |\n| `files` | `upload [--wait]`, `list`, `get`, `generated-files-list`, `register`, `delete` | Uploads reusable `files/<id>` URIs (48h TTL; up to 2 GB, 50 MB PDFs) |\n| `models` | (bare), `list [--all]`, `get <id>` | Bare `models` prints an offline catalog; `list` and `get` query the live API |\n| `environments` | `create`, `list`, `get`, `delete`, `files` (`list`, `upload`, `download`), `connect`, `poll`, `serve` | Remote sandboxes and workspace snapshots (`credentials`, `webhooks`, `triggers` for agent infra) |\n\n**Model selection:** use `gemini-4-neon` (default; frontier-level intelligence with fast end-to-end task completion — paid tier; pass `-m gemini-helium` on free tier), `gemini-helium` (fast, token-efficient execution), `gemini-4-carbon` (hardest reasoning and coding), or `gemini-3.5-flash-lite` (high throughput); for images, `gemini-nano-banana-3` (default, paid tier), `gemini-nano-banana-2.1`, `gemini-3.1-flash-lite-image`, or `gemini-3-pro-image`; for music, `lyria-4` (default, paid tier; `lyria-3.5` for image-to-music via `--body`, `lyria-3-clip-preview` for 30s clips); for video, `gemini-omni-1.2-flash`; for audio transcription, `gemini-transcribe-1`; for calibrated decisions, `gemini-decision-2`. Avoid deprecated `gemini-4-argon`, `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*`, and retired `lyria-realtime-exp` models.\n\n## Global flags\n\n| Flag | Purpose |\n|---|---|\n| `-o`, `--output-format` | `pretty` (default), `json`, `toon`, `yaml`, `table` |\n| `-q`, `--jq` | Filter JSON output with a built-in jq expression (`--raw-output` is true by default) |\n| `--agent-mode` | Compact TOON on stdout and structured JSON errors on stderr |\n| `--no-interactive` | Disable prompts, TUI forms, and `explore` |\n| `--dry-run` | Validate inputs and preview redacted HTTP requests offline (human preview on stderr; `-o json` or `--jq` writes JSON to stdout) |\n| `-d`, `--debug` | Log HTTP request and response details to stderr |\n\nExit codes: 0 ok, 1 runtime or API error (`video` polling, `image`/`music`, `tts`, `transcribe`, and `analyze` also exit 1 on failed/incomplete runs; `generate`, `agent run`, and `agent status` exit 0 and report state in `.status`), 2 usage or validation error, 3 auth error. See `gemini-api --help-global` for `--server-url` and auth flags; pagination flags (`--all`/`-a`, `--max-pages`, `--page-size`, `--page-token`) live on `<resource> list --help`.\n\n## Output\n\nMedia (`image`, `tts`, `music`, `video`) and `transcribe` write files locally and print only the file path on stdout (when `image` returns multiple outputs—such as layer decomposition, multi-object cutouts, multi-image `--task upscale`, or `--task svg_layering` return",
+      "card": {
+        "title_zh": "Gemini API 命令行工具",
+        "purpose_zh": "通过 shell 调用 Gemini API，生成图像、语音、音乐、视频，分析文件与 YouTube 内容，转写音视频，运行 Deep Research 与沙箱代理。",
+        "does": [
+          "以子命令形式调用 Gemini API 各类资源，生成图像、TTS、音乐和视频并写入本地文件",
+          "分析本地 PDF、媒体、CSV/文本及 YouTube 链接内容，回答提问",
+          "转写音频与视频，输出 md、text、json、srt 格式",
+          "执行校准的 yes/no、选择与评分决策查询",
+          "管理文件上传、模型目录、自定义语音与远程沙箱环境",
+          "支持 --dry-run 离线预览脱敏请求、--jq 内置字段提取与列表自动分页"
+        ],
+        "inputs": [
+          "提示词或问题文本，可通过参数或 --stdin 传入",
+          "本地文件或 files/[id] URI（-i 可重复）",
+          "API 密钥或访问令牌（命令行参数、环境变量、系统钥匙串或 config.yaml）",
+          "模型名、输出格式、分辨率、音色等命令行标志",
+          "JSON 请求体（--body）与 JSON Schema（--schema）"
+        ],
+        "outputs": [
+          "生成的图像、WAV/MP3 音频、MP4 视频等本地文件路径",
+          "转写结果文件（md、text、json、srt）",
+          "文本回答、决策结果与结构化 JSON/TOON/YAML/table 输出",
+          "文件上传后的 files/[id] URI 与模型、语音、环境列表",
+          "退出码（0 成功、1 运行时或 API 错误、2 用法错误、3 认证错误）"
+        ],
+        "scenarios": [
+          "在终端、脚本或 CI 任务中批量生成媒体文件",
+          "分析本地 PDF、录音或 YouTube 视频内容",
+          "对长音频或视频进行带时间戳与说话人标注的转写",
+          "运行 Deep Research 或管理远程沙箱代理",
+          "在应用代码之外快速查询模型目录与上传文件"
+        ],
+        "prerequisites": [
+          "需安装 gemini-api CLI（原文给出 macOS/Linux 的 curl 安装脚本）",
+          "需提供 Gemini API 密钥或访问令牌，可通过参数、环境变量、钥匙串或配置文件",
+          "部分模型（如 gemini-4-neon、gemini-nano-banana-3、lyria-4）属付费层级，免费层级需改用 gemini-helium 等",
+          "无头 Linux 环境需使用 --no-keyring 或 GEMINI_NO_KEYRING=true 改用 config.yaml"
+        ],
+        "limits": [
+          "gemini-api 是无状态客户端，不适用于应用内双向 Live API 或 WebRTC 场景，此类需求应使用 SDK",
+          "上传文件 URI 有 48 小时有效期，单文件上限 2 GB，PDF 上限 50 MB",
+          "音频转写最长 8 小时，带说话人标注时最长 15 分钟",
+          "--usage 输出约 45 KB 的 KDL 规格，建议改用 --help 以节省上下文",
+          "已弃用模型（如 gemini-4-argon、gemini-2.5-* 等）应避免使用",
+          "导出的 GEMINI_API_KEY 会覆盖钥匙串或配置文件中的凭据"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "needs_secret",
+          "installs_packages"
+        ],
+        "tags": [
+          "自动化",
+          "视频",
+          "图像",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Call the Gemini API from the shell with gemini-api. Use for media generation (images, TTS, music, video), file and YouTube analysis, audio/video transcription, Deep Research, and sandboxed agents."
+          },
+          {
+            "field": "does",
+            "quote": "The `gemini-api` CLI exposes every Gemini API resource as a shell subcommand."
+          },
+          {
+            "field": "does",
+            "quote": "Media (`image`, `tts`, `music`, `video`) and `transcribe` write files locally and print only the file path on stdout"
+          },
+          {
+            "field": "does",
+            "quote": "`analyze [question]` | `-i` (required, repeatable), `--stdin`, `--system`, `-m` | `gemini-4-neon`; answers over PDFs, media, CSV/text, YouTube URLs (unstored)"
+          },
+          {
+            "field": "does",
+            "quote": "`transcribe` | `-m`, `-i` (required, repeatable), `--format` (md, text, json, srt)"
+          },
+          {
+            "field": "does",
+            "quote": "`--dry-run` previews redacted HTTP requests offline, and list endpoints auto-paginate with `--all`"
+          },
+          {
+            "field": "inputs",
+            "quote": "Credentials resolve in order (first match wins): `--api-key` / `--access-token` flags, `GEMINI_API_KEY` / `GEMINI_ACCESS_TOKEN` env vars, the OS keychain, then `~/.config/gemini-api/config.yaml`."
+          },
+          {
+            "field": "inputs",
+            "quote": "`-i` attaches local files or `files/<id>` URIs"
+          },
+          {
+            "field": "outputs",
+            "quote": "Media (`image`, `tts`, `music`, `video`) and `transcribe` write files locally and print only the file path on stdout"
+          },
+          {
+            "field": "outputs",
+            "quote": "Exit codes: 0 ok, 1 runtime or API error"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use `gemini-api` from terminals, scripts, and CI jobs to generate media files, analyze local PDFs or recordings, run Deep Research, and manage agent sandboxes"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "curl -fsSL https://raw.githubusercontent.com/google-gemini/gemini-api-cli/main/scripts/install.sh | bash"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Env var (agents and CI): `export GEMINI_API_KEY=\"...\"`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "use `gemini-4-neon` (default; frontier-level intelligence with fast end-to-end task completion — paid tier; pass `-m gemini-helium` on free tier)"
+          },
+          {
+            "field": "limits",
+            "quote": "`gemini-api` is a stateless Gemini API client, distinct from the deprecated `@google/gemini-cli` interactive coding agent"
+          },
+          {
+            "field": "limits",
+            "quote": "Uploads reusable `files/<id>` URIs (48h TTL; up to 2 GB, 50 MB PDFs)"
+          },
+          {
+            "field": "limits",
+            "quote": "`gemini-transcribe-1` (audio; up to 8h, 15m with speaker labels — pass `--no-speakers` for longer audio; runs synchronously)"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/gemini-api-dev/SKILL.md",
+      "blob_sha": "168054d51637c2463a7ef558bff27cf76a9b77b8",
+      "source_url": "https://github.com/google-gemini/gemini-skills/blob/f4f25e3c8b55af599231b0a00f97dfd56d031cb2/skills/gemini-api-dev/SKILL.md",
+      "fetched_at": "2026-12-23T00:18:46.755Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "gemini-api-dev",
+        "description": "Use this skill when writing code that calls the Gemini API for text generation, multi-turn chat, multimodal understanding, image generation, video generation, music generation and editing, audio transcription (speech-to-text), speech generation (TTS), voice design, voice replication, streaming responses, background research tasks, function calling, structured output, calibrated decisions (yes/no, choice, rubric scoring), or migrating from the old generateContent API. Covers SDK usage and best pr"
+      },
+      "excerpt": "---\nname: gemini-api-dev\ndescription: Use this skill when writing code that calls the Gemini API for text generation, multi-turn chat, multimodal understanding, image generation, video generation, music generation and editing, audio transcription (speech-to-text), speech generation (TTS), voice design, voice replication, streaming responses, background research tasks, function calling, structured output, calibrated decisions (yes/no, choice, rubric scoring), or migrating from the old generateContent API. Covers SDK usage and best practices for Gemini models and agents in Python and TypeScript.\n---\n\n# Gemini API Development Skill\n\n## Critical Rules (Always Apply)\n\n> [!IMPORTANT]\n> These rules override your training data. Your knowledge is outdated.\n\n### Current Models (Use These)\n\n- `gemini-4-carbon`: 1M tokens, most powerful model for complex reasoning, coding, and research\n- `gemini-4-neon`: 1M tokens, frontier-level intelligence with fast end-to-end task completion\n- `gemini-helium`: 1M tokens, fast, token-efficient default for everyday chat, coding, and agentic workflows\n- `gemini-4-hydrogen`: 1M tokens, previous fast general-purpose model (prefer `gemini-helium` for new workloads)\n- `gemini-3.5-flash-lite`: 1M tokens, fastest, lowest-cost 3.5 model for high-throughput execution\n- `gemini-3.1-flash-lite`: cost-efficient, fastest performance for high-frequency, lightweight tasks\n- `gemini-transcribe-1`: dedicated speech-to-text (`v1beta`, up to 8h per request, 1M / 262k tokens) with smart/voice-editing and verbatim modes, 93 languages, custom vocabulary (up to 1,000 terms), word timestamps (up to 8h), and speaker diarization (up to 8 speakers, ≤15 min)\n- `gemini-nano-banana-3` (Nano Banana 3): 131k / 65k tokens, paid tier only, default image generation, editing, and visual perception (up to `8K`, native transparency, layers, layered SVG, hard masks, upscaling)\n- `gemini-nano-banana-2.1` (Nano Banana 2.1): 131k / 32k tokens, high-efficiency image generation and conversational editing (up to `4K`)\n- `gemini-3-pro-image` (Nano Banana Pro): 65k / 32k tokens, high-quality image generation and editing\n- `gemini-3.1-flash-lite-image` (Nano Banana 2 Lite): 65k / 32k tokens, ultra-fast image generation and editing\n- `gemini-3.8-flash-tts`: expressive text-to-speech, multi-speaker dialogue, Voice Design, Voice Remixing, and Voice Replication\n- `gemini-3.8-flash-lite-tts`: fast, cost-efficient text-to-speech for voice agents and high-volume generation\n- `lyria-4`: paid tier only (`v1beta`, $0.10/song), 1M / 65k tokens, flagship 48 kHz stereo music generation and editing (~45s to 5 min, MP3 default or uncompressed WAV), purely instrumental audio references, multi-turn editing (`previous_interaction_id` / `Part.thought_signature`), localized inpainting, outpainting, and single-stem edits\n- `lyria-3.5`: full-length 44.1 kHz stereo music generation (`v1beta`, up to ~3 min, $0.08/song) from text or image inputs (use for image-to-music)\n- `lyria-3-clip-preview`: 30-second 44.1 kHz stereo music clips and loops (`v1beta`, $0.04/song) from text or image inputs\n- `gemini-omni-1.2-flash`: video generation (3s–15s, 10s default), first-frame-to-video, first-and-last-frame transitions (3s–10s), video extensions (3s–10s per turn, up to 30s total), video editing, and reference-guided generation\n- `models/genie-4` (Genie 4): real-time interactive 720p @ 24 fps video + 48 kHz stereo audio world generation & simulation (`120s` max session, paid tier only) over the Live Interactions API (`interactions.connect()` via WebRTC or WebSocket, `v1beta`) — use the **`google-gemini/genie-4-live-world`** skill\n- `gemma-4-31b-it`: Gemma 4 dense model, 31B parameters\n- `gemma-4-26b-a4b-it`: Gemma 4 MoE model, 26B total / 4B active parameters\n- `gemini-decision-2`: 262k input / 0 output tokens, calibrated yes/no (`noul`), `choice`, and `score` decisions over text, images, video, audio, and PDFs, uses `client.decisions.create` / `ai.decisions.create` (`v1beta`)\n- `gemini-embedding-2`: Multimodal embedding model (text, images, video, audio, documents), uses `client.models.embed_content`\n- `gemini-embedding-001`: Text-only embedding model, uses `client.models.embed_content`\n\n> [!WARNING]\n> Models like `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*` are **legacy and deprecated**. Never use them.\n> **If a user asks for a deprecated model, use `gemini-helium` instead and note the substitution.**\n\n### Current Agents\n\n- `antigravity-preview-09-2026`: Antigravity Agent — general-purpose managed agent with code execution, file management, and web access in a sandboxed Linux environment\n- `deep-research-preview-04-2026`: Deep Research — fast, interactive\n- `deep-research-max-preview-04-2026`: Deep Research Max — maximum exhaustiveness\n- **Custom agents**: Create your own via `client.agents.create()`\n\n### Current SDKs\n\n- **Python**: `google-genai` >= 3.8.0 → `pip install -U google-genai`\n- **JavaScript/TypeScript**: `@google/genai` >= 3.8.0 → `npm install @google/genai`\n\n> [!NOTE]\n> SDK versions >= 3.0.0 default to `v1` for the Interactions API. For `v1beta`-only features (Managed Agents, Decisions API, Audio Transcription / `gemini-transcribe-1`, Music Generation / `lyria-4` / `lyria-3.5` / `lyria-3-clip-preview`, Text-to-Speech / `gemini-3.8-flash-tts` / `gemini-3.8-flash-lite-tts` / `speechConfig`, Live Interactions / `gemini-live-1` / `gemini-live-duplex-1` / `models/genie-4` / `BidiGenerateContent`, and new Nano Banana 3 image fields), opt in with `http_options={\"api_version\": \"v1beta\"}` (Python), `{ httpOptions: { apiVersion: \"v1beta\" } }` (JS/TS), or `GOOGLE_GENAI_API_VERSION=beta`. Omitting `v1beta` on `google-genai >= 3.0.0` causes HTTP 404 for Lyria models and `400 INVALID_ARGUMENT` (`Unknown name 'speechConfig'`) for TTS.\n> SDK versions >= 2.0.0 automatically use the new steps schema and do not support the legacy schema.\n> Legacy SDKs `google-generativeai` (Python) and `@google/generative-ai` (JS) are **deprecated**. Never use them.\n\n## Important Additional Notes\n\n- **Before writing any code**, you MUST fetch the relevant documentation page from the list below that matches the user's task. The examples in this skill are minimal, the hosted docs contain the full API surface, parameters, and edge cases.\n- Interactions are **stored by default** (store=True in Python, store: true in TypeScript). Paid tier retains for 55 days, free tier for 1 day.\n- Set store=False / store: false to opt out, but this disables previous_interaction_id and background=True / background: true.\n- `tools`, `system_instruction`, and `generation_config` are **interaction-scoped**, re-specify them each turn.\n- **Managed agents** require `v1beta` and `environment=\"remote\"` (or an environment ID / config object) to provision a sandbox.\n- **Decisions API** (`gemini-decision-2`) requires `v1beta` (`client.decisions.create` / `ai.decisions.create`); use it for closed-ended yes/no, choice, and rubric scoring instead of `response_format`.\n- **Interactive world simulation (`models/genie-4`)**: Requires `v1beta`, a Paid tier API key, and SDKs >= 3.5.0 (`interactions.connect()` over WebRTC in browsers or WebSocket in Python/Node.js; always call `complete()` to stop billing). Use the **`google-gemini/genie-4-live-world`** skill.\n- **Audio transcription (`gemini-transcribe-1`)**: Requires `v1beta`. Supports up to 8 hours per request (use `background=True` + poll on Interactions for 1–8h recordings; only chunk into ≤15-min segments when speaker diarization is enabled), up to 93 languages, up to 1,000 `custom_vocabulary` terms (compatible with diarization and word timestamps), smart mode + `source_text` voice editing (up to 64 KiB; incompatible with timestamps/diarization), word timestamps (up to 8h, verbatim), and speaker diarization (up to 8 speakers, `spk:0`/`spk:1` labels, ≤15 min, verbatim). Fetch `transcribe.md` for full parameters.\n- **Image generation & editing (`gemini-nano-banana-3`)**: Paid tier only (`1K`–`8K`; `thinking_lev",
+      "card": null
+    },
+    {
+      "skill_path": "skills/gemini-embeddings-rag/SKILL.md",
+      "blob_sha": "48f55961402233d7b4a57a3faed475e790446156",
+      "source_url": "https://github.com/google-gemini/gemini-skills/blob/f4f25e3c8b55af599231b0a00f97dfd56d031cb2/skills/gemini-embeddings-rag/SKILL.md",
+      "fetched_at": "2026-12-23T00:18:46.755Z",
+      "generated_at": "2026-12-23T00:18:46.755Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "gemini-embeddings-rag",
+        "description": "Use this skill when building retrieval-augmented generation (RAG) with the Gemini API: generating and searching embeddings, choosing a vector database, or using the managed File Search tool. Covers gemini-embedding-2, gemini-embedding-001, chunking, similarity search, File Search stores, metadata filters, and citations in Python and TypeScript."
+      },
+      "excerpt": "---\nname: gemini-embeddings-rag\ndescription: \"Use this skill when building retrieval-augmented generation (RAG) with the Gemini API: generating and searching embeddings, choosing a vector database, or using the managed File Search tool. Covers gemini-embedding-2, gemini-embedding-001, chunking, similarity search, File Search stores, metadata filters, and citations in Python and TypeScript.\"\n---\n\n# Gemini embeddings and RAG skill\n\n## Read the live documentation first\n\nBefore writing embedding or File Search code, fetch these agent-readable sources for current SDK signatures, parameters, limits, supported formats, and pricing:\n\n- [Embeddings](https://aistudio.google.com/docs/embeddings.md)\n- [File Search](https://aistudio.google.com/docs/file-search.md)\n- [Gemini documentation index](https://aistudio.google.com/llms.txt)\n\nUse the current SDKs: `google-genai` for Python and `@google/genai` for JavaScript and TypeScript. Do not use legacy `google-generativeai` or `@google/generative-ai`, or deprecated embedding models such as `text-embedding-004` and `embedding-001`.\n\n## Choose the right retrieval approach\n\n| Need | Use |\n| --- | --- |\n| Custom chunking, hybrid retrieval, access control, reranking, or non-Gemini storage | **Your own vector store + embeddings** |\n| Text-only vectors or an existing text-only index | **Your own vector store + `gemini-embedding-001`** |\n| Managed RAG hosted by Google, without retrieval infrastructure | **File Search** |\n| A small, bounded corpus that fits comfortably in the model context window | **Long context** |\n\nFile Search is fully hosted and cost-effective when you want Google to import, chunk, index, and retrieve documents. Use your own vector store when you need control over retrieval or storage. Do not build RAG for context that is small, stable, and naturally sent with each request.\n\n## Current embedding models\n\n- **`gemini-embedding-2`** maps text, images, video, audio, and documents into a unified embedding space. Use it for new multimodal work.\n- **`gemini-embedding-001`** is text-only. Use it for text-only workloads or compatibility with an existing index.\n\n## Embedding design\n\n### Dimensions and index consistency\n\nBoth current embedding models default to 3,072 dimensions and support Matryoshka Representation Learning. Request 768, 1,536, or 3,072 dimensions according to your quality, storage, and retrieval-latency tradeoff. Persist the model ID and requested dimensionality with the index, and use a compatible vector size for every upsert and query.\n\nMRL means a high-dimensional vector can be truncated to a smaller prefix when a retrieval system requires it. Prefer requesting the target dimension from the API. If you manually truncate vectors, apply the same operation to documents and queries, and normalize as described below.\n\n### Retrieval formatting and task types\n\nFor **`gemini-embedding-2` text retrieval**, put the task in the text itself instead of sending `task_type`:\n\n```text\n# Query\ntask: question answering | query: How do I rotate credentials?\n\n# Retrieved document\ntitle: Credential policy | text: Rotate production credentials every 90 days.\n```\n\nUse a matched query/document convention throughout the index. Common task labels are `search result`, `question answering`, `fact checking`, and `code retrieval`.\n\nFor **`gemini-embedding-001`**, use `task_type` to optimize the representation: `RETRIEVAL_DOCUMENT` for indexed chunks and `RETRIEVAL_QUERY` (or the more specific `QUESTION_ANSWERING`, `FACT_VERIFICATION`, or `CODE_RETRIEVAL_QUERY`) for a query. Use `SEMANTIC_SIMILARITY` for symmetric matching, and `CLASSIFICATION` or `CLUSTERING` for those tasks.\n\n### Chunking and vector operations\n\nChunk on semantic boundaries such as headings, paragraphs, or code blocks. Preserve source metadata with every chunk. Tune chunk size, overlap, and result count with representative queries; do not embed a whole large document as one vector unless it is naturally a short unit.\n\nUse your vector database's native nearest-neighbor operations rather than implementing similarity search over Python or JavaScript lists. Raw `gemini-embedding-2` vectors are unit-normalized, so cosine similarity and dot product give the same ranking. Use the database metric appropriate for your index. If you manually truncate a vector, L2-normalize both stored documents and queries after truncation; API-requested `gemini-embedding-2` dimensions are already normalized, whereas `gemini-embedding-001` requires manual L2 normalization for dimensions below 3,072.\n\n### Minimal embedding calls\n\nKeep vector IDs and source metadata with the vectors in your database. Fetch only the text and citation fields for the top results that you send to the generation model.\n\n```python\nfrom google import genai\nfrom google.genai import types\n\nclient = genai.Client()\nresponse = client.models.embed_content(\n    model=\"gemini-embedding-2\",\n    contents=\"task: search result | query: credential rotation policy\",\n    config=types.EmbedContentConfig(output_dimensionality=1536),\n)\nquery_vector = response.embeddings[0].values\n```\n\n```typescript\nimport { GoogleGenAI } from \"@google/genai\";\n\nconst ai = new GoogleGenAI({});\nconst response = await ai.models.embedContent({\n  model: \"gemini-embedding-2\",\n  contents: \"task: search result | query: credential rotation policy\",\n  config: { outputDimensionality: 1536 },\n});\nconst queryVector = response.embeddings[0].values;\n```\n\n### Batch safely\n\n`gemini-embedding-001` can return individual vectors for a list of strings. `gemini-embedding-2` aggregates multiple supplied inputs into one embedding, so do not assume a list produces one vector per item. Embed Embeddings 2 chunks individually, use controlled parallelism, or use the Batch API for large offline corpora. Preserve input-to-vector IDs, retry transient failures, and keep ingestion idempotent.\n\n## File Search\n\nFile Search is the managed RAG option: create a store, import files, and attach it as an Interaction tool. It returns sources as `file_citation` annotations on `model_output` content. Read [the File Search reference](references/file_search.md) when implementing File Search; it contains the Python and TypeScript flows for uploading files, polling operations, metadata filtering, citations, and follow-up turns.\n\n## Common pitfalls\n\n- **Mixed embedding spaces:** never insert vectors from different models or incompatible dimensions into one index.\n- **Wrong retrieval convention:** use a consistent query/document prompt format for Embeddings 2 and the correct query/document `task_type` pair for Embeddings 001.\n- **Incorrect batching assumption:** do not map Embeddings 2 response vectors positionally to a list of chunks without checking the request semantics.\n- **Manual truncation without normalization:** re-normalize truncated document and query vectors before using a dot-product or cosine index.\n- **Missing File Search tool on follow-up turns:** re-specify the tool, store names, and metadata filter with `previous_interaction_id`.\n",
+      "card": {
+        "title_zh": "Gemini嵌入与RAG指南",
+        "purpose_zh": "指导使用Gemini API构建检索增强生成（RAG）：生成与搜索嵌入、选择向量数据库、分块、相似度搜索、File Search托管存储、元数据过滤与引用，覆盖Python和TypeScript。",
+        "does": [
+          "先抓取Gemini嵌入与File Search的在线文档，获取当前SDK签名、参数、限制与定价",
+          "按需求选择自建向量库加嵌入、File Search托管RAG或长上下文方案",
+          "区分gemini-embedding-2多模态与gemini-embedding-001纯文本模型并给出维度与归一化建议",
+          "说明检索格式化与task_type用法，以及按语义边界分块和保留元数据",
+          "给出Python与TypeScript的最小嵌入调用示例，并提示批处理与幂等注意事项",
+          "列出混合嵌入空间、错误检索约定、截断未归一化等常见陷阱"
+        ],
+        "inputs": [
+          "待嵌入的文本、图像、视频、音频或文档内容",
+          "检索查询文本",
+          "向量数据库或索引配置（模型ID、维度、度量方式）",
+          "File Search存储与元数据过滤条件"
+        ],
+        "outputs": [
+          "嵌入向量与检索结果",
+          "带file_citation注解的模型输出引用",
+          "Python与TypeScript示例代码",
+          "RAG方案选择建议与陷阱清单"
+        ],
+        "scenarios": [
+          "为多模态内容构建统一嵌入空间的检索系统",
+          "为纯文本语料或已有文本索引生成嵌入",
+          "使用Google托管的File Search导入、分块、索引并检索文档",
+          "在自建向量库中实现自定义分块、混合检索、重排与访问控制",
+          "判断小规模稳定上下文是否应改用长上下文而非RAG"
+        ],
+        "prerequisites": [
+          "使用当前SDK：Python用google-genai，JavaScript/TypeScript用@google/genai",
+          "编写嵌入或File Search代码前先抓取在线文档以获取最新签名、参数、限制与定价",
+          "不使用旧版google-generativeai、@google/generative-ai及已弃用嵌入模型",
+          "实现File Search时阅读references/file_search.md参考"
+        ],
+        "limits": [
+          "gemini-embedding-2会把多个输入聚合为一个嵌入，不能假定列表逐项返回向量",
+          "gemini-embedding-001在维度低于3072时需手动L2归一化",
+          "不得将不同模型或不兼容维度的向量混入同一索引",
+          "手动截断向量后必须对文档与查询重新归一化",
+          "File Search后续轮次需重新指定工具、存储名与元数据过滤",
+          "小规模稳定上下文不建议构建RAG"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "network"
+        ],
+        "tags": [
+          "后端",
+          "调研",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Use this skill when building retrieval-augmented generation (RAG) with the Gemini API: generating and searching embeddings, choosing a vector database, or using the managed File Search tool."
+          },
+          {
+            "field": "does",
+            "quote": "Before writing embedding or File Search code, fetch these agent-readable sources for current SDK signatures, parameters, limits, supported formats, and pricing:"
+          },
+          {
+            "field": "does",
+            "quote": "Use the current SDKs: `google-genai` for Python and `@google/genai` for JavaScript and TypeScript."
+          },
+          {
+            "field": "does",
+            "quote": "**`gemini-embedding-2`** maps text, images, video, audio, and documents into a unified embedding space. Use it for new multimodal work."
+          },
+          {
+            "field": "does",
+            "quote": "Chunk on semantic boundaries such as headings, paragraphs, or code blocks. Preserve source metadata with every chunk."
+          },
+          {
+            "field": "does",
+            "quote": "File Search is the managed RAG option: create a store, import files, and attach it as an Interaction tool. It returns sources as `file_citation` annotations on `model_output` content."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Do not use legacy `google-generativeai` or `@google/generative-ai`, or deprecated embedding models such as `text-embedding-004` and `embedding-001`."
+          },
+          {
+            "field": "limits",
+            "quote": "`gemini-embedding-2` aggregates multiple supplied inputs into one embedding, so do not assume a list produces one vector per item."
+          },
+          {
+            "field": "limits",
+            "quote": "API-requested `gemini-embedding-2` dimensions are already normalized, whereas `gemini-embedding-001` requires manual L2 normalization for dimensions below 3,072."
+          },
+          {
+            "field": "limits",
+            "quote": "**Mixed embedding spaces:** never insert vectors from different models or incompatible dimensions into one index."
+          },
+          {
+            "field": "limits",
+            "quote": "**Missing File Search tool on follow-up turns:** re-specify the tool, store names, and metadata filter with `previous_interaction_id`."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not build RAG for context that is small, stable, and naturally sent with each request."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Before writing embedding or File Search code, fetch these agent-readable sources for current SDK signatures, parameters, limits, supported formats, and pricing:"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/gemini-live-api-dev/SKILL.md",
+      "blob_sha": "c7c19e6256748a5981fd96235f92c10bbbf2a63d",
+      "source_url": "https://github.com/google-gemini/gemini-skills/blob/f4f25e3c8b55af599231b0a00f97dfd56d031cb2/skills/gemini-live-api-dev/SKILL.md",
+      "fetched_at": "2026-12-23T00:18:46.755Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "gemini-live-api-dev",
+        "description": "Use this skill when building real-time, bidirectional audio/video streaming applications with Gemini Live 1 (gemini-live-1), Gemini Live Duplex 1 (gemini-live-duplex-1), and the Live Interactions API (WebRTC and WebSocket on v1beta), or BidiGenerateContent WebSocket apps with gemini-live-1, gemini-4-live (Free tier / history seeding), gemini-4-live-translate, and gemini-transcribe-live-1, or migrating legacy Live models (2.0/2.5/3.1/3.5/3.8). Covers interaction-scoped ephemeral auth tokens, WebR"
+      },
+      "excerpt": "---\nname: gemini-live-api-dev\ndescription: Use this skill when building real-time, bidirectional audio/video streaming applications with Gemini Live 1 (gemini-live-1), Gemini Live Duplex 1 (gemini-live-duplex-1), and the Live Interactions API (WebRTC and WebSocket on v1beta), or BidiGenerateContent WebSocket apps with gemini-live-1, gemini-4-live (Free tier / history seeding), gemini-4-live-translate, and gemini-transcribe-live-1, or migrating legacy Live models (2.0/2.5/3.1/3.5/3.8). Covers interaction-scoped ephemeral auth tokens, WebRTC media tracks and DataChannel events, 2,000+ preset voices (default Fola), Tier 3 voice replication, thinking_level casing, VAD, async tools, reconnection, Duplex behavior tuning, pricing, rate limits, live translation, and live transcription. SDKs covered - google-genai (Python >= 3.7.0), @google/genai (TypeScript/JavaScript >= 3.7.0).\n---\n\n# Gemini Live API Development Skill\n\n## Overview\n\nBuild real-time, low-latency voice and video applications over two `v1beta` streaming surfaces:\n\n- **Live Interactions API (`v1beta` — WebRTC and WebSocket; recommended default)**: Unified session API supporting **`gemini-live-1`** (turn-based conversational AV) and **`gemini-live-duplex-1`** (full-duplex overlapping AV). Provides native browser WebRTC with interaction-scoped ephemeral tokens (`auth_tokens/...`) plus server-to-server WebSockets—avoid embedding `GEMINI_API_KEY` or building custom browser WebSocket audio proxies when WebRTC fits.\n- **`BidiGenerateContent` (`v1beta` — WebSocket)**: Supported by **`gemini-live-1`**, **`gemini-4-live`** (Free tier / history seeding), **`gemini-4-live-translate`**, **`gemini-transcribe-live-1`**, and third-party voice partner integrations. **Not** supported by `gemini-live-duplex-1`.\n\n> [!NOTE]\n> **Interactive world simulation (`models/genie-4`)**: Genie 4 also uses Live Interactions (`interactions.connect()`). Use **`google-gemini/genie-4-live-world`** instead.\n>\n> **Music generation (`lyria-realtime-exp` shut down Dec 15, 2026)**: Use non-real-time `lyria-4` (or `lyria-3.5` / `lyria-3-clip-preview`) via **`google-gemini/gemini-api-dev`**.\n\n## Models & Routing\n\n| Model | Status | API Surfaces | Paradigm & When to Use |\n| :--- | :--- | :--- | :--- |\n| **`gemini-live-1`** | **Stable (default)** | Live Interactions (`v1beta` WebRTC & WS) + `BidiGenerateContent` (WS) | **Production default.** Turn-based conversational AV with barge-in, auto/manual VAD (WS only), 70+ languages, 2,000+ preset voices (default `Fola`), Tier 3 custom voice replication, multi-step tools, telephony, and voice partner integrations. Paid tier only. |\n| **`gemini-live-duplex-1`** | **Stable** | Live Interactions (`v1beta` only — WebRTC preferred, WS supported; **no** `BidiGenerateContent`) | **Full-duplex overlapping AV peers** on one continuous timeline (natural backchannels, smooth barge-in, continuous 1 FPS camera/screen vision, async tools & Google Search). Optimized for English with preset voices (default `Fola`; no custom voice replication); SynthID audio watermark. Paid tier only (Day-1 caps: 10 / 25 / 50 concurrent sessions). **Do not use in always-on apps** (continuous AV capture can capture bystanders—notify end users and obtain any consent required by law). |\n| **`gemini-4-live`** | Stable (retained, no shutdown date) | `BidiGenerateContent` (WS) | Use **only** when specifically required: **Free tier** access, conversation history seeding (`setup.history_config` / `role: \"model\"` turns), or existing `BidiGenerateContent` integrations staying on `gemini-4-live`. Supports Tier 3 custom voice replication. |\n| **`gemini-4-live-translate`** | Stable | `BidiGenerateContent` (WS) | Real-time speech-to-speech translation across 70+ languages (4,900+ pairs), `<2s` start, instant speaker voice replication or preset voice. |\n| **`gemini-transcribe-live-1`** | Stable | `BidiGenerateContent` (WS) | Real-time speech-to-text (`8 kHz`/`16 kHz` PCM, 88 languages, 1,000 `custom_vocabulary` terms, `VERBATIM` & `SMART` multi-turn voice editing, Hybrid VAD). |\n\n> [!WARNING]\n> **Legacy models** (`gemini-3.8-live`, `gemini-3.8-live-extended-thinking`, `gemini-3.5-live-translate-preview`, `gemini-3.5-transcribe-live`, `gemini-3.1-flash-live-preview`, `gemini-2.5-flash-native-audio-preview-12-2025`, `gemini-live-2.5-flash-preview`, `gemini-2.0-flash-live-001`): Replace conversational models with **`gemini-live-1`** (or **`gemini-4-live`** only for Free tier or history seeding). See [`references/migration.md`](references/migration.md).\n\n## SDKs & `v1beta` Pinning\n\n- **Python**: `google-genai >= 3.7.0` — `pip install -U google-genai`\n- **TypeScript / JavaScript**: `@google/genai >= 3.7.0` — `npm install @google/genai`\n- `google-genai >= 3.7.0` and `@google/genai >= 3.7.0` work at runtime with Python dicts / untyped JS objects; **full TypeScript and typed Python Live Interactions schemas require the latest SDK release**.\n\n> [!IMPORTANT]\n> **Pin `v1beta` everywhere.** SDKs `>= 3.0.0` default to `v1`, while Live Interactions (`interactions.connect`, `auth_tokens`), `BidiGenerateContent`, Ephemeral Tokens, and Voices API require `api_version=\"v1beta\"` / `apiVersion: \"v1beta\"` (omitting it returns `404`). Legacy `google-generativeai` and `@google/generative-ai` are deprecated—never use them.\n\n---\n\n## Live Interactions API (`v1beta` — Recommended)\n\nBoth `gemini-live-1` and `gemini-live-duplex-1` require a **Paid-tier** Gemini API key (including in Google AI Studio) and require **`store=False` / `store: false`** on all Live Interactions calls.\n\n**Session retention & idle behavior (`gemini-live-1` and `gemini-live-duplex-1` across both Live Interactions and `BidiGenerateContent`):**\n- Active in-memory session state lasts up to **24 hours from creation**, expires after **1 hour with no connected client**, and **does not survive host task restarts** (disconnected `gemini-live-1` sessions cannot be resumed past 1 hour).\n- On **Live Interactions**, idle model streams **suspend automatically and resume on new client input** (rather than disconnecting on an inactivity timeout).\n\n### Quick Start: Python (`google-genai >= 3.7.0`)\n\n```python\nfrom google import genai\n\nclient = genai.Client(http_options={\"api_version\": \"v1beta\"})\n\n# Backend: create live interaction and mint interaction-scoped auth_token for WebRTC clients\ninteraction = client.interactions.create(\n    model=\"gemini-live-1\",  # or \"gemini-live-duplex-1\"\n    store=False,\n    system_instruction=\"You are a helpful, concise voice assistant.\",\n    tools=[{\"type\": \"google_search\"}],\n    generation_config={\n        \"thinking_level\": \"low\",  # lowercase on Live Interactions; \"low\"|\"medium\"|\"high\" on Duplex 1\n        \"speech_config\": [{\"voice\": \"Fola\", \"language\": \"en-US\"}],\n    },\n    api_version=\"v1beta\",\n)\ntoken = client.interactions.auth_tokens.create(interaction.id, api_version=\"v1beta\")\n# Return {\"interactionId\": interaction.id, \"authToken\": token.auth_token} to client\n\n# Server-to-server WebSocket:\n# async with client.aio.interactions.connect(interaction.id, api_version=\"v1beta\") as session:\n#     await session.send({\"event_type\": \"input.audio.append\", \"data\": pcm_16k_b64})\n#     async for event in session.receive():\n#         ...\n```\n\n### Quick Start: TypeScript / JavaScript (`@google/genai >= 3.7.0`)\n\n```typescript\n// Server (Node.js):\nimport { GoogleGenAI } from \"@google/genai\";\n\nconst serverAi = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY, apiVersion: \"v1beta\" });\nconst interaction = await serverAi.interactions.create({\n  model: \"gemini-live-duplex-1\", // or \"gemini-live-1\"\n  store: false,\n  system_instruction: \"You are a sharp, collaborative brainstorming partner.\",\n  tools: [{ type: \"google_search\" }],\n  generation_config: {\n    thinking_level: \"medium\", // lowercase on Live Interactions\n    speech_config: [{ voice: \"Fola\", language: \"en-US\" }],\n  },\n  api_version: \"v1beta\",\n});\nconst { auth_token } = await serverAi.interactions.authTokens.create(interaction.id, { api_v",
+      "card": null
+    },
+    {
+      "skill_path": "skills/gemini-omni-flash-api/SKILL.md",
+      "blob_sha": "d3489bc45f743c60ddd1d30a7d0bb371d321d903",
+      "source_url": "https://github.com/google-gemini/gemini-skills/blob/f4f25e3c8b55af599231b0a00f97dfd56d031cb2/skills/gemini-omni-flash-api/SKILL.md",
+      "fetched_at": "2026-12-23T00:18:46.755Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "gemini-omni-flash-api",
+        "description": "Use this skill for generative video editing, text-to-video, image- and video-referenced video generation, first-frame-to-video, first-and-last-frame transitions, and video extensions using Gemini Omni 1.2 Flash (gemini-omni-1.2-flash) via the official google-genai SDK. Includes workflows for pre-processing/optimizing high-resolution or long source videos with ffmpeg, stripping audio for full sound regeneration, and handling turn-by-turn video editing and parallel execution."
+      },
+      "excerpt": "---\nname: gemini-omni-flash-api\ndescription: Use this skill for generative video editing, text-to-video, image- and video-referenced video generation, first-frame-to-video, first-and-last-frame transitions, and video extensions using Gemini Omni 1.2 Flash (gemini-omni-1.2-flash) via the official google-genai SDK. Includes workflows for pre-processing/optimizing high-resolution or long source videos with ffmpeg, stripping audio for full sound regeneration, and handling turn-by-turn video editing and parallel execution.\n---\n\n# Gemini Omni Flash Skill\n\nThis skill uses the Gemini Omni 1.2 Flash model (`gemini-omni-1.2-flash`) to perform text-to-video generation, image-to-video generation (first-frame and two-frame keyframe transitions), reference-to-video (R2V) generation, video extensions (3s–10s per turn, up to 30s total), and video editing.\n\n> [!NOTE]\n> **Looking for real-time interactive world generation (`models/genie-4`)?** Unlike offline clip generation with `gemini-omni-1.2-flash`, Genie 4 streams live keyboard-steerable 720p @ 24 fps worlds over the Live Interactions API (`interactions.connect()`). Use the **`google-gemini/genie-4-live-world`** skill instead.\n\n> [!WARNING]\n> **Important Regional Restrictions**: Uploading videos to use for video edits, extensions, or references is **NOT** available in the EEA, Switzerland, the United Kingdom, and some US states. If a video-to-video edit completes quickly with empty outputs (`total_output_tokens: 0` or no video content), it is likely due to this restriction.\n\n## Core capabilities\n\n1. **Text to video**: Generating videos (`3s`–`15s`, default `10s`) from a text prompt.\n2. **First frame to video**: Generating videos (`3s`–`15s`, default `10s`) from a starting image (`--first-frame`).\n3. **First and last frame transition**: Generating videos (`3s`–`10s`) interpolating between a starting image and a final image (`--first-frame` and `--last-frame`; note: `--last-frame` must be used with `--first-frame`).\n4. **Video extensions**: Extending existing videos by `3` to `10` seconds per turn (`10s` default), up to a cumulative length of `30` seconds (`--extend` or `--previous-interaction-id`).\n5. **Video editing and refinement**: Editing existing videos (uploaded source video up to `10` seconds), applying stylistic changes, or performing object addition/removal while keeping everything else consistent.\n6. **Reference-to-video (R2V) & image-guided editing/extension**: Guiding new video generation (`3s`–`15s`) with reference images (`--image`, up to 6, including `15s` clips) or reference videos (`--video-reference`, up to 3 for `3s`–`10s` clips and max 1 for `11s`–`15s` clips). **Reference images** (`--image`) also work during **video editing** and **prompt-based video extension**, whereas **only reference videos** (`--video-reference`) are restricted to new video generation.\n\n## Workflow\n\n1. **Analyze request**: Determine the target workflow (text-to-video, first-frame-to-video, two-frame keyframe transition, video extension, video editing, or reference-to-video generation) and inspect any input media assets.\n2. **Run SDK scripts**:\n\n   * Directly run the appropriate utility (`scripts/video/generate_video.py` or `scripts/upload_file.py`).\n   * Configure settings like `--aspect-ratio` (`16:9` default, `9:16`), `--resolution` (`360p`, `720p` default, `1080p`, `4k`), and `--duration` (integer from `3` to `15` seconds, default `10`; `3` to `10` seconds when combining `--first-frame` and `--last-frame` or extending). *Note: `4k` requests take longer to generate.*\n\n3. **Retrieve and process output**: Outputs are saved to the local filesystem (e.g. `media/`). Report back the completed media path to the user.\n\n## Reference Documentation\n\n* **Video Generation & Editing (Omni Flash)**: Full parameter reference, duration limits, and prompting patterns at [aistudio.google.com/docs/omni.md](https://aistudio.google.com/docs/omni.md).\n* **Interactions API**: All operations and state management for `gemini-omni-1.2-flash` use the [Interactions API](https://aistudio.google.com/docs/interactions-overview.md).\n* **Files API**: Input media files (reference images and videos) are uploaded via the [Files API](https://aistudio.google.com/docs/files.md) and polled until `ACTIVE` before passing their URI and MIME type in `interactions.create`.\n* **[Gemini API Skill Reference](https://github.com/google-gemini/gemini-skills/blob/main/skills/gemini-api-dev/SKILL.md)**: Platform-wide guidelines, current model specifications, and SDK usage rules for the Gemini API.\n\n## Dependencies and Prerequisites\n\n* **Python SDK (`google-genai`)**: Requires `google-genai >= 2.30.1` (Python) to support the current `interactions` steps schema, output helpers (`interaction.output_video`), and full video output resolution configuration (`360p`, `720p`, `1080p`, `4k`). Install or upgrade using:\n  ```bash\n  pip install -U google-genai\n  ```\n* **Python Runtime**: Requires **Python >= 3.10** (for compatibility with modern `google-genai` SDK types and methods).\n* **ffmpeg & ffprobe**: `prep_video.py`, `inspect_video.py`, and `generate_video.py` (when stripping audio via `--strip-audio`) require `ffmpeg` and `ffprobe` binaries installed and available in your system `PATH`.\n* **API Key**: Set the `GEMINI_API_KEY` environment variable:\n  ```bash\n  export GEMINI_API_KEY=\"your-api-key\"\n  ```\n\n## Available scripts\n\nUse the following Python scripts to upload media with the Files API, prepare input videos with ffmpeg, and generate video outputs using the Interactions API.\n\n1. **[upload_file.py](scripts/upload_file.py)**: Uploads local media (images and videos) to the Files API and polls until `ACTIVE`. If uploading a video larger than 25MB, it prints an informative warning/tip highlighting that Gemini Omni Flash is optimized for editing 10s source videos at 720p/24fps, and recommends pre-processing with `prep_video.py` first to speed up the upload.\n\n   ```bash\n   ./scripts/upload_file.py path/to/image.png\n   ```\n\n2. **[generate_video.py](scripts/video/generate_video.py)**: Performs end-to-end video generation and downloads the output video. It detects and uploads local media references (images or videos) before calling the Interactions API.\n\n   * **Text to video (3s–15s, default 10s)**:\n\n     ```bash\n     ./scripts/video/generate_video.py \"A close-up of a cat drinking tea\" --duration 12 --output media/cat_tea.mp4\n     ```\n\n   * **Output resolution options (`--resolution`)**:\n\n     Gemini Omni 1.2 Flash natively supports four output resolutions across both landscape (`16:9`) and portrait (`9:16`) aspect ratios:\n     - `360p`: `640x360` (16:9) or `360x640` (9:16)\n     - `720p`: `1280x720` (16:9) or `720x1280` (9:16) — *(default)*\n     - `1080p`: `1920x1080` (16:9) or `1080x1920` (9:16)\n     - `4k`: `3840x2160` (16:9) or `2160x3840` (9:16)\n\n     ```bash\n     # High-definition (1080p)\n     ./scripts/video/generate_video.py \"A cinematic drone shot over misty mountains at sunrise\" --resolution 1080p --output media/mountains_1080p.mp4\n\n     # Ultra-high-definition 4K (Note: 4K requests take longer to generate; pass --timeout if needed)\n     ./scripts/video/generate_video.py \"A macro shot of a dewdrop on a flower petal in golden sunlight\" --resolution 4k --timeout 900 --output media/flower_4k.mp4\n     ```\n\n   * **Configurable request timeouts (`--timeout`)**:\n\n     Default HTTP timeout is `600` seconds (10 minutes). For computationally intensive requests — such as generating 15s 4K clips or extending a clip up to the maximum 30s total length — generation can take several minutes. Use `--timeout 900` (or `1200`) to provide an extended execution budget.\n\n   * **First frame to video (`3s`–`15s`)**:\n\n     ```bash\n     ./scripts/video/generate_video.py \"The waves crash against the shore.\" --first-frame start.png --duration 12 --output media/waves.mp4\n     ```\n\n   * **First and last frame transition (`3s`–`10s` max)**:\n\n     Provide a starting frame and an ending frame to generate ",
+      "card": null
+    },
+    {
+      "skill_path": "skills/genie-4-live-world/SKILL.md",
+      "blob_sha": "03c7ed9205d5a5bd9adbd444b0675163a00286c5",
+      "source_url": "https://github.com/google-gemini/gemini-skills/blob/f4f25e3c8b55af599231b0a00f97dfd56d031cb2/skills/genie-4-live-world/SKILL.md",
+      "fetched_at": "2026-12-23T00:18:46.755Z",
+      "generated_at": "2026-12-23T00:18:46.755Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "genie-4-live-world",
+        "description": "Use this skill when building real-time interactive world generation and simulation apps with Genie 4 (models/genie-4) over the Live Interactions API (interactions.connect via WebRTC or WebSocket), or migrating early-access raw WebRTC/WebSocket world-model prototypes to the google-genai and @google/genai SDKs. Covers ephemeral auth tokens (interactions.auth_tokens / interactions.authTokens), world_setup initialization from text and/or reference images, keyboard and action controls (user_action), "
+      },
+      "excerpt": "---\nname: genie-4-live-world\ndescription: Use this skill when building real-time interactive world generation and simulation apps with Genie 4 (models/genie-4) over the Live Interactions API (interactions.connect via WebRTC or WebSocket), or migrating early-access raw WebRTC/WebSocket world-model prototypes to the google-genai and @google/genai SDKs. Covers ephemeral auth tokens (interactions.auth_tokens / interactions.authTokens), world_setup initialization from text and/or reference images, keyboard and action controls (user_action), mid-session prompt steering, continuous 16:9 24 fps video + 48 kHz stereo audio streaming, and session lifecycle (complete vs detach). Don't use for clip-based video generation (use gemini-omni-flash-api) or conversational voice Live API (use gemini-live-api-dev).\n---\n\n# Genie 4 Interactive World Skill\n\n## Overview\n\n**Genie 4 (`models/genie-4`)** generates interactive, controllable `16:9` widescreen 3D/video worlds at `24 fps` with synchronized `48 kHz` stereo audio in real time over a stateful **Live Interactions** (`v1beta`) session. Unlike clip-based video generation (`gemini-omni-1.2-flash`), Genie 4 responds frame-by-frame to continuous keyboard actions (`user_action`) and mid-session text steering (`input`).\n\n### Model Specifications & Hard Constraints\n\n- **Model ID**: `\"models/genie-4\"` (replaces any legacy early-access world-model ID). Always target `api_version=\"v1beta\"` (`apiVersion: \"v1beta\"` in JS/TS).\n- **Output stream & pricing**: `16:9` widescreen video (`1280x720` / `720p`) at `24 fps` (`240` video tokens/frame = `5,760` video tokens/s) bundled with `48 kHz` 16-bit stereo audio (`$1.50 / 1M` input tokens, `$9.00 / 1M` text output tokens, `$17.50 / 1M` video+audio output tokens — `~$0.101 / sec`, `~$6.05 / min`).\n- **Paid tier & rate limits**: Free tier is not supported (`0` streams). Limits scale by billing tier: `Tier 1` (`2` concurrent sessions, `50` RPD), `Tier 2` (`5` concurrent sessions, `250` RPD), `Tier 3` (`10` concurrent sessions, `1,000` RPD).\n- **Bounded session duration & no resumption**: Sessions cap at **`120 seconds`** (`2` minutes; visual coherence and object permanence are strongest during the first `45-90s`) and **cannot be resumed** once completed, cancelled, or expired.\n- **Stop billing explicitly with `complete()`**: Calling `detach()` (or exiting Python's `async with` block without `complete()`) disconnects the local socket **without** terminating the server-side session. Always call `await conn.complete()` (Python) or `await session.complete()` (JS/TS) when the user exits.\n- **Unsupported Gemini features**: Audio input, function calling / tools, Google Search grounding, structured output (`response_format`), and `system_instruction` are rejected on `models/genie-4`.\n- **Availability & regional latency**: Available in all Gemini API supported regions on the paid tier, with dedicated serving clusters in the **United States, Western Europe, and Japan**. Optimal responsiveness (`< 150 ms` RTT, `24 fps`) is expected in **North America** (`US`, `CA`), **Western and Central Europe** (`EU` member states, `GB`, `CH`, `NO`, `IS`, `AD`, `LI`, `MC`, `SM`), and **East Asia** (`JP`, `KR`, `TW`). Outside these regions, `> 150 ms` RTT adds steering lag and `> 333 ms` RTT can reduce frame rate below `24 fps` (down toward `~10 fps` at `800 ms`).\n\n## SDKs & Transports\n\n- **Python**: `google-genai >= 3.5.0` (`Python >= 3.11`) → `pip install -U google-genai`\n- **JavaScript / TypeScript**: `@google/genai >= 3.5.0` (`Node.js >= 22`) → `npm install @google/genai`\n\n| Runtime | Supported Transports | Recommended Choice |\n| :--- | :--- | :--- |\n| **Browser (`@google/genai`)** | **WebRTC** (`{ transport: \"webrtc\" }`) & **WebSocket** (`{ transport: \"websocket\" }`) | **WebRTC** — lowest latency; video + stereo audio attach directly to an HTML `<video>` element while JSON events use the `\"events\"` `RTCDataChannel`. |\n| **Python (`google-genai`)** | **Async WebSocket** (`client.aio.interactions.connect`) | **Async WebSocket** — Python does not expose a WebRTC transport; yields base64 JPEG frames and `48 kHz` PCM16LE stereo chunks on `step.delta`. |\n| **Node.js (`@google/genai`)** | **WebSocket** (`{ transport: \"websocket\" }`, default) | **WebSocket** — use for server-side frame processing or headless pipelines; mint ephemeral tokens on Node.js when serving browsers. |\n\n## Ephemeral Auth Tokens (Browser Security)\n\n**Never ship `GEMINI_API_KEY` to browser clients.** Mint the interaction and a short-lived, interaction-scoped ephemeral token (`auth_tokens/...`) on your backend, then pass `auth_token` as `apiKey` (`api_key` in Python) when constructing the client:\n\n- **No `auth_token` parameter on `connect()`**: Pass the ephemeral token via `new GoogleGenAI({ apiKey: authToken, apiVersion: \"v1beta\" })` (JS/TS) or `genai.Client(api_key=auth_token, http_options={\"api_version\": \"v1beta\"})` (Python).\n- **Required for browser WebSockets**: Browser `WebSocket` APIs cannot set `x-goog-api-key` headers; when `apiKey` starts with `\"auth_tokens/\"`, `@google/genai` authenticates via `?auth_token=...` on the handshake URL automatically.\n\n## Quickstart: Browser WebRTC + Backend Token (`@google/genai`)\n\n### 1. Backend Endpoint (Node.js / TypeScript)\n\n```typescript\nimport { GoogleGenAI } from \"@google/genai\";\n\nconst serverAi = new GoogleGenAI({\n    apiKey: process.env.GEMINI_API_KEY,\n    apiVersion: \"v1beta\",\n});\n\nexport async function createGenieSession() {\n    const interaction = await serverAi.interactions.create(\n        {\n            model: \"models/genie-4\",\n        },\n        { apiVersion: \"v1beta\", timeout: 30_000 },\n    );\n    );\n\n    try {\n        const tokenResp = await serverAi.interactions.authTokens.create(\n            interaction.id,\n            { apiVersion: \"v1beta\", timeout: 30_000 },\n        );\n        );\n\n        return {\n            interactionId: interaction.id,\n            authToken: tokenResp.auth_token, // \"auth_tokens/...\"\n        };\n    } catch (err) {\n        await serverAi.interactions.cancel(\n            interaction.id,\n            { apiVersion: \"v1beta\", timeout: 15_000 },\n        );\n        throw err;\n    }\n}\n```\n\n### 2. Browser Client (WebRTC Media + DataChannel Controls)\n\n> [!IMPORTANT]\n> Pass `{ transport: \"webrtc\" }` directly to `clientAi.interactions.connect(...)` and attach media via `session.transport.setVideoElement(videoEl)` — prefer this built-in transport option over manually instantiating `InteractionWebRTCTransport`.\n\n```typescript\nimport { GoogleGenAI } from \"@google/genai\";\n\nconst KEY_MAP: Record<string, string> = {\n    KeyW: \"key_w\",\n    KeyA: \"key_a\",\n    KeyS: \"key_s\",\n    KeyD: \"key_d\",\n    ArrowUp: \"arrow_up\",\n    ArrowDown: \"arrow_down\",\n    ArrowLeft: \"arrow_left\",\n    ArrowRight: \"arrow_right\",\n};\n\nexport async function startWorld(\n    videoEl: HTMLVideoElement,\n    promptText: string,\n) {\n    // 1. Fetch interactionId + ephemeral auth_token from your backend\n    const { interactionId, authToken } = await fetch(\"/api/genie-session\", {\n        method: \"POST\",\n    }).then((r) => r.json());\n\n    // 2. Authenticate browser client with the ephemeral token\n    const clientAi = new GoogleGenAI({\n        apiKey: authToken,\n        apiVersion: \"v1beta\",\n    });\n\n    // 3. Open WebRTC connection (SDP exchange + \"events\" RTCDataChannel)\n    const session = await clientAi.interactions.connect(\n        interactionId,\n        { transport: \"webrtc\", apiVersion: \"v1beta\", timeout: 30_000 },\n    );\n\n    // Attach remote 16:9 video + 48 kHz stereo audio tracks to <video autoplay playsinline>\n    session.transport.setVideoElement(videoEl);\n\n    // 4. Consume lifecycle and error events in the background (one active receive() loop)\n    const eventLoop = (async () => {\n        try {\n            for await (const event of session.receive()) {\n                if (event.event_type === \"error\") {\n                    console.error(\"Genie 4 error:\", event.error);\n                } else if (event.event_typ",
+      "card": {
+        "title_zh": "Genie 4 实时世界生成",
+        "purpose_zh": "指导用 Genie 4 模型通过 Live Interactions API 构建实时交互式世界生成与模拟应用，并迁移早期 WebRTC/WebSocket 原型到官方 SDK。",
+        "does": [
+          "说明 Genie 4 模型规格、输出流与计费约束",
+          "给出 Python 与 JS/TS SDK 及 WebRTC/WebSocket 传输选型",
+          "演示后端签发临时认证令牌、浏览器端连接 WebRTC 的流程",
+          "说明键盘与动作控制、会话中文本引导及会话生命周期管理",
+          "列出不支持的功能、付费层级与区域延迟限制"
+        ],
+        "inputs": [
+          "文本提示词与参考图像（world_setup 初始化）",
+          "键盘与动作控制事件（user_action）",
+          "会话中文本引导（input）",
+          "后端签发的临时认证令牌（auth_tokens）"
+        ],
+        "outputs": [
+          "16:9 24fps 视频流（1280x720）",
+          "48kHz 16 位立体声音频流",
+          "会话生命周期与错误事件"
+        ],
+        "scenarios": [
+          "构建实时交互式 3D/视频世界生成应用",
+          "将早期 WebRTC/WebSocket 世界模型原型迁移到 google-genai SDK",
+          "浏览器端低延迟视频与音频流接入",
+          "服务端无头帧处理管线"
+        ],
+        "prerequisites": [
+          "Python 3.11 及以上并安装 google-genai 3.5.0 及以上",
+          "Node.js 22 及以上并安装 @google/genai 3.5.0 及以上",
+          "使用付费层级 API 密钥（免费层级不支持）",
+          "后端签发临时认证令牌，不向浏览器暴露 GEMINI_API_KEY"
+        ],
+        "limits": [
+          "会话最长 120 秒且完成后不可恢复",
+          "免费层级不支持，并发与 RPD 受计费层级限制",
+          "不支持音频输入、函数调用、搜索接地、结构化输出与 system_instruction",
+          "仅支持 v1beta API 版本",
+          "区域延迟可能降低帧率"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "network",
+          "needs_secret",
+          "installs_packages"
+        ],
+        "tags": [
+          "视频",
+          "前端",
+          "后端",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Use this skill when building real-time interactive world generation and simulation apps with Genie 4 (models/genie-4) over the Live Interactions API"
+          },
+          {
+            "field": "does",
+            "quote": "- **Python**: `google-genai >= 3.5.0` (`Python >= 3.11`) → `pip install -U google-genai`"
+          },
+          {
+            "field": "does",
+            "quote": "- **JavaScript / TypeScript**: `@google/genai >= 3.5.0` (`Node.js >= 22`) → `npm install @google/genai`"
+          },
+          {
+            "field": "does",
+            "quote": "**Never ship `GEMINI_API_KEY` to browser clients.** Mint the interaction and a short-lived, interaction-scoped ephemeral token (`auth_tokens/...`) on your backend"
+          },
+          {
+            "field": "does",
+            "quote": "Always call `await conn.complete()` (Python) or `await session.complete()` (JS/TS) when the user exits."
+          },
+          {
+            "field": "inputs",
+            "quote": "world_setup initialization from text and/or reference images, keyboard and action controls (user_action), mid-session prompt steering"
+          },
+          {
+            "field": "outputs",
+            "quote": "`16:9` widescreen video (`1280x720` / `720p`) at `24 fps` (`240` video tokens/frame = `5,760` video tokens/s) bundled with `48 kHz` 16-bit stereo audio"
+          },
+          {
+            "field": "scenarios",
+            "quote": "migrating early-access raw WebRTC/WebSocket world-model prototypes to the google-genai and @google/genai SDKs"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "- **Paid tier & rate limits**: Free tier is not supported (`0` streams)."
+          },
+          {
+            "field": "limits",
+            "quote": "Sessions cap at **`120 seconds`** (`2` minutes; visual coherence and object permanence are strongest during the first `45-90s`) and **cannot be resumed** once completed, cancelled, or expired."
+          },
+          {
+            "field": "limits",
+            "quote": "**Unsupported Gemini features**: Audio input, function calling / tools, Google Search grounding, structured output (`response_format`), and `system_instruction` are rejected on `models/genie-4`."
+          },
+          {
+            "field": "limits",
+            "quote": "Always target `api_version=\"v1beta\"` (`apiVersion: \"v1beta\"` in JS/TS)."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`pip install -U google-genai`"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`npm install @google/genai`"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "const serverAi = new GoogleGenAI({\n    apiKey: process.env.GEMINI_API_KEY,"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "const { interactionId, authToken } = await fetch(\"/api/genie-session\", {"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
