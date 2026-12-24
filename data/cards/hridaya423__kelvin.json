@@ -1,0 +1,513 @@
+{
+  "schema": 1,
+  "repo": "hridaya423/kelvin",
+  "tree_sha": "e11264987668591036c585da4d3eceb02ae99199",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": ".claude/skills/verify-incremental-drc/SKILL.md",
+      "blob_sha": "3a85dfaba3eeb1081bb15c5e6ea7b5e0613bc4cd",
+      "source_url": "https://github.com/hridaya423/kelvin/blob/e2251ae501d8605085262dd99fe2d86fd43a242f/.claude/skills/verify-incremental-drc/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": "2026-12-24T00:19:12.713Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "verify-incremental-drc",
+        "description": "Use before and after any change to the incremental design-rules check of the Checks panel (crates/engine/src/pcb/drc/incremental/, DrcInput::check_after_edit, the provider list in drc/registry.rs, a provider's radius or reads, the zone-query and zone-sweep code in drc/zone_query.rs and drc/copper_clearance.rs, the route check's narrowing in ax/narrow.rs and ax/scene.rs, or the app's after-edit protocol in crates/app/src/shell/checks/): it reruns the TLA+ models, the scenario tests, the corpus di"
+      },
+      "excerpt": "---\nname: verify-incremental-drc\ndescription: Use before and after any change to the incremental design-rules check of the Checks panel (crates/engine/src/pcb/drc/incremental/, DrcInput::check_after_edit, the provider list in drc/registry.rs, a provider's radius or reads, the zone-query and zone-sweep code in drc/zone_query.rs and drc/copper_clearance.rs, the route check's narrowing in ax/narrow.rs and ax/scene.rs, or the app's after-edit protocol in crates/app/src/shell/checks/): it reruns the TLA+ models, the scenario tests, the corpus differential and the one-line breaks that prove the update shows the same findings, in the same order, as a full run.\n---\n\n# Verify the incremental DRC\n\n## The property\n\nAfter any sequence of edits, the findings the Checks panel shows equal, as a list in the same order, what a full Kelvin DRC run on that board gives, under every rule set and setting, and the panel never shows findings of an older board as current. The harm if it breaks: a user fixes a clearance error, the panel says clean, and the fab output goes out with the error (or the panel keeps an error that is gone and the user reworks a correct board).\n\nTwo forms of the property are checked, with different tools:\n\n- **Update equals full run** (engine): `crates/engine/src/pcb/drc/incremental/` decides what to rerun after an edit (`update`), reruns only that, and merges the old and fresh findings (`merge`). Checked by a TLA+ model (`IncrementalDrc.tla`), a provider-by-provider locality argument (`locality.md`), scenario tests, merge tests and a corpus differential against the real code.\n- **The panel never shows a stale result as current** (app): `crates/app/src/shell/checks/after_edit.rs`, `run.rs`, `zone_fill.rs`, `edit.rs` and `crates/engine/src/core/mod.rs` `hand_over_filled_board`. Checked by a TLA+ model (`AfterEdit.tla`).\n\nThe agent's route check (`ax/scene.rs` with `ax/narrow.rs`) has its own narrowing of the same checks. It is covered by five scenarios in `ax/tests/narrow/formal.rs` (on main since the fix `b03b0ff2a3`; run `cargo te ax::tests::narrow::formal` once the branch holds main).\n\n## Run it\n\n`docs/formal/incremental-drc/verify.sh <tier>` is the one command. Each tier compares what it sees with an `expected-*.txt` file in the same folder and prints `ok` or `FAIL` per line; the exit code is 0 only when every line is `ok`.\n\n| Tier | What it runs | Where | Time |\n| --- | --- | --- | --- |\n| `protocol` | `AfterEdit.tla`: the clean model holds, seven deliberate breaks each give a counterexample | any machine with Java 17; TLC jar at `~/kelvin-build/tools/tla2tools.jar` (tla2tools 1.7.4) | 1 min |\n| `scenarios` | `incremental_formal_tests` (7 scenarios), `incremental_tests` and `merge::tests` | build machine | 4 min |\n| `mutations` | one-line breaks of the real code (`mutate.py`) in a scratch worktree, each against `expected-mutations.txt`; with `SWEEP=0` the scenarios, `incremental_tests` and merge tests decide | build machine plus a scratch worktree | 35 min |\n| `sweep` | every corpus board named in `BOARDS` under three settings (default, every track error, refill off): single edits, edge probes, planted findings, batches, chains of 8 edits, merge then edit | build machine | 10 min for the four default boards; a full corpus pass is one hour for boards under 1.5 MB |\n| `model` | `IncrementalDrc.tla` through `run-all.sh`: breaks and clean runs against `expected-model.txt` | any machine with Java 17 | about 1.5 hours |\n\nThe quick path after a change is `protocol` and `scenarios` (5 minutes). Run `mutations` and `sweep` at a milestone, `model` when the model changes.\n\nThe build machine is the Windows PC of this repo (AGENTS.md \"This machine\"): `PC_SEAT=<seat> ~/kelvin-build/pc-sh <lane> '<command>'`, never `--release`, never a hand-run test binary under `deps`. `verify.sh` builds that prefix from `PC_SEAT` and `LANE`; set `BUILD_RUN` to replace it on another machine. Copy corpus boards before use: nothing opens or writes a file in place under `D:/kelvin/ref`.\n\n## Read a TLC result\n\nRead every TLC result with `/statechart`, by name: it shows each invariant violation as its shortest path in plain words, and when the model passes it draws how the system moves between states. The view files `IncrementalDrc.view.mjs` and `AfterEdit.view.mjs` in the same folder give it the words. Do not copy its commands or paths from anywhere into this skill or its scripts; its options change between releases. Random-simulation counterexamples (`SIMULATE=`) are plain TLC traces: read them from the `.out` file.\n\nA counterexample is a finding only after you replay it against the real code (a scenario test in `incremental_formal_tests.rs`, one step per model action). If a step cannot happen in the code, the model is wrong: fix the model and say what was wrong. If every step happens, it is a bug in the code: report it with the steps in the code's words, and do not weaken the model.\n\n## What each check covers\n\n| Check | Verifies | Code it describes |\n| --- | --- | --- |\n| `IncrementalDrc.tla` | update equals full run, list and order, after up to 3 edits (exhaustive: 2 item slots, 2 zones, 7 cells) or 8 edits (random: 3 slots, 9 cells), rule sets 1 to 3; every deliberate break listed in `expected-model.txt` is caught or explained | `incremental/mod.rs` `check`, `update`, `Key`, `reach`; `incremental/diff.rs` `changes`; `incremental/fills.rs` refill and its spread; `incremental/merge.rs` `Plan::of` (nets closure, `nets_near`, `nets_whole`, layers), `scope`, `replaces`, `takes`, `merge` and its assertion; net propagation as `DrcBoard::finish_connectivity`; zone fill as `zone_fill` |\n| `AfterEdit.tla` | the panel's label is true, a stopped check hands its base back, a cancel keeps the shown findings, a stale result is never shown as current, the output of a Run is a full run | `app/src/shell/checks/after_edit.rs` (`after_edit_due`, job start and cancel, `collect_after_edit`), `edit.rs`, `run.rs` (`run_drc`, `updated_after_edit`), `zone_fill.rs` (`checked_fills_merged`), `core/mod.rs` (`hand_over_filled_board`) |\n| `locality.md` | for each of the 27 providers in `drc/registry.rs` `PROVIDERS`: what it reads (file and line), the radius beyond which an edit cannot change its findings, whether the incremental code covers it; plan obligations F1 to F12 | `drc/registry.rs`, each provider file named in the table, `drc/zone_query.rs`, `drc/copper_clearance.rs` `ZoneSegments` |\n| `incremental_formal_tests.rs` | 44 scenarios pinned in the real code (`verify.sh scenarios`; groups by name: `flashing_`, `item_local_`, `near_`, `batch3::` with `misc_`, `diffpair_`, `courtyard_`): the first nine are a zone kept by a far pad, two tracks on one big free pad, a track at the largest clearance (violation edge is clearance minus 500 nm), a netless chain that loses its net, a kept narrow-connection finding and more; the groups pin the item-local providers (the flashing narrowing is reverted, its scenarios stay as output checks), the free-pad claim of copper clearance, edge and copper clearance, misc, diff pairs and courtyards. Each scenario asserts that incremental equals full in content and order at every step and that the findings toggle (non-vacuous) | the same files as the first row, plus the providers named in each test |\n| `incremental/merge_tests.rs` | the merge lists zone-pair and sliver findings in the loop order of a full run (400 random rounds); it refuses to mix kept and fresh findings of one provider without an order key | `incremental/merge.rs` `Plan::replaces`, `takes`, `order`, `merge` |\n| `incremental_sweep_tests.rs` | every corpus board under the size cap: single edits, probes at the violation edge, planted findings (also beside existing findings), batches, chains of eight edits each from the previous update's base, merge-then-edit; incremental equals full, list and order | `DrcInput::check_after_edit` as a whole |\n| `ax/tests/narrow/formal.rs` | the route check follows an edit of a tr",
+      "card": {
+        "title_zh": "增量DRC验证",
+        "purpose_zh": "在改动增量设计规则检查相关代码前后，重跑TLA+模型、场景测试、语料差分与单行破坏实验，证明增量更新与完整运行给出相同且同序的检查结果。",
+        "does": [
+          "运行verify.sh的protocol、scenarios、mutations、sweep、model等层级验证",
+          "用TLA+模型检查增量更新结果与完整运行一致且顺序相同",
+          "用场景测试与合并测试验证增量结果的内容和顺序",
+          "通过单行破坏实验确认测试能捕获回归",
+          "对语料板执行单次编辑、边界探测、植入问题、批量与链式编辑的差分对比",
+          "检查面板不会把旧板结果当作当前结果展示"
+        ],
+        "inputs": [
+          "verify.sh的层级参数（protocol、scenarios、mutations、sweep、model）",
+          "TLC jar（tla2tools 1.7.4）与Java 17",
+          "构建机器上的PC_SEAT与LANE环境变量，或BUILD_RUN替代前缀",
+          "BOARDS指定的语料板",
+          "SWEEP=0等可选环境变量"
+        ],
+        "outputs": [
+          "每行打印ok或FAIL并与expected-*.txt对比",
+          "全部为ok时退出码为0",
+          "TLC反例的最短路径与状态图视图",
+          "模型反例经真实代码复现后的结论"
+        ],
+        "scenarios": [
+          "修改增量DRC的update、merge或provider列表前后做快速验证",
+          "里程碑时运行mutations与sweep",
+          "模型变更时运行model层级",
+          "排查TLC反例是否对应真实代码缺陷",
+          "验证面板编辑后协议不会展示过期结果"
+        ],
+        "prerequisites": [
+          "Java 17与TLC jar位于~/kelvin-build/tools/tla2tools.jar",
+          "scenarios、mutations、sweep需在构建机器上运行",
+          "mutations需要临时worktree",
+          "语料板需先复制，不得在D:/kelvin/ref下原地读写",
+          "不得使用--release，也不得手工运行deps下的测试二进制"
+        ],
+        "limits": [
+          "protocol约1分钟，scenarios约4分钟，mutations约35分钟，sweep约10分钟至1小时，model约1.5小时",
+          "sweep仅覆盖大小上限内的语料板",
+          "模型穷举范围有限（2个item槽、2个zone、7个cell等）",
+          "TLC反例需在真实代码中逐步复现后才算发现",
+          "不得从其他来源复制TLC命令或路径"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "测试",
+          "代码审查",
+          "后端"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "it reruns the TLA+ models, the scenario tests, the corpus differential and the one-line breaks that prove the update shows the same findings, in the same order, as a full run."
+          },
+          {
+            "field": "does",
+            "quote": "Checked by a TLA+ model (`IncrementalDrc.tla`), a provider-by-provider locality argument (`locality.md`), scenario tests, merge tests and a corpus differential against the real code."
+          },
+          {
+            "field": "does",
+            "quote": "one-line breaks of the real code (`mutate.py`) in a scratch worktree, each against `expected-mutations.txt`"
+          },
+          {
+            "field": "does",
+            "quote": "every corpus board named in `BOARDS` under three settings (default, every track error, refill off): single edits, edge probes, planted findings, batches, chains of 8 edits, merge then edit"
+          },
+          {
+            "field": "does",
+            "quote": "the panel's label is true, a stopped check hands its base back, a cancel keeps the shown findings, a stale result is never shown as current, the output of a Run is a full run"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "any machine with Java 17; TLC jar at `~/kelvin-build/tools/tla2tools.jar` (tla2tools 1.7.4)"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The build machine is the Windows PC of this repo (AGENTS.md \"This machine\"): `PC_SEAT=<seat> ~/kelvin-build/pc-sh <lane> '<command>'`, never `--release`, never a hand-run test binary under `deps`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Copy corpus boards before use: nothing opens or writes a file in place under `D:/kelvin/ref`."
+          },
+          {
+            "field": "limits",
+            "quote": "The quick path after a change is `protocol` and `scenarios` (5 minutes). Run `mutations` and `sweep` at a milestone, `model` when the model changes."
+          },
+          {
+            "field": "limits",
+            "quote": "A counterexample is a finding only after you replay it against the real code (a scenario test in `incremental_formal_tests.rs`, one step per model action)."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not copy its commands or paths from anywhere into this skill or its scripts; its options change between releases."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`verify.sh` builds that prefix from `PC_SEAT` and `LANE`; set `BUILD_RUN` to replace it on another machine."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "one-line breaks of the real code (`mutate.py`) in a scratch worktree"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".claude/skills/verify-save-recovery/SKILL.md",
+      "blob_sha": "1c448afc251c8db4c329f7217dd038c426d42aca",
+      "source_url": "https://github.com/hridaya423/kelvin/blob/e2251ae501d8605085262dd99fe2d86fd43a242f/.claude/skills/verify-save-recovery/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": "2026-12-24T00:19:12.713Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "verify-save-recovery",
+        "description": "Use before and after any change to how Kelvin saves, autosaves, closes or offers to recover a project (crates/app/src/autosave.rs, the save writer in crates/app/src/shell/saving.rs, crates/engine/src/vcs/ recovery_offer.rs, local_history.rs, autosave_write.rs, history_savers.rs, history_limit.rs, crates/engine/src/core/save.rs write_noting, crates/cli/src/recovery.rs, the history lock): it reruns the TLA+ models, the replay tests and the one-line breaks that prove unsaved work survives a crash a"
+      },
+      "excerpt": "---\nname: verify-save-recovery\ndescription: Use before and after any change to how Kelvin saves, autosaves, closes or offers to recover a project (crates/app/src/autosave.rs, the save writer in crates/app/src/shell/saving.rs, crates/engine/src/vcs/ recovery_offer.rs, local_history.rs, autosave_write.rs, history_savers.rs, history_limit.rs, crates/engine/src/core/save.rs write_noting, crates/cli/src/recovery.rs, the history lock): it reruns the TLA+ models, the replay tests and the one-line breaks that prove unsaved work survives a crash at any step, a restore never overwrites newer files, the recovery offer shows exactly when there is something newer, Kelvin never says \"saved\" when it is not, and the history lock keeps a second process out.\n---\n\n# Verify save, autosave and recovery\n\n## The properties\n\nFive promises, each with the harm if it breaks:\n\n1. **Unsaved work survives a crash at any step.** Kill Kelvin between any two writes of a save, an autosave, a restore or a close, and the next start still offers the newest unsaved work (`NoLostWork`). Harm: a user loses an hour of edits and nobody tells them it is in the history.\n2. **A restore never overwrites newer files.** Restore replaces a file only when the file is still what the offer was made from, and it keeps a copy of everything it replaces (`NoClobber`, `RestoreNeverReplacesNewer`, `KeepsWhatItReplaces`). Harm: a file saved by the user or by another program a minute ago is replaced by an older draft.\n3. **The offer shows exactly when there is something newer.** Never for work that is already saved (`OfferSound`), and a restore that stops half way leaves the draft on offer (`RestoreKeepsOffer`), and a draft never needs a mark made by luck (`DraftNeedsNoMark`). Harm: a dialog about work the user already has, or silence about work they do not.\n4. **Kelvin never reports \"saved\" when it is not.** No Last_Save mark over content that is not what the files hold (`NoFalseSaved`). Harm: the offer logic trusts the mark, so a false mark hides real unsaved work or restores old content over a saved file.\n5. **The history lock keeps a second process out** (`Exclusion`, `HolderHasFile`, `RemovesOnlyOwn`). Harm: two processes rewrite the project and the history at once.\n\n## Run it\n\n`docs/formal/save-recovery/verify.sh <tier>` is the one command. `model` and `deep` judge each line of a matrix file (`ok` or `violated`) and fail on any mismatch; the others compare with the expectation in the script or in `expected-mutations.txt`.\n\n| Tier | What it runs | Where | Time |\n| --- | --- | --- | --- |\n| `model` | every line of `matrix.txt`: clean runs hold, each finding and each deliberate break gives a counterexample, each fix variant holds | any machine with Java 17; TLC jar `~/kelvin-build/tools/tla2tools.jar` | 4 min |\n| `deep` | `matrix-deep.txt`: two crashes (MaxCrash 2), three token values (MaxTok 3) | the same | 25 min |\n| `tests` | `cargo te vcs::` and `cargo test -p kelvin-app autosave::`; the crash points of a partial save are in `tests_savers.rs` | the PC (`pc-sh`, seat `PC_SEAT`, lane `LANE`) | 8 min |\n| `unix` | the two Unix-only lock tests | this Mac, through `~/kelvin-build/lane-cargo` only | 2 min once built |\n| `mutations` | each one-line break of the real code in `mutate.py` against `expected-mutations.txt`, in a scratch worktree | PC plus Mac | 40 min |\n\nQuick path after a change: `model` and `tests`. Run `mutations` at a milestone, `deep` when the model changes. Never `--release`, never a test binary under `deps` by hand, never plain `cargo` on the Mac (AGENTS.md \"This machine\"). `verify.sh` builds the `pc-sh` prefix from `PC_SEAT` and `LANE`; set `BUILD_RUN` to replace it.\n\n## Read a TLC result\n\nRead every TLC result with `/statechart`, by name: it shows each invariant violation as its shortest path in plain words, and when a model passes it draws how the system moves between states. The view files `RecoveryProtocol.view.mjs` and `HistoryLock.view.mjs` in the same folder give it the words. Do not copy its commands or paths into this skill or its scripts. The reports of the findings (path in plain words, chart, TLC output) are kept under `docs/formal/save-recovery/findings/<name>/`.\n\nA counterexample is a finding only after you replay it against the real code, as a test, one step per model action. If a step cannot happen in the code, the model is wrong: fix the model and say what was wrong. If every step happens, it is a bug in the code: report it with the steps in the code's words, and do not weaken the model or the property. The replay tests live in `crates/engine/src/vcs/tests_history.rs`, `tests_savers.rs`, `crates/app/src/autosave/tests.rs` and `autosave/tests/refused_mark.rs`.\n\n## What each check covers\n\n| Check | Verifies | Code it describes |\n| --- | --- | --- |\n| `RecoveryProtocol.tla` (one record `st`, one action per code step, a crash possible between any two) | the properties 1 to 4 for up to 2 files, 2 versions each (3 in `deep`), 1 crash (2 in `deep`), 6 commits (7 in `deep`), one outside writer; Unix and Windows lock behaviour; every deliberate break in `matrix.txt` (`blindsuppress`, `nojournal`, `norecheck`, `nobackup`, `tagold`, `frommem`, `noteafter`) fails the property it guards | open and offer: `vcs/recovery_offer.rs` `checked_recovery_offer`, `latest_marked_ancestor`, `under_autosave`, `written_by_an_unfinished_save`, `lock_offer`; restore and decline: `restore_offer`, `decline_offer`, `mark_as_saved_locked`, `drop_what_a_save_has_written_since`, `vcs/local_history.rs` `restore_locked`, `detached_backup`, `attach_backup`, `overlay_snapshot`, `disk_matches`, `tag_save_at_head`; autosave: `vcs/autosave_write.rs` `autosave_write`, `autosave_snapshot`, `note_the_files_under_the_autosave`, `kept_baseline`, `keep_baseline`; save: `crates/app/src/shell/saving.rs` (journal `note` before each write), `core/save.rs` `write_noting`, `crates/app/src/autosave.rs` `autosave_saved`, `commit_save`; `vcs/history_savers.rs` `run_registered_savers_and_commit`, `commit_in_background`; a save that leaves a document unsaved: `vcs/autosave_write.rs` `commit_save_under_draft`, `vcs/history_savers.rs` `commit_under_draft`; close: `close_project` in `local_history.rs` |\n| `HistoryLock.tla` (3 processes, inodes, flock, a stale lock file) | exclusion, the holder has its file, a path is removed only by the holder of its flock, on Unix (fresh start 761,718 states, orphan start 159,068) and Windows (140,024); as merged the Unix model finds the two windows of the lock race (`findings/lock-race-unix/`); rules A and B (c6544c66e0) hold and each fails without it | `vcs/local_history.rs` `HistoryLock::acquire`, `hold`, `break_stale_lock`, `is_the_file_at`, `Drop`, `swap_lock_path` |\n| replay tests | bugs A, B, C (fixed); the crash points of a partial save | see \"Known bugs\" |\n| `mutate.py` | the tests catch the break of fix A (a failed restore moves HEAD) and of fix C (the kept baseline is not read); the two breaks of the Unix lock (a refused flock ignored, the file identity unchecked) are caught by no test and only by `HistoryLock.tla` (`v-no-a`, `v-no-b`); `expected-mutations.txt` lists the result of each | anchors in `local_history.rs` and `autosave_write.rs` |\n\nSync commit: `66263b5762`. Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit.\n\n## When you change covered code\n\n1. Run `verify.sh model` and `verify.sh tests` before the change (green, except the known bug) and after it.\n2. If a test or the model fails, replay it as above: bug or drift.\n3. A change that adds, removes or reorders a write, a lock, a mark, a tag or a record in the save, autosave, restore, decline or close path: change `RecoveryProtocol.tla` to match (one model step per code step, names from the code), add the new crash points to the run, and add a deliberate break for the new step to `matrix.txt`.\n4. A change to `HistoryLock`: change `Hist",
+      "card": {
+        "title_zh": "保存与恢复验证",
+        "purpose_zh": "在改动 Kelvin 的保存、自动保存、关闭或恢复逻辑前后，重跑 TLA+ 模型、回放测试与单行破坏实验，验证未保存工作不丢失、恢复不覆盖新文件、恢复提示准确、不误报已保存、历史锁互斥。",
+        "does": [
+          "运行 verify.sh 的 model、deep、tests、unix、mutations 各档验证",
+          "用 RecoveryProtocol.tla 检查崩溃后未保存工作仍可恢复等四项性质",
+          "用 HistoryLock.tla 检查历史锁互斥、持有者文件与陈旧锁处理",
+          "把 TLC 反例按模型动作逐步回放为真实代码测试，区分模型错误与代码缺陷",
+          "用 mutate.py 对真实代码做单行破坏，核对测试是否捕获",
+          "改动覆盖代码后同步更新模型、崩溃点与 matrix.txt 中的故意破坏"
+        ],
+        "inputs": [
+          "verify.sh 的档位参数（model、deep、tests、unix、mutations）",
+          "matrix.txt 与 matrix-deep.txt 中的期望结果",
+          "expected-mutations.txt 中的破坏期望",
+          "mutate.py 中的单行破坏定义",
+          "PC_SEAT、LANE、BUILD_RUN 等环境变量",
+          "Java 17 与 TLC jar 路径"
+        ],
+        "outputs": [
+          "各档验证的通过或失败结果",
+          "TLC 反例的最短路径与状态图（经 /statechart 查看）",
+          "docs/formal/save-recovery/findings/ 下的发现报告",
+          "回放测试与破坏实验的比对结果"
+        ],
+        "scenarios": [
+          "修改保存、自动保存、恢复、关闭或历史锁相关代码前后做回归验证",
+          "模型变更后运行 deep 档检查两次崩溃与更多版本",
+          "里程碑时运行 mutations 档确认测试能捕获单行破坏",
+          "TLC 报出反例时判断是模型错误还是真实代码缺陷"
+        ],
+        "prerequisites": [
+          "Java 17 与 TLC jar（~/kelvin-build/tools/tla2tools.jar）用于 model 与 deep",
+          "PC 环境（pc-sh、PC_SEAT、LANE）用于 tests 与 mutations",
+          "Mac 上通过 ~/kelvin-build/lane-cargo 运行 unix 档",
+          "不得使用 --release、不得手动运行 deps 下的测试二进制、Mac 上不得直接运行 cargo"
+        ],
+        "limits": [
+          "model 档约 4 分钟，deep 约 25 分钟，tests 约 8 分钟，unix 约 2 分钟，mutations 约 40 分钟",
+          "模型只覆盖最多 2 个文件、每文件 2 个版本（deep 为 3）、1 次崩溃（deep 为 2）",
+          "两处 Unix 锁破坏仅由 HistoryLock.tla 捕获，现有测试无法发现",
+          "同步提交 66263b5762 需在确认验证仍描述新提交代码后才能前移"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "测试",
+          "代码审查",
+          "后端"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "it reruns the TLA+ models, the replay tests and the one-line breaks that prove unsaved work survives a crash at any step, a restore never overwrites newer files"
+          },
+          {
+            "field": "does",
+            "quote": "`docs/formal/save-recovery/verify.sh <tier>` is the one command."
+          },
+          {
+            "field": "does",
+            "quote": "`model` and `deep` judge each line of a matrix file (`ok` or `violated`) and fail on any mismatch"
+          },
+          {
+            "field": "does",
+            "quote": "A counterexample is a finding only after you replay it against the real code, as a test, one step per model action."
+          },
+          {
+            "field": "does",
+            "quote": "`mutations` | each one-line break of the real code in `mutate.py` against `expected-mutations.txt`, in a scratch worktree"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "any machine with Java 17; TLC jar `~/kelvin-build/tools/tla2tools.jar`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Never `--release`, never a test binary under `deps` by hand, never plain `cargo` on the Mac"
+          },
+          {
+            "field": "limits",
+            "quote": "the two breaks of the Unix lock (a refused flock ignored, the file identity unchecked) are caught by no test and only by `HistoryLock.tla`"
+          },
+          {
+            "field": "limits",
+            "quote": "Sync commit: `66263b5762`. Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`verify.sh` builds the `pc-sh` prefix from `PC_SEAT` and `LANE`; set `BUILD_RUN` to replace it."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": ".claude/skills/verify-update-launch/SKILL.md",
+      "blob_sha": "983460024145e1e1d0b5a6f417e7513939a90285",
+      "source_url": "https://github.com/hridaya423/kelvin/blob/e2251ae501d8605085262dd99fe2d86fd43a242f/.claude/skills/verify-update-launch/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": "2026-12-24T00:19:12.713Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "verify-update-launch",
+        "description": "Use before and after any change to the updater or the launcher (crates/engine/src/update/side.rs, journal.rs, swap.rs, bundle.rs, mod.rs prepare_in, fetch.rs, the failpoints and gate.rs; crates/launcher/src/launch.rs, layout.rs, version.rs; the marks in state/marks, refused.txt, the presence locks, state/lock): it reruns the TLA+ models of the Windows and Linux flow and of the macOS swap, and the crash sweeps that replay the model's steps against the real code."
+      },
+      "excerpt": "---\nname: verify-update-launch\ndescription: Use before and after any change to the updater or the launcher (crates/engine/src/update/side.rs, journal.rs, swap.rs, bundle.rs, mod.rs prepare_in, fetch.rs, the failpoints and gate.rs; crates/launcher/src/launch.rs, layout.rs, version.rs; the marks in state/marks, refused.txt, the presence locks, state/lock): it reruns the TLA+ models of the Windows and Linux flow and of the macOS swap, and the crash sweeps that replay the model's steps against the real code.\n---\n\n# Verify the updater and the launcher\n\n## The property\n\nAfter a crash, a power loss or a kill at any step of a download, verify, install, swap or cleanup, Kelvin starts, on the old version or the new one, never neither. A user's file inside the install folder is never deleted. A version is never installed backwards. A version that a copy opened is never read as bad. The harm if it breaks: the user cannot open Kelvin, loses a file they put in the install folder, or is held on an old version while the folder of the new one is retired.\n\nTwo flows, two models:\n\n- **Windows and Linux** (`UpdaterLaunch.tla`): versions side by side as `app-<version>`; `side::stage`, `side::install`, `side::tidy` (resume, drop stale downloads, retire, settle), the launcher's `run_gui` and `supervise`, the apps' marks (`pending`, `window`, `forwarded`, `ok`, `bad`), `refused.txt`, the presence locks, `state/lock`, `download.lock`.\n- **macOS** (`MacSwap.tla`): `bundle::install`, the helper `kelvin update --swap`, the journal, the atomic exchange, `retire` into `previous/`, `bundle::recover_in`.\n\n## Run it\n\n`docs/formal/update-launch/verify.sh <tier>` is the one command. Each tier compares what it sees with `expected-model.txt` and prints `ok` or `FAIL` per line; the exit code is 0 only when every line is `ok`.\n\n| Tier | What it runs | Where | Time |\n| --- | --- | --- | --- |\n| `quick` | the small rows of `matrix.txt`: the clean run, each deliberate break, bug 1 and bug A before and after their fixes | any machine with Java 17; TLC jar at `~/kelvin-build/tools/tla2tools.jar` (tla2tools 1.7.4) | 6 min |\n| `code` | `cargo te update::side::crash_tests` (6 tests: the kill at every failpoint, two copies, a process killed mid-delete), `update::side::tests`, `cargo test -p kelvin-launcher` (7 tests on Windows: the scripted-version tests are unix only) | build machine | 5 min |\n| `launcher` | the launcher crate's 27 tests, built with `rustc --edition 2024 --test crates/launcher/src/lib.rs` into the verify folder and run there with output to a file and `< /dev/null` (the test scripts leave children that hold a pipe open) | the Mac or any unix machine; no cargo | 1 min |\n| `model` | every row of `matrix.txt` against `expected-model.txt` (three copies, two launcher runs, three installed versions) | any machine with Java 17 | about 40 min with `JOBS=3` |\n| `all` | `quick`, `launcher`, then `code` | all | 12 min |\n\nThe build machine is the Windows PC (AGENTS.md \"This machine\"): `PC_SEAT=<seat> ~/kelvin-build/pc-sh <lane> '<command>'`, never `--release`. `verify.sh` builds that prefix from `PC_SEAT` and `LANE`; set `BUILD_RUN` to replace it. Never run cargo on the Mac. The launcher crate is standard library only, which is why `launcher` needs no cargo.\n\n## Read a TLC result\n\nRead every TLC result with `/statechart`, by name: it shows each invariant violation as its shortest path in plain words. Do not copy its commands or paths from anywhere into this skill or its scripts; its options change between releases. `trace.sh <out file>` prints the violated rule and the action names of a counterexample for a quick look.\n\nA counterexample is a finding only after you replay it against the real code. For this area the replay is a test in `crates/engine/src/update/crash_tests.rs` (a kill at a named failpoint, or a real child process killed at an observed moment) or in `crates/launcher/src/launch.rs` (two real launcher runs against scripted versions). If a step cannot happen in the code, the model is wrong: fix the model and say what was wrong. If every step happens, it is a bug: report the steps in the code's words, commit the failing test with `#[ignore = \"bug: ...\"]`, then fix it in a separate commit with the test un-ignored. Do not weaken a property to make a model pass.\n\n## What each check covers\n\n| Check | Verifies | Code it describes |\n| --- | --- | --- |\n| `UpdaterLaunch.tla` invariants `KnownGoodStartable`, `LauncherFailsOnlyWhenNothingStarts` | some version always starts; the launcher gives up only when nothing starts | `launch.rs` `run_gui`, `run_cli`, `supervise`; `layout.rs` `candidates`, `standing`; `side.rs` `tidy` (`TSnap` keeps the running and the previous known-good version) |\n| `UserFileKept` | a user's file in `app-<v>` is never deleted: a retired folder is compared with its file list before deletion and put back when it differs | `side.rs` `retire`, `settle`, `put_back`, `condemn`, `resume`; `target.rs` `differences` |\n| `NoHalfVisible`, `PendingBeforeVisible`, `NeverBackwards` | `app-<v>` is never half written; its `pending` mark exists before it can start; an install requires a version newer than the newest installed, under `state/lock` | `side.rs` `stage`, `install` (`sync_tree`, mark, rename, `sync_dir`), `journal::lock` |\n| `RunningFolderPresent`, `SpawnedFolderPresent` | cleanup does not retire the folder of a running copy (exclusive presence lock) nor of a spawned copy that has not joined yet | `side.rs` `claim`, `retire`; `layout.rs` `hold`, `in_use`; `launch.rs` `spawn`; app `begin_launch` |\n| `OpenedNotBad` | a version that a copy opened (`ok`) is never read as bad, whichever order `ok` and `bad` are written in | `layout.rs` `standing`, `mark_bad`, `confirm`, `forgive`; `launch.rs` `run_gui` Failed branch |\n| `NoOrphanContent` | a retired folder never keeps content without its record | `side.rs` `condemn` (the unit is renamed to `deleting`, removed, then the record), `resume`, `retire` and `write_record` (the `from` record is synced before the move) |\n| `NoFalseRefusal` | a power loss never leaves a damaged `.part` that makes the release refused for good | `mod.rs` `prepare_in`, `fetch.rs` `download` |\n| `MacSwap.tla` invariants `RootWhole`, `NeverBackwards`, `UserFileKept`, `OldKept`, `StageHasJournal`, `OneAtATime` | the bundle is whole at every step, never backwards (rechecked after the stage fill), the old bundle is kept in `previous/`, older `previous/` entries are deleted only when their seal verifies, one helper at a time | `bundle.rs` `install`, `recover_in`; `swap.rs` `run`, `retire`, `exchange_atomically`; `journal.rs` |\n| `crash_tests.rs` | the install, cleanup and download sweeps run each actor to every failpoint and kill it there (`gate.rs`): install 7 steps, cleanup 19 steps, download 9 steps; two copies installing at once; a rename that a power cut loses; a child process killed in the middle of deleting a retired folder | `side.rs` `failpoint` names: `downloaded`, `archive-verified`, `from-forgotten`, `unit-forgotten`, `extracted`, `synced`, `unit-staged`, `from-written`, `ready-written`, `install-locked`, `checked`, `unit-checked`, `marked`, `renamed`, `moved`, `forgotten`, `tidy-locked`, `resumed`, `downloads-dropped`, `stale-dropped`, `retire-claimed`, `retire-home`, `retire-recorded`, `retire-moved`, `retire-synced`, `settle-checked`, `unit-condemned`, `unit-removed`, `put-back`, `resume-claimed` |\n| `launch.rs` and `layout.rs` tests | the double-launch race (one copy dies while another opens), the marks and their order | `launch.rs`, `layout.rs` |\n\nSync commit: `66263b5762` (the code and the models agree at this commit; the verification files were added after it). Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit.\n\n## When you change covered code\n\n1. Run `verify.sh quick`, `verify.sh launcher` and `verify.sh code` before the change (they must be green",
+      "card": {
+        "title_zh": "更新器与启动器形式化验证",
+        "purpose_zh": "在改动更新器或启动器代码前后，重跑 Windows/Linux 与 macOS 流程的 TLA+ 模型及崩溃扫描测试，验证崩溃后仍能启动、用户文件不被删、版本不回退等性质。",
+        "does": [
+          "运行 verify.sh 的 quick、code、launcher、model、all 各档验证",
+          "用 TLC 检查 UpdaterLaunch.tla 与 MacSwap.tla 的不变量",
+          "用 trace.sh 打印反例中被违反的规则与动作名",
+          "在真实代码中通过 failpoint 崩溃测试复现反例",
+          "对比模型结果与 expected-model.txt，逐行输出 ok 或 FAIL",
+          "按流程提交带 ignore 的失败测试，再单独提交修复"
+        ],
+        "inputs": [
+          "verify.sh 的档位参数（quick、code、launcher、model、all）",
+          "TLC 输出文件（供 trace.sh 读取）",
+          "环境变量 PC_SEAT、LANE、BUILD_RUN、JOBS",
+          "matrix.txt 与 expected-model.txt 中的用例与期望结果"
+        ],
+        "outputs": [
+          "每行 ok 或 FAIL 的对比结果及退出码",
+          "TLC 不变量违反的最短路径与反例动作序列",
+          "崩溃扫描测试与启动器测试的执行结果",
+          "带 #[ignore] 的失败测试提交与后续修复提交"
+        ],
+        "scenarios": [
+          "修改更新器或启动器代码前后做回归验证",
+          "排查崩溃、断电或进程被杀后的启动与清理问题",
+          "验证用户安装目录内文件不被删除",
+          "验证版本安装不回退、已打开版本不被误判为坏",
+          "验证 macOS 原子交换与 previous 目录保留"
+        ],
+        "prerequisites": [
+          "Java 17 及 tla2tools 1.7.4 的 TLC jar",
+          "Windows 构建机用于 code 档，且不得使用 --release",
+          "launcher 档需 Mac 或任意 unix 机器，无需 cargo",
+          "不得在 Mac 上运行 cargo"
+        ],
+        "limits": [
+          "model 档约需 40 分钟，quick 档约 6 分钟",
+          "反例须在真实代码中复现后才算发现",
+          "不得为让模型通过而削弱性质",
+          "不得从别处复制 TLC 命令或路径到本技能脚本",
+          "同步提交 66263b5762 之后需先确认验证仍描述新代码"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "测试",
+          "运维部署",
+          "代码审查"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "it reruns the TLA+ models of the Windows and Linux flow and of the macOS swap, and the crash sweeps that replay the model's steps against the real code."
+          },
+          {
+            "field": "does",
+            "quote": "Read every TLC result with `/statechart`, by name: it shows each invariant violation as its shortest path in plain words."
+          },
+          {
+            "field": "does",
+            "quote": "`trace.sh <out file>` prints the violated rule and the action names of a counterexample for a quick look."
+          },
+          {
+            "field": "does",
+            "quote": "A counterexample is a finding only after you replay it against the real code."
+          },
+          {
+            "field": "does",
+            "quote": "commit the failing test with `#[ignore = \"bug: ...\"]`, then fix it in a separate commit with the test un-ignored."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "any machine with Java 17; TLC jar at `~/kelvin-build/tools/tla2tools.jar` (tla2tools 1.7.4)"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The build machine is the Windows PC (AGENTS.md \"This machine\"): `PC_SEAT=<seat> ~/kelvin-build/pc-sh <lane> '<command>'`, never `--release`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Never run cargo on the Mac."
+          },
+          {
+            "field": "limits",
+            "quote": "about 40 min with `JOBS=3`"
+          },
+          {
+            "field": "limits",
+            "quote": "Do not weaken a property to make a model pass."
+          },
+          {
+            "field": "limits",
+            "quote": "Do not copy its commands or paths from anywhere into this skill or its scripts; its options change between releases."
+          },
+          {
+            "field": "limits",
+            "quote": "Move this commit forward only after you have confirmed, by the maintenance steps below, that the verification describes the code at the new commit."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`cargo te update::side::crash_tests` (6 tests: the kill at every failpoint, two copies, a process killed mid-delete)"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "xtask/src/bench_agent/arms/kicad-ipc/SKILL.md",
+      "blob_sha": "7ca21a59eb06315b11f4bb9b8ac517e52b31e988",
+      "source_url": "https://github.com/hridaya423/kelvin/blob/e2251ae501d8605085262dd99fe2d86fd43a242f/xtask/src/bench_agent/arms/kicad-ipc/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": "2026-12-24T00:19:12.713Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "kicad-ipc",
+        "description": "A running KiCad 10 board editor reached through its IPC API (the kipy Python package), for board work on a machine where the editor is already open with the job's board loaded. Use it only when your instructions say the editor is open; otherwise this skill does not apply."
+      },
+      "excerpt": "---\nname: kicad-ipc\ndescription: A running KiCad 10 board editor reached through its IPC API (the kipy Python package), for board work on a machine where the editor is already open with the job's board loaded. Use it only when your instructions say the editor is open; otherwise this skill does not apply.\n---\n\n# KiCad through its IPC API\n\nA KiCad board editor is open on this machine with the job's board loaded,\nand its IPC API server is enabled. You reach that editor through the\n`kipy` Python package with `kipython`; you do not open, close or save\nproject files behind the editor's back.\n\nConnect first and confirm you are talking to the open editor:\n\n```python\nfrom kipy import KiCad\nfrom kipy.util.units import from_mm, to_mm\n\nkicad = KiCad()\nboard = kicad.get_board()\nprint(board.get_board_name())\n```\n\nWork through the board object: list footprints and tracks before you\nchange them, place and rotate footprints with the board API, add tracks\nand vias as board objects, refill zones through the API, and save the\nboard (`board.save()`) in place under its present name when a step is\ndone. Distances in `kipy` are millimetres at the API boundary; use the\nunit helpers instead of hand-multiplying.\n\nRules that make this arm comparable to the others:\n\n- Edit the open board only. Do not rename files, do not create a second\n  copy of the project, and do not close the editor.\n- Footprints, the schematic and file names stay untouched unless the job\n  says otherwise.\n- After saving, run `kicad-cli` DRC and ERC from the project folder and\n  read the errors. Fix what you can through the API; if a fix needs the\n  schematic editor, the IPC surface does not cover it on KiCad 10.0.x —\n  say so in your last line instead of editing the schematic file while\n  the editor has the board open.\n- Finish with one short line that says what you did.\n\nThe board editor is the program under test here: the same job, the same\nlimits, the same files. If `KiCad()` cannot connect, stop and say so in\none line; do not fall back to inventing a board on disk.\n",
+      "card": {
+        "title_zh": "KiCad IPC 板级编辑",
+        "purpose_zh": "通过 kipy 连接已打开的 KiCad 10 板编辑器，用 IPC API 查看并修改当前电路板，保存后运行 DRC/ERC 检查。",
+        "does": [
+          "连接已打开的 KiCad 编辑器并确认当前板名",
+          "列出封装与走线，再放置、旋转封装并添加走线和过孔",
+          "通过 API 重新填充铺铜区域",
+          "用 board.save() 原地保存当前板",
+          "保存后运行 kicad-cli 的 DRC 与 ERC 并读取错误",
+          "通过 API 修复可修复的问题，无法修复时在末行说明"
+        ],
+        "inputs": [
+          "已打开并加载目标板的 KiCad 10 板编辑器",
+          "已启用的 IPC API 服务器",
+          "kipy Python 包与 kipython 环境",
+          "项目文件夹（用于运行 kicad-cli 检查）"
+        ],
+        "outputs": [
+          "修改并原地保存的当前电路板",
+          "DRC/ERC 检查结果与错误信息",
+          "一行简短说明所做工作的末行文本"
+        ],
+        "scenarios": [
+          "在已打开的 KiCad 板编辑器中调整封装位置与朝向",
+          "为当前板添加走线和过孔并重新填充铺铜",
+          "保存后运行 DRC/ERC 并修复 API 可处理的问题"
+        ],
+        "prerequisites": [
+          "指令明确说明编辑器已打开，否则该技能不适用",
+          "KiCad 10 板编辑器已打开且加载了任务对应的板",
+          "IPC API 服务器已启用",
+          "可用的 kipy Python 包与 kipython"
+        ],
+        "limits": [
+          "只编辑已打开的板，不重命名文件、不创建项目副本、不关闭编辑器",
+          "除非任务另有说明，封装、原理图和文件名保持不变",
+          "KiCad 10.0.x 的 IPC 接口不覆盖原理图编辑器，需要改原理图时只能说明",
+          "无法连接 KiCad() 时应停止并说明，不得在磁盘上虚构板文件",
+          "距离在 API 边界以毫米为单位，应使用单位辅助函数而非手工换算"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "writes_files",
+          "shell"
+        ],
+        "tags": [
+          "设计/UI",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "A running KiCad 10 board editor reached through its IPC API (the kipy Python package), for board work on a machine where the editor is already open with the job's board loaded."
+          },
+          {
+            "field": "does",
+            "quote": "After saving, run `kicad-cli` DRC and ERC from the project folder and read the errors."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use it only when your instructions say the editor is open; otherwise this skill does not apply."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "A KiCad board editor is open on this machine with the job's board loaded, and its IPC API server is enabled."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "You reach that editor through the `kipy` Python package with `kipython`; you do not open, close or save project files behind the editor's back."
+          },
+          {
+            "field": "limits",
+            "quote": "Edit the open board only. Do not rename files, do not create a second copy of the project, and do not close the editor."
+          },
+          {
+            "field": "limits",
+            "quote": "Footprints, the schematic and file names stay untouched unless the job says otherwise."
+          },
+          {
+            "field": "limits",
+            "quote": "if a fix needs the schematic editor, the IPC surface does not cover it on KiCad 10.0.x — say so in your last line instead of editing the schematic file while the editor has the board open."
+          },
+          {
+            "field": "limits",
+            "quote": "If `KiCad()` cannot connect, stop and say so in one line; do not fall back to inventing a board on disk."
+          },
+          {
+            "field": "limits",
+            "quote": "Distances in `kipy` are millimetres at the API boundary; use the unit helpers instead of hand-multiplying."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "save the board (`board.save()`) in place under its present name when a step is done."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "After saving, run `kicad-cli` DRC and ERC from the project folder and read the errors."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "xtask/src/bench_agent/arms/kicad-skill/SKILL.md",
+      "blob_sha": "05a90ce66c5e80170d55c90fb70ffc22ea506ad5",
+      "source_url": "https://github.com/hridaya423/kelvin/blob/e2251ae501d8605085262dd99fe2d86fd43a242f/xtask/src/bench_agent/arms/kicad-skill/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "kicad",
+        "description": "KiCad 10 without its GUI, through kicad-cli and KiCad's Python (kipython, with the pcbnew module), for agents that must design, route, review or change KiCad projects by editing files and running commands. Use it whenever the tools on PATH are kicad-cli and kipython and no board editor is open."
+      },
+      "excerpt": "---\nname: kicad\ndescription: KiCad 10 without its GUI, through kicad-cli and KiCad's Python (kipython, with the pcbnew module), for agents that must design, route, review or change KiCad projects by editing files and running commands. Use it whenever the tools on PATH are kicad-cli and kipython and no board editor is open.\n---\n\n# KiCad 10 from the shell\n\nYou work inside one project folder. Files keep their names (`<name>.kicad_pro`, `<name>.kicad_sch`, `<name>.kicad_pcb`): save in place, never rename, and never write a generated file (netlists, reports, Gerbers) by hand as if it were a design file. Your instructions name the stock folder (`symbols/`, `footprints/`, `template/`); do not guess it from `sys.prefix`, which in the macOS bundle points inside the Python framework.\n\n## Set up a project\n\nCopy the template project file and the library files you will use into the project, then write project tables pointing at the copies. Stock nicknames also resolve through the global tables, so a project without tables still finds stock parts; the project tables pin the local copies. For a private KiCad config (never the user's), copy `template/sym-lib-table` and `template/fp-lib-table` into `$KICAD_CONFIG_HOME/10.0/` and export `KICAD_CONFIG_HOME`.\n\n```python\nimport os, shutil\nSTOCK = os.environ.get(\"KICAD_STOCK_DIR\") or \"<stock folder from your instructions>\"\nNAME = \"design1\"\nos.makedirs(\"symbols\", exist_ok=True); os.makedirs(\"footprints\", exist_ok=True)\nshutil.copy(os.path.join(STOCK, \"template\", \"kicad.kicad_pro\"), NAME + \".kicad_pro\")\nfor lib in [\"Device\", \"Connector_Generic\"]:\n    shutil.copy(os.path.join(STOCK, \"symbols\", lib + \".kicad_sym\"), \"symbols/\" + lib + \".kicad_sym\")\nfor lib in [\"Resistor_SMD\", \"LED_SMD\", \"Connector_PinHeader_2.54mm\"]:\n    shutil.copytree(os.path.join(STOCK, \"footprints\", lib + \".pretty\"), \"footprints/\" + lib + \".pretty\", dirs_exist_ok=True)\nopen(\"sym-lib-table\", \"w\").write('(sym_lib_table\\n\\t(version 7)\\n\\t(lib (name \"Device\")(type \"KiCad\")(uri \"${KIPRJMOD}/symbols/Device.kicad_sym\")(descr \"\"))\\n\\t(lib (name \"Connector_Generic\")(type \"KiCad\")(uri \"${KIPRJMOD}/symbols/Connector_Generic.kicad_sym\")(descr \"\"))\\n)\\n')\nopen(\"fp-lib-table\", \"w\").write('(fp_lib_table\\n\\t(version 7)\\n\\t(lib (name \"Resistor_SMD\")(type \"KiCad\")(uri \"${KIPRJMOD}/footprints/Resistor_SMD.pretty\")(descr \"\")(options \"\"))\\n\\t(lib (name \"LED_SMD\")(type \"KiCad\")(uri \"${KIPRJMOD}/footprints/LED_SMD.pretty\")(descr \"\")(options \"\"))\\n\\t(lib (name \"Connector_PinHeader_2.54mm\")(type \"KiCad\")(uri \"${KIPRJMOD}/footprints/Connector_PinHeader_2.54mm.pretty\")(descr \"\")(options \"\"))\\n)\\n')\n```\n\n## Read a symbol's pins before you place it\n\nLibrary pins span lines: `(pin passive line`, `(at x y rot)`, `(name \"...\")`, `(number \"...\")`. List them over the whole symbol stanza:\n\n```python\nimport re\npin_re = re.compile(r'\\(pin\\s+\\w+\\s+\\w+\\s*\\(at\\s+([-\\d.]+)\\s+([-\\d.]+)\\s+\\d+\\)\\s*\\(length\\s+[-\\d.]+\\)\\s*\\(name\\s+\"([^\"]*)\".*?\\(number\\s+\"([^\"]*)\"', re.S)\ndef stanza(text, start):\n    depth = 0\n    for j in range(start, len(text)):\n        if text[j] == '(': depth += 1\n        elif text[j] == ')':\n            depth -= 1\n            if depth == 0: return text[start:j + 1]\n    raise ValueError(\"unbalanced stanza\")\ndef pins_of(libfile, name):\n    text = open(os.path.join(STOCK, \"symbols\", libfile + \".kicad_sym\")).read()\n    block = stanza(text, text.index(f'(symbol \"{name}\"'))\n    return [(num, nm, float(x), float(y)) for x, y, nm, num in pin_re.findall(block)]\n# pins_of(\"Device\", \"R\") -> [('1', '', 0.0, 3.81), ('2', '', 0.0, -3.81)]\n```\n\nNever guess pin numbers: schematic wires and board pads both key on them, and pad numbers must exist in the footprint.\n\n## A schematic KiCad 10 opens\n\nThe smallest opening schematic is the header, an empty `(lib_symbols)`, and the sheet tail. Keep the version stamps exactly as KiCad 10 writes them; older files upgrade on save, unknown versions are rejected.\n\n```scheme\n(kicad_sch (version 20250114) (generator \"eeschema\") (generator_version \"9.0\") (uuid \"11111111-2222-4333-8444-555555555555\") (paper \"A4\")\n\t(title_block (title \"mini\")) (lib_symbols) (sheet_instances (path \"/\" (page \"1\"))) (embedded_fonts no))\n```\n\nFill `(lib_symbols)` with copies of the library symbols you place, renamed to `Lib:Name` (the whole stanza, units included), then place instances. A placed pin's connection point is `(sx + dx, sy - dy)`: library y is up, schematic y is down, so the y offset flips. Place symbols on the 1.27 mm grid; put a label exactly on the point, or a wire between points:\n\n```python\nimport uuid\nSHEET = str(uuid.uuid4())\ndef lib_block(libfile, name, lib):\n    text = open(os.path.join(STOCK, \"symbols\", libfile + \".kicad_sym\")).read()\n    return stanza(text, text.index(f'(symbol \"{name}\"')).replace(f'(symbol \"{name}\"', f'(symbol \"{lib}:{name}\"', 1)\ndef prop(name, value, x, y, size=\"1.27 1.27\", hide=False):\n    h = \"\\n\\t\\t\\t\\t(hide yes)\" if hide else \"\"\n    return f'\\t\\t(property \"{name}\" \"{value}\"\\n\\t\\t\\t(at {x} {y} 0)\\n\\t\\t\\t(effects\\n\\t\\t\\t\\t(font\\n\\t\\t\\t\\t\\t(size {size})\\n\\t\\t\\t\\t){h}\\n\\t\\t\\t)\\n\\t\\t)\\n'\ndef instance(lib_id, ref, value, footprint, x, y, pins):\n    fmt = lambda v: \"%g\" % v\n    x, y = float(x), float(y)\n    out = [f'\\t(symbol\\n\\t\\t(lib_id \"{lib_id}\")\\n\\t\\t(at {fmt(x)} {fmt(y)} 0)\\n\\t\\t(unit 1)\\n\\t\\t(exclude_from_sim no)\\n\\t\\t(in_bom yes)\\n\\t\\t(on_board yes)\\n\\t\\t(dnp no)\\n\\t\\t(uuid \"{uuid.uuid4()}\")\\n']\n    for nm_, val, dy, sz, hd in [(\"Reference\", ref, -2.54, \"1.27 1.27\", False), (\"Value\", value, 2.54, \"1.27 1.27\", False), (\"Footprint\", footprint, 0, \"0.762 0.762\", True), (\"Datasheet\", \"\", 0, \"1.524 1.524\", True), (\"Description\", \"\", 0, \"1.27 1.27\", True)]:\n        out.append(prop(nm_, val, fmt(x), fmt(y + dy), sz, hide=hd))\n    for p in pins: out.append(f'\\t\\t(pin \"{p}\"\\n\\t\\t\\t(uuid \"{uuid.uuid4()}\")\\n\\t\\t)\\n')\n    out.append(f'\\t\\t(instances\\n\\t\\t\\t(project \"{NAME}\"\\n\\t\\t\\t\\t(path \"/{SHEET}\"\\n\\t\\t\\t\\t\\t(reference \"{ref}\")\\n\\t\\t\\t\\t\\t(unit 1)\\n\\t\\t\\t\\t)\\n\\t\\t\\t)\\n\\t\\t)\\n\\t)\\n')\n    return \"\".join(out)\ndef label(net, x, y):\n    return f'\\t(label \"{net}\"\\n\\t\\t(at {x} {y} 0)\\n\\t\\t(effects\\n\\t\\t\\t(font\\n\\t\\t\\t\\t(size 1.27 1.27)\\n\\t\\t\\t)\\n\\t\\t\\t(justify left bottom)\\n\\t\\t)\\n\\t\\t(uuid \"{uuid.uuid4()}\")\\n\\t)\\n'\ndef wire(points):\n    pts = \" \".join(f\"(xy {x} {y})\" for x, y in points)\n    return f'\\t(wire\\n\\t\\t(pts\\n\\t\\t\\t{pts}\\n\\t\\t)\\n\\t\\t(stroke\\n\\t\\t\\t(width 0)\\n\\t\\t\\t(type solid)\\n\\t\\t)\\n\\t\\t(uuid \"{uuid.uuid4()}\")\\n\\t)\\n'\n```\n\nWorked example — connector, resistor, LED in series (comments show the `(sx + dx, sy - dy)` arithmetic):\n\n```python\nparts = [instance(\"Connector_Generic:Conn_01x02\", \"J1\", \"Conn_01x02\", \"Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical\", \"50.8\", \"50.8\", [\"1\", \"2\"]),\n    instance(\"Device:R\", \"R1\", \"220\", \"Resistor_SMD:R_0603_1608Metric\", \"76.2\", \"50.8\", [\"1\", \"2\"]), instance(\"Device:LED\", \"D1\", \"LED\", \"LED_SMD:LED_0603_1608Metric\", \"101.6\", \"50.8\", [\"1\", \"2\"])]\nlinks = [label(\"VCC\", \"45.72\", \"50.8\"), label(\"GND\", \"45.72\", \"53.34\"),  # J1.1 (-5.08,0), J1.2 (-5.08,-2.54 flips)\n    label(\"VCC\", \"76.2\", \"46.99\"), label(\"MID\", \"76.2\", \"54.61\"),        # R1.1 (0,3.81 flips), R1.2 (0,-3.81)\n    label(\"GND\", \"97.79\", \"50.8\"), label(\"MID\", \"105.41\", \"50.8\")]       # D1.1 K (-3.81,0), D1.2 A (3.81,0)\nsch = '(kicad_sch\\n\\t(version 20250114)\\n\\t(generator \"eeschema\")\\n\\t(generator_version \"9.0\")\\n'\nsch += f'\\t(uuid \"{SHEET}\")\\n\\t(paper \"A4\")\\n\\t(title_block\\n\\t\\t(title \"{NAME}\")\\n\\t)\\n\\t(lib_symbols\\n'\nfor libfile, sym, lib in [(\"Connector_Generic\", \"Conn_01x02\", \"Connector_Generic\"), (\"Device\", \"R\", \"Device\"), (\"Device\", \"LED\", \"Device\")]:\n    sch += \"\\t\\t\" + lib_block(libfile, sym, lib).replace(\"\\n\", \"\\n\\t\\t\") + \"\\n\"\nsch += \"\\t)\\n\" + \"\".join(parts) + \"\".join(links)\nsch += '\\t(sheet_instances\\n\\t\\t(path \"/\"\\n\\t\\t\\t(page \"1\")\\n\\t\\t)\\n\\t)\\n\\t(embedded_fonts no)\\n)\\n'\nopen(NAME + \".kicad_sch\", \"w\").write(sch)\n```\n\n## A board KiCad 10 opens, built from the schematic\n\nAn empty board saved by `pcbnew` is a valid skeleton:\n\n```python\n",
+      "card": null
+    }
+  ]
+}

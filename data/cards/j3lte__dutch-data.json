@@ -1,0 +1,335 @@
+{
+  "schema": 1,
+  "repo": "j3lte/dutch-data",
+  "tree_sha": "df8a07871d29a5904a6fb042a881b62bcbe8077c",
+  "truncated_paths": 14,
+  "skills": [
+    {
+      "skill_path": "skills/algoritmeregister/SKILL.md",
+      "blob_sha": "90016b8d12ec64fb0328792e3fec6420e11b7192",
+      "source_url": "https://github.com/j3lte/dutch-data/blob/2a952996365aa0d70cc64c8fbd366d50681499d1/skills/algoritmeregister/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "algoritmeregister",
+        "description": "Algoritmeregister (algoritmes.overheid.nl, Ministerie van BZK; algoritmes_* tools): the ~1 700 algorithms and AI systems that Dutch government bodies registered, per gemeente, provincie, waterschap, ministerie, uitvoeringsorganisatie. Find them by organisation, topic, policy area, supplier or impact assessment (IAMA, DPIA, DEDA, FRAIA), count them per organisation or type, read one with purpose, legal basis, risks and human oversight. Use whenever the user asks which algorithms or AI the governm"
+      },
+      "excerpt": "---\nname: algoritmeregister\ndescription: \"Algoritmeregister (algoritmes.overheid.nl, Ministerie van BZK; algoritmes_* tools): the ~1 700 algorithms and AI systems that Dutch government bodies registered, per gemeente, provincie, waterschap, ministerie, uitvoeringsorganisatie. Find them by organisation, topic, policy area, supplier or impact assessment (IAMA, DPIA, DEDA, FRAIA), count them per organisation or type, read one with purpose, legal basis, risks and human oversight. Use whenever the user asks which algorithms or AI the government uses, even when the register isn't named (\\\"welke algoritmes gebruikt de Belastingdienst\\\", \\\"welke gemeenten gebruiken fraudedetectie of risicoprofilering\\\", \\\"hoog-risico AI-systemen van de overheid\\\", \\\"is er een IAMA gedaan voor dit algoritme\\\", \\\"AI-systemen bij gemeente Utrecht\\\", \\\"government algorithms registry\\\"). Not for algorithm or AI statistics (cbs-data), AI legislation (wetten) or other datasets (overheid-data).\"\n---\n\n# Algoritmeregister (algoritmes)\n\nSource: algoritmes.overheid.nl, run by the Ministerie van Binnenlandse Zaken en Koninkrijksrelaties (BZK). About 1 700\nalgoritmebeschrijvingen (1 718 on 2026-12-21) of algorithms and AI systems that government bodies registered: gemeenten,\nprovincies, waterschappen, ministeries, agentschappen, zelfstandige bestuursorganen. Free reuse of texts (Copyright\npage), no key. New records appear continuously.\n\nRegistration is partly voluntary and incomplete: no hit for a body does not mean it uses no algorithm. Say so when\nthe answer depends on absence.\n\nNever quote records from memory — query them.\n\n## Data access: MCP tools first, direct API as fallback\n\n1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for\n   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and\n   periods, page, cache, and keep results small.\n2. **The tools don't cover the question:** `overheid_get` on `algoritmes.overheid.nl` (a POST with `body`, skill\n   `overheid-data`).\n3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the\n   public API yourself with what you have (a web fetch tool, `curl`). \"Direct API fallback\" at the end of this\n   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,\n   filters), respect the rate limits, and cite the URL you used.\n4. Never answer from memory. Always give the source (id or link) so the user can check it. Neither the tool\n   nor the model can guarantee the data: for a decision that matters, the user should check the source itself.\n\nConnect the server:\n- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`\n- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`\n  (or `npx -y @j3lte/dutch-data mcp`)\n- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server\n- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md\n\n## When to use\n\n- Which algorithms a body registered → `algoritmes_search` with `organisatie`\n- Which bodies use an algorithm kind (fraudedetectie, risicoprofiel, chatbot) → `algoritmes_search` with `zoek` and `groepeerOp`\n- How many per organisation type, ministry, policy area, supplier or impact assessment → `algoritmes_search` with `groepeerOp`\n- Purpose, legal basis, impact assessments, data, risks and human oversight of one algorithm → `algoritmes_detail`\n- Not this source: AI or algorithm statistics (CBS) → `cbs-data`; the text of AI laws → `wetten`; Woo-besluiten → `woo`; other datasets → `overheid-data`\n\n## Tools\n\n| Need | Tool | Key arguments |\n|---|---|---|\n| Find algorithms, or count them per value | `algoritmes_search` | `zoek`, `organisatie`, `organisatietype`, `ministerie`, `categorie`, `status`, `publicatiecategorie`, `impacttoets`, `leverancier`, `groepeerOp`, `limit`, `top`, `pagina` |\n| One algorithm in full | `algoritmes_detail` | `lars` |\n\nThere is no raw tool: for other requests use `overheid_get` on `algoritmes.overheid.nl` (skill `overheid-data`).\n\n## Workflow\n\n1. A body: `algoritmes_search` with `organisatie` (name or org id). Rows are newest registered first.\n2. A topic: `zoek`. Read the filters recipe below before you trust the count.\n3. Counts or \"which bodies\": `groepeerOp` with the same filters. It returns counts per value and no rows.\n4. One algorithm: `algoritmes_detail` with the `lars` of a row.\n5. Answer with `lars`, name, organisation and `url`; name the register as the source and say it is incomplete.\n\n## Filters recipe\n\n- **`zoek` is full text over every field**, including the risk, data and legal-basis sections. All words must occur in\n  one record, in any form (\"parkeren\" also finds \"parkeer\"). Use one or two common words: `fraude`, `chatbot`,\n  `kenteken`, `risicoprofiel`. It over-matches on names: \"Utrecht\" finds both Gemeente and Provincie Utrecht. For one\n  body use `organisatie`, not `zoek`. Short words can match another word\n  (\"mest\" finds \"meest\", \"SyRI\" finds \"Syrië\"): check that the rows hold your word before you call a body a user of it.\n- **`NO EXACT MATCH` in `notities`:** when no record has the words, the register silently returns records with similar\n  words (\"bijstandsfraude\": 64 records, none with that word). Those rows and counts are not evidence: never report\n  them as users of X. Search again with one shorter, more common word (`fraude`, `bijstand`).\n- **Which gemeenten use X:** `zoek` + `organisatietype` gemeente + `groepeerOp` organisatie. Each group is a\n  gemeente with the number of matching records; read some rows of the top groups before you name them.\n- **`organisatie` vs `ministerie`:** `organisatie` takes a name or org id and includes sub-organisations. Only\n  Economische Zaken en Klimaat, Financiën, Justitie en Veiligheid and Volksgezondheid, Welzijn en Sport have\n  sub-organisations (the Belastingdienst under Financiën), so a ministry named in `organisatie` covers\n  its own tree. `ministerie` is something else: the bodies related to a ministry (UWV and the SVB under\n  Sociale Zaken en Werkgelegenheid). To cover both, run both.\n- **`organisatietype`** separates look-alikes (gemeente vs provincie vs waterschap). Values: gemeente, provincie,\n  waterschap, ministerie, agentschap, zelfstandig_bestuursorgaan, organisatieonderdeel, … The error lists them all.\n  Omgevingsdiensten, GGD's and veiligheidsregio's all sit under `veiligheidsregio` (\"Regionaal samenwerkingsorgaan\");\n  the UWV and the SVB are zelfstandig_bestuursorgaan.\n- **`leverancier`:** every spelling is its own value (\"Xxllnc\" 70, \"xxllnc\" 10; \"Centric\" 5, \"Centric Netherlands BV\"\n  79). The tool takes one and names the others with their counts in `notities`: query those too before you give a total.\n- **Impact assessments:** `impacttoets` takes the short form (IAMA, DPIA, DEDA, FRAIA, AIIA, …). `publicatiecategorie`\n  is one of \"Impactvolle algoritmes\", \"Hoog-risico AI-systeem\", \"Overige algoritmes\".\n- **Groups overlap or add up to more than `totaal`:** categorie and impacttoets are multi-valued; organisatie groups\n  of a parent count their whole tree (`heeftOnderdelen`), also when `organisatietype` is set. A filtered field lists only\n  the selected value, but with categorie and impacttoets also the other values of the same records. The result says so\n  in `notities`.\n- **Gemeente org ids are CBS codes** (`gm0344` = Utrecht): join with `cbs_*` to compare per inwoner.\n\n## Interpreting results\n\n- Search: `totaal`, `pagina`, `getoond`, `algoritmes` (rows with `lars`, `naam`, `organisatie`, `orgId`, `status`,\n  `publicatiecategorie`, `categorie`, `impacttoetsen`, `begin`, `geregistreerd`, `samenvatting`, `url`). More pages:\n  `pagina`. With `groepeerOp`: `groepen` (`waarde`, `label`, `aantal`) and no rows.\n- Detail: identity plus plain-text sections (`doel`, `proportionali",
+      "card": null
+    },
+    {
+      "skill_path": "skills/bekendmakingen/SKILL.md",
+      "blob_sha": "c303f84d3419a7e90b3da48b3d8c8ef107123673",
+      "source_url": "https://github.com/j3lte/dutch-data/blob/2a952996365aa0d70cc64c8fbd366d50681499d1/skills/bekendmakingen/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card model request failed",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "bekendmakingen",
+        "description": "Official announcements (officiële bekendmakingen, KOOP; bekendmakingen_* tools): Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad and Tractatenblad. Find permits and decisions (omgevingsvergunning, evenementenvergunning, verkeersbesluit, verordening) per gemeente, provincie, waterschap or ministerie, by topic, activiteit or period, or near an address; count them per gemeente or soort; read one publication. Use whenever the user asks wha"
+      },
+      "excerpt": "---\nname: bekendmakingen\ndescription: \"Official announcements (officiële bekendmakingen, KOOP; bekendmakingen_* tools): Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad and Tractatenblad. Find permits and decisions (omgevingsvergunning, evenementenvergunning, verkeersbesluit, verordening) per gemeente, provincie, waterschap or ministerie, by topic, activiteit or period, or near an address; count them per gemeente or soort; read one publication. Use whenever the user asks what a government published or permitted, even when bekendmakingen isn't named (\\\"welke omgevingsvergunningen zijn aangevraagd in mijn straat\\\", \\\"wat publiceerde gemeente Utrecht in het Gemeenteblad over parkeren\\\", \\\"Staatscourant regeling subsidie\\\", \\\"evenementenvergunning\\\", \\\"kapvergunning\\\", \\\"verkeersbesluit\\\", \\\"bekendmaking\\\", \\\"permits near my address\\\"). Not for Kamerstukken, Handelingen or Kamervragen (tweede-kamer), laws in force (wetten), Woo-besluiten and other datasets (overheid-data) or court rulings (rechtspraak).\"\n---\n\n# Officiële bekendmakingen (bekendmakingen)\n\nSource: officielebekendmakingen.nl (KOOP), searched through the SRU service on `repository.overheid.nl`. Seven bladen:\nGemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad,\nTractatenblad. Permit announcements (aanvragen, verleende en geweigerde vergunningen, ontwerpbesluiten) are in the\nGemeenteblad, with the permit kind as `soort`. Licence CC0 1.0, no key. Refreshed continuously (tens of thousands of\npublications a month).\n\nNever quote publications from memory — query them.\n\n## Data access: MCP tools first, direct API as fallback\n\n1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for\n   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and\n   periods, page, cache, and keep results small.\n2. **The tools don't cover the question:** `overheid_get` on `repository.overheid.nl` (skill `overheid-data`).\n3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the\n   public API yourself with what you have (a web fetch tool, `curl`). \"Direct API fallback\" at the end of this\n   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,\n   filters), respect the rate limits, and cite the URL you used.\n4. Never answer from memory. Always give the source (id or link) so the user can check it. Neither the tool\n   nor the model can guarantee the data: for a decision that matters, the user should check the source itself.\n\nConnect the server:\n- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`\n- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`\n  (or `npx -y @j3lte/dutch-data mcp`)\n- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server\n- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md\n\n## When to use\n\n- Permits or decisions near an address or street (omgevingsvergunning, kapvergunning, evenementenvergunning) → `bekendmakingen_search` with `bij`\n- What a gemeente, provincie or waterschap published on a topic or in a period → `bekendmakingen_search` with `organisatie` and `zoek`\n- A Staatscourant regeling, a verordening or a verkeersbesluit by title or subject → `bekendmakingen_search` (`alleenTitel` for a known title)\n- How many permits per gemeente, soort, blad or activiteit → `bekendmakingen_search` with `groepeerOp`\n- Read one publication → `bekendmakingen_text` with its id\n- Council process (agenda, moties, amendementen, debates, what was said) rather than the published result → `raadsinformatie` (`raad_search`, `raad_document`)\n- Not this source: Kamerstukken, Handelingen, Kamervragen, the Kamer agenda → `tweede-kamer`; the text of a law in force → `wetten`; Woo-besluiten → `woo`; other datasets (including local regulations in CVDR) → `overheid-data`; court rulings → `rechtspraak`\n\n## Tools\n\n| Need | Tool | Key arguments |\n|---|---|---|\n| Find publications, or count them per value | `bekendmakingen_search` | `zoek`, `alleenTitel`, `blad`, `organisatie`, `organisatietype`, `soort`, `activiteit`, `van`, `tot`, `bij` (+ `straalM`), `limit`, `start`, `relevantie`, `groepeerOp` (+ `top`) |\n| Text of one publication | `bekendmakingen_text` | `id` (for example `gmb-2026-594713`), `max`, `offset` |\n\nThere is no raw tool: for other SRU queries use `overheid_get` on `repository.overheid.nl` (skill `overheid-data`; it\nshares the rate limit of these tools).\n\n## Workflow\n\n1. An address or street: `bekendmakingen_search` with `bij` (address, postcode or street; `straalM` default 500) and\n   `soort` (for example `omgevingsvergunning`) or `activiteit` (bouwen, kappen, slopen). Newest first.\n2. A gemeente and a topic: `organisatie` + `zoek` (add `blad` gemeenteblad, and `van`/`tot` for a period).\n3. A known regeling or besluit: `zoek` with `alleenTitel` true, `blad` staatscourant (or the blad it is in).\n4. Counts or \"which gemeenten\": `groepeerOp` (blad, soort, organisatie, organisatietype, activiteit) with the same\n   filters; it returns counts per value and no items. Use it to learn the real `soort` values too.\n5. Details of a hit: `bekendmakingen_text` with the `id`. Use `max` and `offset` for long texts.\n6. Answer with the id, date, organisation and the `url`; say that the search shows publications, not the decision's\n   current legal status (an appeal period is in `reactieTot`).\n\n## Interpreting results\n\n- `totaal` is the number of matches (the server's estimate); `getoond` the items returned; `volgende` is the `start`\n  for the next page, absent on the last page (fewer items than `limit`, or no more hits). Items have `id`, `blad`, `datum`, `titel`, `organisatie`, `soort`,\n  `activiteit`, `locatie`, `reactieTot`, `url` and, with `bij`, `afstandM`.\n- `soort` is the rubriek as published (the permit kind or document kind), not the blad. Older records have two types:\n  rows show the rubriek. `groepeerOp=soort` counts such a record under its old label and under its rubriek, so the\n  groups can add up to more than `totaal`.\n- `groepeerOp` returns at most `top` groups (default 20, max 100). A note says when there may be more: raise `top`\n  before you call a list complete or add up its counts.\n- `groepeerOp` ignores `limit`, `start` and `relevantie`; `alleenTitel` needs `zoek`; `straalM` only works with `bij`.\n  `bij` can also be a coordinate (\"52.09,5.12\"), which is matched by point only.\n- With `bij` the answer names the place used (`bij`); `benadering: true` means its name differs from the question (an\n  unknown or misspelled street): check it before you answer.\n- `bron` and the licence are in the result; keep the `url` in the answer.\n\n## Gotchas\n\n- **Exact organisation names:** the tool resolves `organisatie` (\"Den Haag\" → 's-Gravenhage, case-insensitive). An\n  ambiguous or unknown name is an error that lists the candidates (\"Bergen (NH)\", \"Bergen (L)\"): pick one.\n- **Gemeente and provincie Utrecht (and similar pairs) share a name:** add `blad` gemeenteblad or provinciaalblad, or\n  `organisatietype`, or write \"gemeente Utrecht\" / \"provincie Utrecht\"; otherwise both are counted (a note says so). `organisatie` in the result is the published name\n  when it differs from what you gave.\n- **A prefix is a type:** \"gemeente …\" or \"provincie …\" in `organisatie` also sets `organisatietype`. With 0 hits a note\n  says so: retry without the prefix if that body may not be meant (\"gemeente Limburg\" is a provincie).\n- **Geo coverage is partial:** `bij` finds publications that have a point location within `straalM` plus those whose\n  location text names the street and place. Publications that only mark an area (polygon) elsewhere on the street, or\n  have no location, are missed.",
+      "card": null
+    },
+    {
+      "skill_path": "skills/cbs-data/SKILL.md",
+      "blob_sha": "45835ede16c7213623ed10f1b5fe7dbab93bbe0e",
+      "source_url": "https://github.com/j3lte/dutch-data/blob/2a952996365aa0d70cc64c8fbd366d50681499d1/skills/cbs-data/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "cbs-data",
+        "description": "Query any CBS StatLine table (Statistics Netherlands open data, cbs_* tools) — search the ~6 000-table catalog, understand a table's dimensions, codes and measures, and fetch exactly the slice needed in as few requests as possible. Shortcuts for demographics (population by age, sex, year, provincie/gemeente), age pyramids, herkomst (country of origin), immigratie/emigratie, bevolkingsontwikkeling, Kerncijfers wijken en buurten and gebiedsindelingen (gemeente → provincie/COROP/GGD/veiligheidsregi"
+      },
+      "excerpt": "---\nname: cbs-data\ndescription: Query any CBS StatLine table (Statistics Netherlands open data, cbs_* tools) — search the ~6 000-table catalog, understand a table's dimensions, codes and measures, and fetch exactly the slice needed in as few requests as possible. Shortcuts for demographics (population by age, sex, year, provincie/gemeente), age pyramids, herkomst (country of origin), immigratie/emigratie, bevolkingsontwikkeling, Kerncijfers wijken en buurten and gebiedsindelingen (gemeente → provincie/COROP/GGD/veiligheidsregio). Use whenever the user asks for Dutch official statistics (\"hoeveel inwoners heeft…\", \"aandeel 65-plussers per gemeente\", \"hoeveel immigranten kwamen er in 2024\", \"herkomst bevolking Rotterdam\", \"gemiddelde WOZ-waarde in mijn wijk\", \"welke gemeenten horen bij GGD Utrecht\", \"zoek een CBS-tabel over…\", \"CBS cijfers over werkloosheid/inkomen/woningen/inflatie/bbp/…\", \"how many people live in…\", \"population of Dutch municipalities\"), even when CBS isn't named.\n---\n\n# CBS StatLine open data\n\nStatistics Netherlands (CBS) publishes ~6 000 tables, public, no key.\n\nNever quote figures from memory — query them.\n\n## Data access: MCP tools first, direct API as fallback\n\n1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for\n   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and\n   periods, page, cache, and keep results small.\n2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server\n   offers it (`RAW_TOOLS` can switch it off).\n3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the\n   public API yourself with what you have (a web fetch tool, `curl`). \"Direct API fallback\" at the end of this\n   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,\n   filters), respect the rate limits, and cite the URL you used.\n4. Never answer from memory. Always give the source (id or link) so the user can check it. Neither the tool\n   nor the model can guarantee the data: for a decision that matters, the user should check the source itself.\n\nConnect the server:\n- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`\n- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`\n  (or `npx -y @j3lte/dutch-data mcp`)\n- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server\n- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md\n\n## Tools\n\n| Question | Tool call |\n|---|---|\n| Find a table | `cbs_search_tables` query `\"werkloosheid gemeente\"` · query `\"population age\"`, english true · includeDiscontinued true · deep true (also searches descriptions) · catalog `\"Politie\"`. More title matches than `limit` (15), or description matches next to title matches: `{totaal, let, tabellen}` |\n| What's in a table (dims, code counts, groups, measures) | `cbs_table_info` table `\"85458NED\"` → `cbs_codes` table `\"85458NED\"`, dimension `\"Herkomstland\"`, search `\"turk\"` · table `\"37259ned\"`, dimension `\"Measure\"`, search `\"migratie\"` |\n| Any slice of any table | `cbs_query` table, filters `{\"Dim\": \"values\"}`, region, period, measures (unset dims → total code, latest period: the last whole year if the table has years, `let` names newer months) |\n| Top/bottom N server-side | `cbs_query` table `\"03759ned\"`, filters `{\"RegioS\": \"gemeenten\"}`, period `\"2025\"`, measures `\"M000352\"`, top 10 (ascending true for the smallest) |\n| Change between two periods, ranked (fastest growers) | `cbs_query` table `\"03759ned\"`, level `\"gemeente\"`, measures `\"M000352\"`, compareTo `\"2015\"`, top 10, sortBy `\"verschil_pct\"` (or `\"verschil\"`; ascending true for the biggest falls): one row per region with `waarde`, `vorige_waarde`, `verschil`, `verschil_pct`, all gemeenten in one call. Same on `cbs_population` (also with ageBands or gemiddeldeLeeftijd). Same frequency, compareTo the earlier; a % measure ranks on `verschil` in procentpunten. A null side sorts last (`let` counts them); herindelingen make merged gemeenten jump |\n| Count per 1 000 inwoners, ranked (bijstand, bedrijfsvestigingen per gemeente) | `cbs_query` table `\"82015NED\"`, filters `{\"UitkeringenInRelatieMetDeAOW\": \"10000\"}`, level `\"gemeente\"`, period `\"2026-06\"`, measures `\"D000203_1\"`, perInhabitant true, top 10, minInhabitants 10000: rows get `inwoners` and `per1000`, `top` ranks per1000, all gemeenten in one call (+1 population request, cached). Counts only (eenheid aantal, euro, ha, with x 1 000 / mln / mld, or none): %, averages (gem., also when only the group title or CBS's presentation says so), distances, codes, years, relative and per-something measures are refused. Population of 1 January of the row's year (quarters/months: that year's), the nearest year when 03759ned lacks it (`let` says so); wijk/buurt: the newest Kerncijfers (`let` names its year). `top`/sortBy per1000 rank one period. Ranking a level (level, `GM*`, group) leaves out gemeenten under 5 000 (wijk/buurt 500) inwoners unless minInhabitants says otherwise; listed regions always stay. With compareTo, per1000 is compared between the periods, with `inwoners` and `vorige_inwoners` |\n| Totals per veiligheidsregio / GGD-regio / arbeidsmarktregio / COROP / provincie from gemeente rows | `cbs_query` table `\"03759ned\"`, measures `\"M000352\"`, period `\"2025\"`, aggregateTo `\"veiligheidsregio\"` (or `ggd`, `arbeidsmarktregio`, `corop`, `provincie`): one row per region with `aantalGemeenten` and the sums, all gemeenten in one call (+ up to 8 Gebieden in Nederland requests the first time per year, then cached). Each period uses its own year's indeling, from 1996 on (earlier years are refused; years without the asked region type give no rows and a note naming them, refused only when no selected year has it; with compareTo or trend a region present in only one period keeps its row with one side empty and is named in the note only, no structured field; gemeenten merged later still count for their old region; a year beyond the newest table takes the nearest, a table without periods its title year). Counts only (the perInhabitant rule: several count measures may be summed at once). A region with a gemeente without value (secret, missing, outside `within`) is null and `aggregatie.ontbrekend` names it; gemeenten outside the indeling are in `aggregatie.nietIngedeeld`. Leave region out (all gemeenten) or use `within`; other levels are refused. `top` ranks the sum (one period), perInhabitant divides by the summed inwoners of the members, compareTo pairs the regions' sums: a region whose area changed between the periods (a gemeente moved in or out, or merged across the region border; mergers inside a region don't count, from 03759ned's herindelingen) is in `aggregatie.ledenGewijzigd` (also for trend rows): part of its change is the boundary. maxRows counts gemeente rows; countOnly adds `gebiedenRequests`: up to 8 requests the first time per year, then cached; countOnly's number is an upper bound |\n| Gemeenten in a provincie / GGD / veiligheidsregio | level `\"gemeente\"`, within `\"Utrecht (PV)\"` · within `\"VR13\"` · within `\"GGD Regio Utrecht\"` |\n| Wijken/buurten of a gemeente | level `\"buurt\"`, within `\"Utrecht\"` |\n| Size before fetching (0 requests) | `cbs_query` … countOnly true. Results above maxRows (default 2 500) are refused, also by the shortcuts (`cbs_population`, `cbs_age_pyramid`, `cbs_origin`, `cbs_migration*`, `cbs_neighbourhood`): narrow or raise it. A `top` on a v3 table (dataderden) ranks after fetching every row, so it still counts the full selection |\n| Population by age band / sex / year (bands get `pct`) | `cbs_population` regions `\"Utrecht,Amersfoort\"`, period `\"2015..2025\"`, ageBands `\"0-17,18-64,65+\"` (sex `\"v\"`) · ranking: level `\"gemeente\"`, ageBands `\"65+\"`, top 10, ",
+      "card": null
+    },
+    {
+      "skill_path": "skills/duo/SKILL.md",
+      "blob_sha": "7307cbbd0c1d62b3bfab13e9790887cf7819406e",
+      "source_url": "https://github.com/j3lte/dutch-data/blob/2a952996365aa0d70cc64c8fbd366d50681499d1/skills/duo/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": "2026-12-24T00:19:12.713Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "duo",
+        "description": "Dutch schools and education figures from DUO Onderwijsdata (duo_* tools): find primary, secondary, special, mbo and hbo/wo schools with address, board and BRIN code; per school pupils, advice to secondary school, doorstroomtoets, reference levels, prognosis (exam results on request); exam pass rates per school, gemeente and province; mbo, hbo and university students, first-years and graduates. Use whenever the user asks about a Dutch school or student numbers, even when DUO isn't named (\"basissc"
+      },
+      "excerpt": "---\nname: duo\ndescription: \"Dutch schools and education figures from DUO Onderwijsdata (duo_* tools): find primary, secondary, special, mbo and hbo/wo schools with address, board and BRIN code; per school pupils, advice to secondary school, doorstroomtoets, reference levels, prognosis (exam results on request); exam pass rates per school, gemeente and province; mbo, hbo and university students, first-years and graduates. Use whenever the user asks about a Dutch school or student numbers, even when DUO isn't named (\\\"basisscholen in Enschede\\\", \\\"slagingspercentage havo per school\\\", \\\"hoeveel leerlingen heeft deze school\\\", \\\"hoeveel studenten heeft Saxion\\\", \\\"welk schooladvies krijgen leerlingen\\\", \\\"secondary school exam results\\\"). Not for national education statistics or education level of the population (cbs-data), school buildings on a map (pdok), or DUO student loans and diplomas of a person.\"\n---\n\n# DUO Onderwijsdata (schools, pupils, exams, students)\n\nSource: DUO (Dienst Uitvoering Onderwijs), https://onderwijsdata.duo.nl. Licence CC BY: name DUO in the answer. No key.\n\nNever quote school figures from memory.\n\n## Data access: MCP tools first, direct API as fallback\n\n1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for\n   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and\n   periods, page, cache, and keep results small.\n2. **The tools don't cover the question:** `duo_query` reads any other DUO table.\n3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the\n   public API yourself with what you have (a web fetch tool, `curl`). \"Direct API fallback\" at the end of this\n   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,\n   filters), respect the rate limits, and cite the URL you used.\n4. Never answer from memory. Always give the source (id or link) so the user can check it. Neither the tool\n   nor the model can guarantee the data: for a decision that matters, the user should check the source itself.\n\nConnect the server:\n- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`\n- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`\n  (or `npx -y @j3lte/dutch-data mcp`)\n- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server\n- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md\n\n## When to use\n\n- Which schools are in a place, or a school's address, board, BRIN → `duo_schools`\n- One school (pupils per year, advice, final test, reference levels) → `duo_school`\n- Exam pass rates, comparing schools or municipalities → `duo_exams`\n- mbo, hbo and university students, first-years, graduates → `duo_students`\n- Kwaliteitsoordelen (inspection ratings), pupils by age or home postcode, funding, forecasts, other tables → `duo_query`\n- Not this source: national education statistics, education level of residents → `cbs-data`\n\n## Tools\n\n| Need | Tool | Key arguments |\n|---|---|---|\n| Find schools | `duo_schools` | `zoek`, `gemeente`, `plaats`, `postcode`, `niveau`, `denominatie`, `bestuur`, `limit`, `offset` |\n| One school | `duo_school` | `school`, `niveau`, `jaren`, `examens` |\n| Exam results | `duo_exams` | `school`, `gemeente`, `provincie`, `onderwijstype`, `profiel`, `jaar`, `geslacht`, `per`, `minKandidaten`, `volgorde`, `limit` |\n| Students | `duo_students` | `onderwijs`, `maat`, `per`, `instelling`, `gemeente`, `provincie`, `onderdeel`, `opleiding`, `geslacht`, `jaar`, `limit` |\n| Any table | `duo_query` | `dataset`, `tabel`, `schema`, `filter`, `zoek`, `kolommen`, `sorteer`, `limit`, `offset` |\n\n## Workflow\n\n1. A named school: `duo_school` with the name; if it lists several locations, take the BRIN6 code.\n   Exam results are one file download from duo.nl: only when the user asks about them, `examens: true` on\n   `duo_school`, or `duo_exams`.\n2. \"Best schools\": `duo_exams` with `per` \"school\" and an `onderwijstype`; keep the minimum number of candidates and say\n   that small groups swing from year to year. Pass rates say little about school quality on their own.\n3. Always give the school year with a figure, and name DUO.\n\n## Small groups\n\nDUO hides groups of 1 to 4 people: `<5` (-1 in the data). Never add or average them as numbers. The tools give totals\nas a range (\"93-96\") when one is included; quote the range. A pass rate can be a single number or a narrower range\nthan the counts suggest: DUO publishes the percentage of each cell, also where it hides the counts. Rankings with\n`volgorde` \"hoog\" sort on the lowest possible rate, \"laag\" on the highest possible one.\n\n## Gotchas\n\n- A BRIN code has 4 characters (the school, `00AH`); 6 characters name one location (`00AH00`).\n- `jaar` is the first year of a school year: 2024 = 2024-2025. Graduates (hbo/wo) are per diploma year.\n- Numeric codes: DUO publishes no code list. The names below were derived by comparing DUO's data with its own files,\n  so say so when it matters.\n  - `ADVIES` (schooladviezen): 1 VSO, 2 PRO, 3 VMBO-B, 4 VMBO-B/K, 5 VMBO-K, 6 VMBO-K/GT, 7 VMBO-GT, 8 VMBO-GT/HAVO,\n    9 HAVO, 10 HAVO/VWO, 11 VWO, 12 unknown. Checked for 2021-2022 to 2024-2025; older years are assumed the same.\n  - `DOORSTROOMTOETS_PO` (reference levels): 0011 CET, 0012 ROUTE 8, 0013 IEP, 0014 DIA, 0016 AMN, 0017 DOE, 0018 LIB.\n- One school's test rows are per `leerjaar` (group 7 and 8); `gemiddeldeScore` null means DUO gives none.\n- `instelling` in `duo_students` must be one institution: a name that matches several is an error listing the codes.\n- Secondary school pupil counts in `duo_school` come from a table that ends in an old school year.\n- zittenblijvers are only pupils of 12 or older still in group 8.\n- mbo gemeente and provincie are the institution's, not where students live or are taught.\n- hbo/wo: no table combines sex with programme or study form. `inschrijvingen` counts second enrolments too.\n- Former municipalities and villages: give the current gemeente, or `plaats`.\n- The exam file can keep a gemeente name from before a merger. `duo_exams` cannot place those rows under a current\n  gemeente: a note counts them and names the old gemeente.\n\n## Direct API fallback\n\nOnly when the tools are unavailable (see \"Data access\" above). CKAN datastore, JSON, no key, no published rate limit:\nkeep to a few requests per second.\n\n| Need | Request |\n|---|---|\n| All datasets with their resource ids | `https://onderwijsdata.duo.nl/api/3/action/package_search?rows=200` |\n| Pupils of one primary school per year | `https://onderwijsdata.duo.nl/api/3/action/datastore_search?resource_id=9278ae97-4014-49f4-91fc-8cc255c2595d&filters=%7B%22INSTELLINGSCODE%22%3A%2200AP%22%7D&limit=100` |\n| Secondary school locations in a gemeente | `https://onderwijsdata.duo.nl/api/3/action/datastore_search?resource_id=5187f8d5-ff9c-4284-8e06-4311f0354956&filters=%7B%22GEMEENTENAAM%22%3A%22ENSCHEDE%22%7D&limit=100` |\n| Exam results, five school years (CSV, `;`, about 4 MB) | `https://duo.nl/open_onderwijsdata/images/examenkandidaten-en-geslaagden-2020-2025.csv` |\n\n- Resource ids can change: take them from `package_search`. `filters` matches exactly (gemeente names in upper case);\n  an unknown value gives `total` 0, not an error. `datastore_search_sql` is blocked and `distinct=true` is incomplete.\n- `-1` in a count column means 1 to 4 people.\n- Text values are padded in some years (\"LIB       \"): an exact filter must send every spelling.\n",
+      "card": {
+        "title_zh": "荷兰教育数据查询",
+        "purpose_zh": "通过 dutch-data MCP 工具或 DUO 公开 API 查询荷兰中小学、mbo、hbo/wo 的学校信息、学生人数、升学建议与考试成绩，并注明数据来源与学年。",
+        "does": [
+          "按地点、邮编、教育层级、办学类型等条件查找荷兰学校及其地址、董事会与 BRIN 代码",
+          "查询单所学校的逐年学生数、升学建议、doorstroomtoets 与参考水平",
+          "查询并比较学校、市镇、省份的考试通过率，可按教育类型、年份、性别等筛选",
+          "查询 mbo、hbo、wo 的学生、新生与毕业生数据",
+          "通过 duo_query 读取 DUO 其他数据表，如质量评估、按年龄或邮编的学生数、经费与预测",
+          "在工具不可用时改用公开 CKAN API 或 CSV 文件直接查询，并引用所用 URL"
+        ],
+        "inputs": [
+          "学校名称或 BRIN 代码",
+          "市镇、地点、邮编、省份",
+          "教育层级、教育类型、办学类型、董事会",
+          "学年（jaar 为学年起始年）",
+          "学生数、考试、学生统计等查询维度与筛选条件",
+          "分页与行数限制参数"
+        ],
+        "outputs": [
+          "学校列表及地址、董事会、BRIN 代码",
+          "单校逐年学生数、升学建议、测试与参考水平数据",
+          "考试通过率及学校、市镇、省份间比较结果",
+          "mbo、hbo、wo 学生、新生与毕业生统计",
+          "带来源标识或链接、并标注学年的数据回答"
+        ],
+        "scenarios": [
+          "查询某地有哪些小学或中学",
+          "查询某所学校的地址、董事会与 BRIN 代码",
+          "比较学校或市镇的考试通过率",
+          "查询某所高校的学生人数或毕业生数",
+          "查询某校学生的升学建议或参考水平"
+        ],
+        "prerequisites": [
+          "连接 dutch-data MCP 服务器（Claude Code 通过插件市场安装，其他 MCP 客户端用 bunx 或 npx 启动）",
+          "或具备可访问 onderwijsdata.duo.nl 公开 API 的网络与抓取工具",
+          "无需 API 密钥"
+        ],
+        "limits": [
+          "不得凭记忆引用学校数据，必须给出 DUO 来源与学年",
+          "DUO 隐藏 1 至 4 人的小组数据（记为 -1 或小于 5），不得当作数字相加或求平均，应引用区间",
+          "通过率单独不能说明学校质量，小样本组年际波动大",
+          "数值代码表由作者比对推导，并非 DUO 官方发布",
+          "duo_students 的 instelling 必须唯一匹配一所机构",
+          "mbo 的市镇与省份指机构所在地，而非学生居住或就读地",
+          "hbo/wo 无同时包含性别与专业或学习形式的表，inschrijvingen 含重复注册",
+          "不适用于全国教育统计、居民教育水平、地图上的校舍或个人的 DUO 学生贷款与文凭"
+        ],
+        "hosts": [
+          "claude-code",
+          "cursor",
+          "codex",
+          "gemini-cli",
+          "通用"
+        ],
+        "risk_flags": [
+          "network",
+          "installs_packages"
+        ],
+        "tags": [
+          "调研",
+          "数据分析",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Dutch schools and education figures from DUO Onderwijsdata (duo_* tools): find primary, secondary, special, mbo and hbo/wo schools with address, board and BRIN code"
+          },
+          {
+            "field": "does",
+            "quote": "Which schools are in a place, or a school's address, board, BRIN → `duo_schools`"
+          },
+          {
+            "field": "does",
+            "quote": "One school (pupils per year, advice, final test, reference levels) → `duo_school`"
+          },
+          {
+            "field": "does",
+            "quote": "Exam pass rates, comparing schools or municipalities → `duo_exams`"
+          },
+          {
+            "field": "does",
+            "quote": "mbo, hbo and university students, first-years, graduates → `duo_students`"
+          },
+          {
+            "field": "does",
+            "quote": "Kwaliteitsoordelen (inspection ratings), pupils by age or home postcode, funding, forecasts, other tables → `duo_query`"
+          },
+          {
+            "field": "does",
+            "quote": "say so, then query the public API yourself with what you have (a web fetch tool, `curl`)"
+          },
+          {
+            "field": "inputs",
+            "quote": "| Find schools | `duo_schools` | `zoek`, `gemeente`, `plaats`, `postcode`, `niveau`, `denominatie`, `bestuur`, `limit`, `offset` |"
+          },
+          {
+            "field": "outputs",
+            "quote": "Always give the school year with a figure, and name DUO."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use whenever the user asks about a Dutch school or student numbers, even when DUO isn't named"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Licence CC BY: name DUO in the answer. No key."
+          },
+          {
+            "field": "limits",
+            "quote": "Never quote school figures from memory."
+          },
+          {
+            "field": "limits",
+            "quote": "DUO hides groups of 1 to 4 people: `<5` (-1 in the data). Never add or average them as numbers."
+          },
+          {
+            "field": "limits",
+            "quote": "Pass rates say little about school quality on their own."
+          },
+          {
+            "field": "limits",
+            "quote": "Not for national education statistics or education level of the population (cbs-data), school buildings on a map (pdok), or DUO student loans and diplomas of a person."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "CKAN datastore, JSON, no key, no published rate limit: keep to a few requests per second."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "skills/dutch-data/SKILL.md",
+      "blob_sha": "145dd39bddae22f212a53b4aa9eba23368af14d9",
+      "source_url": "https://github.com/j3lte/dutch-data/blob/2a952996365aa0d70cc64c8fbd366d50681499d1/skills/dutch-data/SKILL.md",
+      "fetched_at": "2026-12-24T00:19:12.713Z",
+      "generated_at": "2026-12-24T00:19:12.713Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "dutch-data",
+        "description": "Entry point for Dutch public data — routes a question to the right source. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress and in force, court rulings, water levels, traffic jams, roadworks and matrix signs now, kenteken, APK, addresses, buildings, percelen, air quality, KNMI weather history, aanbestedingen, bekendmakingen (Gemeenteblad, vergunningen), c"
+      },
+      "excerpt": "---\nname: dutch-data\ndescription: Entry point for Dutch public data — routes a question to the right source. Use whenever the user asks about the Netherlands with a factual/data angle (statistics, population, municipalities, neighbourhoods, crime, police, parliament, votes, motions, laws in progress and in force, court rulings, water levels, traffic jams, roadworks and matrix signs now, kenteken, APK, addresses, buildings, percelen, air quality, KNMI weather history, aanbestedingen, bekendmakingen (Gemeenteblad, vergunningen), council documents, rijksbegroting, subsidies, algorithms, Woo documents, schools (DUO), health, registered medicines, elections, monuments, government organisations, datasets/APIs, \"volgens CBS\", \"hoeveel …in Nederland\", \"welke partij stemde …\", \"uitspraak van de rechtbank …\", \"is er open data over …\"), even when no source is named. Then load the source skill its routing table names.\n---\n\n# Dutch public data\n\nLive access to Dutch government open data through the tools of the `dutch-data` MCP server.\n\n**Never quote Dutch figures, votes or rulings from memory — query them, and cite the source id the tool returns**\n(CBS table id, Politie table id, ECLI, Kamerstuk/document id, dataset URL).\n\n## Data access: MCP tools first, direct API as fallback\n\n1. **Use the tools** of the `dutch-data` MCP server. The tools are named here as the server names them (for\n   example `cbs_query`); your client may show them with its own prefix in front. They resolve regions and\n   periods, page, cache, and keep results small.\n2. **The tools don't cover the question:** use this source's raw passthrough tool (named below), if the server\n   offers it (`RAW_TOOLS` can switch it off).\n3. **No tools, or a tool keeps failing** on an upstream error that other input doesn't fix: say so, then query the\n   public API yourself with what you have (a web fetch tool, `curl`). \"Direct API fallback\" at the end of this\n   skill lists endpoints and ready-to-run requests. Keep requests small (a row limit, only the fields you need,\n   filters), respect the rate limits, and cite the URL you used.\n4. Never answer from memory. Always give the source (id or link) so the user can check it. Neither the tool\n   nor the model can guarantee the data: for a decision that matters, the user should check the source itself.\n\nConnect the server:\n- Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`\n- Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`\n  (or `npx -y @j3lte/dutch-data mcp`)\n- claude.ai, ChatGPT and other web clients: the URL of a self-hosted server\n- Setup per client: https://github.com/j3lte/dutch-data/blob/main/docs/clients.md\n\n## Start\n\n1. Unsure what is available? Call `dutch_data_sources`: lists every source, whether it is enabled and its tools\n   (`details: true` adds licence, homepage, keys and cache stats).\n2. Pick the source from the routing table, then load that source's skill for workflow, parameters and gotchas.\n\n## Routing\n\n| Question is about … | Source skill | Start with |\n|---|---|---|\n| Official statistics on anything: population, age, origin (herkomst), migration, births/deaths, income, labour, housing, prices, economy, health, education; per gemeente/provincie/wijk/buurt; region membership (provincie, GGD, veiligheidsregio, COROP) | `cbs-data` | `cbs_search_tables`, or a shortcut such as `cbs_population`, `cbs_neighbourhood`, `cbs_region` |\n| Registered crime, aangiften, overlast, police response times, clearance rates per region; neighbourhood safety profile for an address; wanted/missing persons, police news, wijkagent, police stations | `politie-data` | `politie_crimes`, `politie_neighbourhood_profile`, `politie_wanted` |\n| Tweede Kamer: members, parties (fracties), committees, votes and voting behaviour, moties/amendementen, kamerstukken and dossiers, schriftelijke vragen, debates, transcripts, words spoken per fractie, debate video (watch/clip links), agenda, toezeggingen | `tweede-kamer` | `tk_motions`, `tk_votes`, `tk_search`, `tk_members`, `tk_video` |\n| Published court rulings (uitspraken, conclusies): search by court/area/date/topic, counts, full text by ECLI, appeal chains, judges and their side jobs | `rechtspraak` | `rechtspraak_search`, `rechtspraak_ruling` |\n| Dutch laws and regulations in force: what an artikel says (\"artikel 6:162 BW\", \"Awb\"), find a law by name or subject, the text on a past date (peildatum), links to wetten.overheid.nl. For \"wat zegt de wet over X\" find the law first via `tk_fulltext_search` / `rechtspraak_search` | `wetten` | `wetten_search`, `wetten_text` |\n| Water levels, discharge, water/air temperature, waves, wind per measuring location (now, over a period, forecast, tide; yearly max/min/percentiles and threshold exceedance); registered road accidents 2022-2024 (exact counts by gemeente, provincie, outcome, kind, also per 100 000 inhabitants; lists with place and circumstances); older accident years via the yearly BRON downloads; A/N roads (managers, km posts, speed limits); Rijkswaterstaat bridges, tunnels, viaducts, locks; waterway bridges, locks and berths with operating hours; waterway closures (experimental) | `rws` | `rws_water_now`, `rws_water_series`, `rws_accident_count`, `rws_road`, `rws_assets`, `rws_waterway_objects`, `rws_closures` |\n| Road traffic now: traffic jams (delay, queue length), accidents and roadworks on A/N roads by road, provincie or place; matrix signs above the lanes; bridge openings now and planned; planned roadworks and travel times (CLI only); electric car charging points (laadpalen): where, free now, power, per gemeente, wijk or near an address | `ndw` | `ndw_traffic_now`, `ndw_matrix_signs`, `ndw_bridge_openings`, `ndw_charging`; CLI `dutch-data ndw roadworks-planned`, `travel-times` |\n| Vehicles and parking: what a kenteken (licence plate) belongs to, APK expiry and inspection history, recalls, counts of registered vehicles by make, model, year, colour or fuel (electric, diesel, hybrid), parking garages and P+R, where paid parking and permit zones are (betaald parkeren, vergunninghouders) | `rdw` | `rdw_vehicle`, `rdw_fleet_count`, `rdw_apk`, `rdw_parking` |\n| Addresses and buildings: bouwjaar, oppervlakte, gebruiksdoel of an address (BAG); kadastrale percelen and their size; which gemeente, wijk, buurt or waterschap a point or address lies in; panden and objects around a point | `pdok` | `pdok_address`, `pdok_locate`, `pdok_parcel`, `pdok_features` |\n| Air quality: NO2, PM10, PM2.5 (fijnstof), ozon and the luchtkwaliteitsindex (LKI) now at a station or near an address, hourly series of a station, which stations measure what, modelled air quality at an address for the next hours | `luchtmeetnet` | `lucht_now`, `lucht_series`, `lucht_stations`, `lucht_forecast` |\n| Weather history: temperature, rain, sunshine, wind per KNMI weather station, daily (De Bilt since 1901), hourly, per month/year/season (ijsdagen, tropische dagen, regensom, warmest/coldest); rain in a town from the ~310 rain gauges; nearest station to a place | `knmi` | `knmi_summary`, `knmi_daily`, `knmi_hourly`, `knmi_rain`, `knmi_stations` |\n| Public tenders (aanbestedingen): search by buyer, keyword, CPV code, procedure, type, province, period; tenders still open for bids; one notice with documents, winners and amounts (eForms); counts per year, procedure or CPV; find a buyer | `tenderned` | `tenderned_search`, `tenderned_tender`, `tenderned_count`, `tenderned_buyers` |\n| Official announcements: what a gemeente, provincie, waterschap or ministerie published in the Gemeenteblad, Provinciaal blad, Waterschapsblad, Blad gemeenschappelijke regeling, Staatscourant, Staatsblad or Tractatenblad; permits and decisions (omgevingsvergunning, evenementenvergunning, kapvergunning, verkeersbesluit, verordening) near an address, per gemeente or topic; counts per gemeente or soort; text of one publication | `bekendmakingen` | `beke",
+      "card": {
+        "title_zh": "荷兰公共数据查询",
+        "purpose_zh": "作为荷兰公共数据入口，按问题类型路由到对应数据源技能，并通过 dutch-data MCP 工具查询官方开放数据，要求引用来源编号或链接，不凭记忆作答。",
+        "does": [
+          "按问题主题将荷兰公共数据问题路由到对应数据源技能",
+          "调用 dutch-data MCP 工具查询统计、警务、议会、法院、法律、交通、车辆、地址、空气质量、天气、招标、公告等数据",
+          "工具未覆盖时使用原始透传工具，工具不可用或失败时回退到直接调用公共 API",
+          "通过 dutch_data_sources 列出可用数据源、启用状态与工具",
+          "要求引用工具返回的来源编号或链接，并提示重要决策需自行核对原始来源"
+        ],
+        "inputs": [
+          "用户提出的荷兰事实或数据类问题（统计、人口、市镇、犯罪、议会投票、法律、法院判决、水位、交通、车牌、地址、空气质量、天气、招标、公告等）",
+          "可选的数据源筛选与查询参数（由各数据源技能定义）",
+          "MCP 服务器连接配置"
+        ],
+        "outputs": [
+          "查询到的荷兰官方开放数据结果",
+          "来源标识或链接（如 CBS 表号、Politie 表号、ECLI、Kamerstuk/文档编号、数据集 URL）",
+          "数据源列表及启用状态、工具清单"
+        ],
+        "scenarios": [
+          "查询荷兰人口、收入、住房等官方统计数据",
+          "查询议会投票、动议、辩论记录或法院判决",
+          "查询实时交通拥堵、水位、空气质量或天气历史",
+          "查询车牌信息、APK 检验记录或停车区域",
+          "查询公共招标、政府公告或许可证信息"
+        ],
+        "prerequisites": [
+          "连接 dutch-data MCP 服务器（Claude Code 通过插件市场安装，其他 MCP 客户端用 bunx 或 npx 启动，网页客户端需自托管服务器 URL）",
+          "按路由表加载对应数据源技能以获取工作流、参数与注意事项",
+          "直接 API 回退时需具备网页抓取工具或 curl 等可用手段"
+        ],
+        "limits": [
+          "不得凭记忆引用荷兰数字、投票或判决，必须查询并引用来源",
+          "工具与模型均不能保证数据准确性，重要决策需用户自行核对原始来源",
+          "直接 API 回退时需保持请求小规模、遵守速率限制并引用所用 URL",
+          "原始透传工具可能被 RAW_TOOLS 关闭",
+          "部分功能仅限 CLI（如计划施工与行程时间）"
+        ],
+        "hosts": [
+          "claude-code",
+          "cursor",
+          "codex",
+          "gemini-cli",
+          "通用"
+        ],
+        "risk_flags": [
+          "network",
+          "installs_packages"
+        ],
+        "tags": [
+          "调研",
+          "数据分析",
+          "文档",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Entry point for Dutch public data — routes a question to the right source."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "Never quote Dutch figures, votes or rulings from memory — query them, and cite the source id the tool returns"
+          },
+          {
+            "field": "does",
+            "quote": "Pick the source from the routing table, then load that source's skill for workflow, parameters and gotchas."
+          },
+          {
+            "field": "does",
+            "quote": "Call `dutch_data_sources`: lists every source, whether it is enabled and its tools"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Claude Code: `/plugin marketplace add j3lte/dutch-data`, then `/plugin install dutch-data@dutch-data`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Other MCP clients (Claude Desktop, Cursor, Codex, Gemini CLI, …): `bunx --bun @j3lte/dutch-data mcp`"
+          },
+          {
+            "field": "limits",
+            "quote": "Neither the tool nor the model can guarantee the data: for a decision that matters, the user should check the source itself."
+          },
+          {
+            "field": "limits",
+            "quote": "Keep requests small (a row limit, only the fields you need, filters), respect the rate limits, and cite the URL you used."
+          },
+          {
+            "field": "limits",
+            "quote": "use this source's raw passthrough tool (named below), if the server offers it (`RAW_TOOLS` can switch it off)."
+          },
+          {
+            "field": "limits",
+            "quote": "planned roadworks and travel times (CLI only)"
+          },
+          {
+            "field": "hosts",
+            "quote": "claude.ai, ChatGPT and other web clients: the URL of a self-hosted server"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
