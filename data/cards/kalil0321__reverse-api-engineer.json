@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "repo": "kalil0321/reverse-api-engineer",
+  "tree_sha": "914a27189ba80db1c1db228eb5c146e6ae71950c",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "skills/reverse-api-engineer/SKILL.md",
+      "blob_sha": "b5ad306426fc9c7fda8f26a072f7496e5bc09224",
+      "source_url": "https://github.com/kalil0321/reverse-api-engineer/blob/3a4443a404ac90fe197e6cfadc04840a462d7c4c/skills/reverse-api-engineer/SKILL.md",
+      "fetched_at": "2026-12-26T00:18:48.062Z",
+      "generated_at": "2026-12-26T00:18:48.062Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "reverse-api-engineer",
+        "description": "Reverse engineer a website's private HTTP API into a typed, runnable client (Python, TypeScript, Go and 7 more) with the reverse-api-engineer CLI. A browser performs the task while rae reads the site's real network traffic, then a model writes the client. Use when the user wants to call a site programmatically and it has no public API, or the public one lacks what the browser can do. Skip it when an official API or SDK already covers the task."
+      },
+      "excerpt": "---\nname: reverse-api-engineer\ndescription: Reverse engineer a website's private HTTP API into a typed, runnable client (Python, TypeScript, Go and 7 more) with the reverse-api-engineer CLI. A browser performs the task while rae reads the site's real network traffic, then a model writes the client. Use when the user wants to call a site programmatically and it has no public API, or the public one lacks what the browser can do. Skip it when an official API or SDK already covers the task.\n---\n\n# Reverse API Engineer\n\n`reverse-api-engineer` (rae) drives a browser through a task, reads the requests the website makes, and turns them into an API client. The `chrome-mcp` provider works in the user's own Chrome, so their logins carry over. The `auto` provider (Playwright) uses a fresh browser and records a HAR file, which lets a run be re-engineered later without browsing again. Which one runs depends on the user's config and rae version; step 3 shows how to check.\n\nThis skill only supplies instructions. It drives the CLI through its scripted, JSON-emitting commands.\n\n## 1. Check the install\n\n```bash\nreverse-api-engineer --version\n```\n\nIf the command is missing, ask the user before installing anything, then:\n\n```bash\nuv tool install reverse-api-engineer   # or: pipx install reverse-api-engineer\n```\n\nAgent mode also needs Node.js 20.19+ on `PATH` (it launches browser tooling through `npx`). See [setup and configuration](references/setup.md) for model access and settings.\n\n## 2. Reuse an earlier capture when one exists\n\n```bash\nreverse-api-engineer list --search \"<site or task>\" --json\n```\n\n`list` also includes failed and interrupted attempts, so check a candidate before reusing it:\n\n```bash\nreverse-api-engineer show <run_id> --json\n```\n\n- `file_count > 0` means a client was generated: verify it in step 5 and reuse it if it covers the task.\n- `har_entries > 0` means the traffic was saved: you can improve the client with `engineer` (step 6) instead of browsing again. `chrome-mcp` runs keep no HAR (`mode: \"chrome-mcp\"`), so they cannot be re-engineered.\n- Otherwise, capture again from step 3.\n\n## 3. Preflight\n\n```bash\nreverse-api-engineer agent -p \"<goal>\" -u \"<start url>\" --dry-run\n```\n\nThis validates the prompt, URL, config and environment without opening a browser. Fix every `error` check before running. A `warn` on the API key is fine when the SDK authenticates another way (for example a logged-in Claude Code).\n\n`would_run.agent_provider` in the output is the browser the run will use. `chrome-mcp` means the user's own Chrome with their logins; `auto` and `agent-browser` start a fresh browser without them. When the task needs the user's login and the provider is not `chrome-mcp`, ask before switching it (see [sessions](references/sessions.md)).\n\nFor `chrome-mcp`, the `chrome-mcp:auto-connect` check covers the connection to the user's Chrome:\n\n- `ok`: Chrome is reachable. The user still has to accept Chrome's connection prompt when the run starts.\n- `error`: it is not. If the site needs the user's login, ask them to open Chrome 146+ and enable remote debugging at `chrome://inspect/#remote-debugging` (\"Enable auto-connect\"), then run the preflight again. For public data, add `--headless`: rae then starts its own headless Chrome, without the user's sessions, and skips the check.\n- `warn`: this rae version cannot test the connection. Ask the user to confirm Chrome is open with auto-connect enabled before a headed run, or use `--headless` for public data.\n\nWrite the goal as the data the user wants, not the clicks: \"fetch open roles with title, location and team from the careers page, including pagination\" works better than \"click the jobs tab\".\n\n## 4. Capture and generate\n\nA run takes several minutes, often longer than a shell tool's default timeout. Start it in the background from the outset, with your shell tool's background option when it has one, or with `&`:\n\n```bash\nreverse-api-engineer agent -p \"<goal>\" -u \"<start url>\" --json-stream > rae-run.ndjson 2> rae-run.log &\necho $! > rae-run.pid\n```\n\n`--json-stream` writes one NDJSON event per line and ends with a `{\"event\":\"result\",...}` line. The run is finished when that line appears in `rae-run.ndjson`, or when the process in `rae-run.pid` has exited (`kill -0 \"$(cat rae-run.pid)\"` fails). Check progress with `tail rae-run.log`. Never start a second capture of the same site while one is still running: it repeats the work and the cost.\n\n- Without `--headless`, `chrome-mcp` opens its own tab in the user's Chrome and closes only that tab. Tell the user before starting, since it acts in their browser, and ask them to accept the connection prompt Chrome shows: if nobody accepts it, the run times out without a client.\n- Add `--headless` for public sites, or on machines without a display.\n- Add `-o <dir>` to write runs somewhere other than `~/.reverse-api/runs`.\n- `--json` prints the same result as a single object at the end, with no progress. Use it only when the shell can wait for the whole run.\n- Add `--max-cost <usd>` to stop a run that spends too much (`claude` and `opencode` SDKs).\n- For several sites, use one `reverse-api-engineer batch sites.txt -p \"<goal for {url}>\" --parallel 4 --max-cost 0.50 > results.ndjson` instead of a loop: a URL a line in, a result line per site out with its `outcome` and `cost_usd`, then a `{\"event\":\"summary\",...}` line.\n- See [sessions and blocked sites](references/sessions.md) for logged-in sites and providers.\n\nThe final result line has these fields:\n\n| Field | Meaning |\n|---|---|\n| `status` | `ok` or `error` |\n| `run_id` | Id for `engineer`, `run` and `show` |\n| `script_path` | The generated client, inside `<runs>/scripts/<run_id>/` next to its `README.md` |\n| `har_path` | The raw capture; `null` for `chrome-mcp` runs, which keep no HAR |\n| `report` | What the agent found: `outcome` (ok, partial, empty, not_found, blocked), endpoints, platform and tenant, access needed, pagination, item count against the site's total, how full each field is, 3 sample items |\n| `browser` | `status` is `failed` when the browser never worked: the client was then written without seeing the site |\n| `warnings` | `{code, message}` each; read them even when `status` is `ok`, and tell the user |\n| `usage.total_cost_usd` | Model cost of the run; report it to the user |\n| `error_kind` | Set on failure; see [troubleshooting](references/troubleshooting.md) |\n\nExit codes: `0` success, `1` capture or engineering failed, `2` misuse.\n\n## 5. Verify the client\n\nRead the generated client and its `README.md` before running anything: it is model-written code. Then run it:\n\n```bash\nreverse-api-engineer run <run_id> --ls                       # list generated files\nreverse-api-engineer run <run_id> --file <client file> --json -- <script args>\n```\n\n`--auto-install` installs missing dependencies without prompting; ask the user first. Check that the output contains real data from the site, not just a 200 status: read `report.sample` and `warnings` first.\n\n## 6. Iterate on the same capture\n\n```bash\nreverse-api-engineer engineer <run_id> -p \"add pagination and a typed Job model\" --json\nreverse-api-engineer engineer <run_id> --fresh -p \"only the search endpoint\" --json\n```\n\nWithout `--fresh`, the prompt is layered on top of the original goal and the existing client. With `--fresh`, the client is regenerated from the HAR. `engineer` needs a HAR, so it only works on runs from the `auto` or `agent-browser` providers and from manual mode; on a `chrome-mcp` run it exits `2` with `error_kind: misuse`. For those, or when the capture itself is missing an endpoint, run `agent` again with a more specific goal.\n\n## 7. Hand it over\n\nThe client lives at `script_path` from the result. With `--json` or `--json-stream` that is the only place: copy it from there into the user's project. Adapt names and types to their codebase, and keep the generated `README.md` as usage notes. Tell the user which endpoints it wraps and how auth is handled",
+      "card": {
+        "title_zh": "逆向网站私有API生成客户端",
+        "purpose_zh": "驱动浏览器执行任务并读取网站真实网络流量，把私有 HTTP API 逆向成带类型的可运行客户端，支持 Python、TypeScript、Go 等 10 种语言。",
+        "does": [
+          "通过 CLI 检查安装、列出并复用历史抓包记录",
+          "用 dry-run 预检提示词、URL、配置与浏览器环境",
+          "驱动浏览器执行任务并录制网站发出的请求",
+          "由模型根据抓到的流量生成 API 客户端代码与 README",
+          "运行生成的客户端并核对返回的真实数据",
+          "基于已保存的 HAR 迭代改进客户端，或批量处理多个站点"
+        ],
+        "inputs": [
+          "目标描述（-p，写成想要的数据而非点击步骤）",
+          "起始 URL（-u）",
+          "运行 ID（run_id）与生成的客户端文件",
+          "站点列表文件（batch 模式）",
+          "配置与模型访问设置（见 setup 参考）"
+        ],
+        "outputs": [
+          "生成的客户端脚本（script_path）及其 README.md",
+          "原始抓包 HAR 文件（chrome-mcp 运行不保存）",
+          "JSON 结果对象或 NDJSON 事件流，含 status、run_id、report、warnings、usage.total_cost_usd",
+          "报告内容：outcome、端点、平台与租户、所需访问权限、分页、字段完整度、3 条样例数据"
+        ],
+        "scenarios": [
+          "网站没有公开 API，但希望用程序调用其数据",
+          "公开 API 缺少浏览器中能完成的能力",
+          "需要复用用户已登录的 Chrome 会话抓取数据",
+          "已有 HAR 抓包，想在不重新浏览的情况下改进客户端",
+          "需要批量对多个站点生成客户端"
+        ],
+        "prerequisites": [
+          "已安装 reverse-api-engineer CLI（缺失时需先征得用户同意再安装）",
+          "Agent 模式需要 PATH 中有 Node.js 20.19+",
+          "chrome-mcp 模式需要用户 Chrome 146+ 并开启远程调试自动连接",
+          "需要模型访问配置（API key 或已登录的 Claude Code 等 SDK 认证方式）"
+        ],
+        "limits": [
+          "本 skill 只提供指令，实际通过 CLI 的脚本化 JSON 命令驱动",
+          "一次运行需数分钟，常超过 shell 默认超时，需后台启动",
+          "chrome-mcp 运行不保存 HAR，无法用 engineer 迭代，只能重新抓取",
+          "同一站点运行期间不得再启动第二次抓取",
+          "生成的客户端是模型写的代码，运行前需先阅读",
+          "--auto-install 会无提示安装缺失依赖，需先询问用户",
+          "浏览器失败时客户端是在未看到站点的情况下写出的"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files",
+          "installs_packages",
+          "needs_secret"
+        ],
+        "tags": [
+          "自动化",
+          "后端",
+          "调研",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Reverse engineer a website's private HTTP API into a typed, runnable client (Python, TypeScript, Go and 7 more) with the reverse-api-engineer CLI."
+          },
+          {
+            "field": "purpose_zh",
+            "quote": "A browser performs the task while rae reads the site's real network traffic, then a model writes the client."
+          },
+          {
+            "field": "does",
+            "quote": "`reverse-api-engineer` (rae) drives a browser through a task, reads the requests the website makes, and turns them into an API client."
+          },
+          {
+            "field": "does",
+            "quote": "This validates the prompt, URL, config and environment without opening a browser."
+          },
+          {
+            "field": "does",
+            "quote": "`list` also includes failed and interrupted attempts, so check a candidate before reusing it:"
+          },
+          {
+            "field": "does",
+            "quote": "Read the generated client and its `README.md` before running anything: it is model-written code."
+          },
+          {
+            "field": "does",
+            "quote": "Without `--fresh`, the prompt is layered on top of the original goal and the existing client."
+          },
+          {
+            "field": "inputs",
+            "quote": "Write the goal as the data the user wants, not the clicks"
+          },
+          {
+            "field": "inputs",
+            "quote": "For several sites, use one `reverse-api-engineer batch sites.txt -p \"<goal for {url}>\" --parallel 4 --max-cost 0.50 > results.ndjson` instead of a loop"
+          },
+          {
+            "field": "outputs",
+            "quote": "`script_path` | The generated client, inside `<runs>/scripts/<run_id>/` next to its `README.md`"
+          },
+          {
+            "field": "outputs",
+            "quote": "`har_path` | The raw capture; `null` for `chrome-mcp` runs, which keep no HAR"
+          },
+          {
+            "field": "outputs",
+            "quote": "`--json-stream` writes one NDJSON event per line and ends with a `{\"event\":\"result\",...}` line."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use when the user wants to call a site programmatically and it has no public API, or the public one lacks what the browser can do."
+          },
+          {
+            "field": "scenarios",
+            "quote": "The `chrome-mcp` provider works in the user's own Chrome, so their logins carry over."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "If the command is missing, ask the user before installing anything, then:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Agent mode also needs Node.js 20.19+ on `PATH` (it launches browser tooling through `npx`)."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "ask them to open Chrome 146+ and enable remote debugging at `chrome://inspect/#remote-debugging` (\"Enable auto-connect\")"
+          },
+          {
+            "field": "limits",
+            "quote": "`--auto-install` installs missing dependencies without prompting; ask the user first."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
