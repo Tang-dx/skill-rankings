@@ -1,0 +1,940 @@
+{
+  "schema": 1,
+  "repo": "MengTo/Skills",
+  "tree_sha": "779bb580aa87e08e2287c917b9915462e73e1302",
+  "truncated_paths": 298,
+  "skills": [
+    {
+      "skill_path": "agent-skills/3d/3d-cloth-material/SKILL.md",
+      "blob_sha": "99f5f0fde214812e597b56671b529e7868d5e5ac",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-cloth-material/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-cloth-material",
+        "description": "Build convincing woven cloth in Three.js, with a thread-level weave normal map, sheen and anisotropic highlights, folds that never stretch the texture, hems with thickness, stitches, seams, frayed edges, fold occlusion, dye and wear variation, and light passing through thin fabric. Use for linen, silk, wool, canvas, curtains, banners, cloaks, tablecloths, tapestries or any 3D drape that currently looks like a plastic sheet, a stretched texture, or a flat coloured plane."
+      },
+      "excerpt": "---\nname: 3d-cloth-material\ndescription: Build convincing woven cloth in Three.js, with a thread-level weave normal map, sheen and anisotropic highlights, folds that never stretch the texture, hems with thickness, stitches, seams, frayed edges, fold occlusion, dye and wear variation, and light passing through thin fabric. Use for linen, silk, wool, canvas, curtains, banners, cloaks, tablecloths, tapestries or any 3D drape that currently looks like a plastic sheet, a stretched texture, or a flat coloured plane.\n---\n\n# 3D Cloth Material\n\n**Mechanism:** hang the cloth as rows whose *tangent angle* is the fold signal, so arc length equals the rest coordinate `s` and the weave never stretches. Then let a thread-level weave, sheen, hem thickness and light through the gaps do the reading of \"fabric\".\n\nNearest neighbours: `3d-high-resolution-textures` chooses texel density, mipmaps and delivery for any material; use it for the budget and stay here for what makes *cloth* different (weave interlacement, folds, sheen, hems). `3d-wood-material`, `3d-paper-material` and `3d-metal-material` cover their own surfaces; this skill owns woven and sewn fabric only. It is not a cloth *simulation*: for a character's flowing cape or a flag that collides, simulate (Verlet or Blender cloth) and bake, then keep the material rules below.\n\nExtracted from KIBORI 木彫, a dark WebGL workshop where a roll of indigo canvas (the dōgu-maki) lies under a warm key light and had to survive a macro close-up. Ported from there: the weave bake, the stitch shader, half-circle hem turn-under, wear on thread tops, the sheen constants. Newly built for this skill (Kibori has one indigo canvas, not three fabrics): the tangent-angle fold curve, satin and twill interlacements, silk/wool/linen tables, tabs on the rod, raw-edge fray, fold AO, backlit transmission, wind. `demo.html` is the reference.\n\nDemo: Three.js r169 · WebGL · GLSL (`MeshPhysicalMaterial` + `onBeforeCompile`), vanilla JavaScript, no post chain.\n\n## The rules, each with the failure it prevents\n\n1. **Integrate folds from an angle, not a height.** `α(s) = a·(sinθ + 0.16 sin(2θ+0.8)) + …`, then `x += ds·cos α`, `z += ds·sin α`. Failure: a height field `z = A·sin(kx)` gives arc length 1 + slope², so the weave swims and stretches 30–80% on every fold. With the angle form `uv = (s, v)` in metres is exact. Keep `|α| < 1.45` rad; past that it clamps into flat plateaus and folds become tubes with black seams.\n2. **Uv is material metres, never re-fitted per frame.** Do not recompute uv from the moving surface. Failure: weave shimmers and crawls in wind. Set `texture.repeat = 1/(threads × pitch)` so one texel tile is `NT` threads; linen 1.6 mm, silk 0.7 mm, wool 2.6 mm pitch.\n3. **Bake interlacement, not noise.** Each thread has its own width (0.80–0.97), tone and a slub (Gaussian thickening up to 0.34). Warp height blends over/under across cell borders by `0.5·smoothstep(0.05, 0.5, |t|)`. Plain = `(A+B)&1`, twill 2/1 = `(A+B)%3 < 2`, 5-harness satin = `(2A+B)%5 != 0` warp-over. `NT` must be a multiple of the repeat (32, 24, 40) or the tile shows a seam. Failure: a tiled noise normal map reads as stucco or leather.\n4. **Spun yarn gets a twist.** Add `0.22·twist·sin(2π(5·along + 1.3·across))` to each thread height (twist 0.10–0.14 for linen and wool, 0 for silk). Failure: linen looks like wire mesh.\n5. **Two dyes, per-thread tone.** Colour `mix(warpDye, weftDye, weftOnTop·shot)`; silk uses shot 1.0 (madder red warp, gold weft), the rest 0. Tone `mix(0.86, 1.14, threadTone)`, cavity `mix(0.5, 1, smoothstep(0.05, 0.85, height))`, blotch + warp-direction streaks `1 + var·((blot−0.5)·0.62 + (streak−0.5)·0.22)`. Failure: one flat albedo on a woven map looks printed.\n6. **Sheen is the fabric, and it must be small.** `sheen 0.5–1.0`, `sheenRoughness 0.28 (silk) – 0.82 (wool)`, and `sheenColor = dye lightened × 0.62`. Failure: near-white `sheenColor` blows out to a milky rim under a warm key. Never set `sheen` to exactly 0 at runtime (0.0001); crossing zero recompiles the program and hitches 200+ ms.\n7. **Silk gets anisotropy, wool gets fuzz.** Silk `anisotropy 0.85, roughness 0.36`; linen `0.90` rough with sheen 0.55; wool `0.96` rough with sheen 1.0. Keep `anisotropy` above 0 at creation (0.0001) so the define never flips.\n8. **Fold occlusion is not optional.** Cast and receive the key's shadow map (`normalBias 0.012`, `bias −0.0004`, `DoubleSide` shadows) and add a vertex AO from the fold depth `0.62 + 0.38·smoothstep(−0.075, 0.035, zFold)` on indirect light. Failure: without both, valleys light up like the crests and the folds look painted.\n9. **Edges have thickness.** Turn every free edge under on a half circle, `P = edge + out·r·sinφ − N·r(1−cosφ)`, `φ ∈ [0, 0.94π]`, `r` = 1.1 mm silk, 2.2 mm linen, 4.6 mm wool. Return the bottom hem up the back at `2r + 0.2 mm` with flipped normals. Failure: a zero-thickness cut edge is the loudest tell for CG cloth in a close-up.\n10. **Stitch in the shader, in cloth metres.** Thread arches between holes (`4·x(1−x)` over 74% of the pitch), the needle groove and pucker feed the normal by finite difference, faded by `fwidth`. Hem 3 cm up, sides 2.2 cm in, seam `±7 mm` with a proud ridge that puckers every 4 pitches. Failure: geometry stitches z-fight and alias; texture-painted ones do not follow the folds.\n11. **Raw edge: draw out the weft.** Beyond the cut, discard fragments except the warp threads (`|fract(u/pitch)−0.5| < 0.36`), each with a random length `F·(0.3+0.7·hash)`. Failure: an alpha fringe texture has no thread structure.\n12. **Thin cloth passes light.** `emissive += trans · lightColour · dye·(1.7,1.2,0.85) · pow(max(0, −N·L), 1.15) · gap · thin` with `gap = mix(1, 0.42, height)` so threads block and gaps pass. Silk 1.05, linen 0.6, wool 0.06. Failure: without it a lit window behind a curtain does nothing.\n13. **Wear where cloth is touched.** `wear = clamp(aWear·(0.25+height) + (fbm−0.5)·0.3, 0, 1)` → mix dye toward a pale colour by `wear·threadTop`. Hems +0.4, crests +0.3. Failure: uniform dye reads brand new.\n\n## Constants\n\n| | linen | silk | wool |\n|---|---|---|---|\n| weave / NT / pitch | plain / 32 / 1.6 mm | 5-harness satin / 40 / 0.7 mm | twill / 24 / 2.6 mm |\n| normal strength S · normalScale | 2.6 · 1.15 | 1.5 · 0.6 | 2.9 · 1.45 |\n| roughness · sheen · sheenR | 0.90 · 0.55 · 0.55 | 0.36 · 0.5 · 0.28 | 0.96 · 1.0 · 0.82 |\n| fold λ · amax · wind gain | 0.34 m · 0.98 · 1.0 | 0.40 · 1.02 · 1.9 | 0.32 · 0.86 · 0.55 |\n| edge | raw fray 3 cm | hem 3.5 cm | hem 5 cm |\n\nCloth 2.0 × 1.95 m, grid 160 × 120 (≈ 21k verts, 45k tris). Key SpotLight 0xffd0a0 × 3.0, angle 0.44, decay 0; cool fill 1.0; window back light 0.2–1.8; environment intensity 0.42; ACES, exposure 1.0.\n\n## Gotchas, symptom first\n\n- **Weave crawls or shimmers when it moves** → uv was rebuilt from arc length or scrolled; keep it as the rest metres.\n- **Horizontal moire stripes at wide view** → bump/crease term uses `dFdx` of a high-frequency noise; keep crease octaves below 17 cycles/m and scale by 0.016. Mipmaps + 16× anisotropy handle the weave itself.\n- **Folds are flat panels with black slits** → `|α|` clamped. Lower `amax` so `a·env·1.28 < 1.45`, do not add more darkness.\n- **Everything glows orange when backlit** → transmission colour multiplied by a warm light *and* a warm dye. Tint by `(1.7,1.2,0.85)`, not `(2.1,1.35,0.72)`.\n- **envMapIntensity does nothing** → in r163+ it only applies with `material.envMap`; with `scene.environment` use `scene.environmentIntensity`.\n- **`onBeforeCompile` shader is shared between two meshes with different uniforms** → set `customProgramCacheKey`, and put uniforms on the material, not the mesh.\n- **Winding wrong on a hem strip (lit inside-out)** → pick each strip's index order from the sign of its first triangle normal against the attribute normal, once, after the first update.\n- **Turn-under leaves a dark gap** → the return strip must sit at `2r + 0.2 mm`, not `r`.\n- **Shadow acne on a double-sided",
+      "card": null
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-construction-sequence/SKILL.md",
+      "blob_sha": "94e9616c387628f3d946794a2e7382eb046f0490",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-construction-sequence/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": "2026-12-27T00:18:39.011Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-construction-sequence",
+        "description": "Animate existing Three.js architecture or equipment assembling from a structural wireframe into finished solids. Use for a replayable 3D build, fabrication sequence or staged reconstruction with rigid parts and synchronized shadows."
+      },
+      "excerpt": "---\nname: 3d-construction-sequence\ndescription: Animate existing Three.js architecture or equipment assembling from a structural wireframe into finished solids. Use for a replayable 3D build, fabrication sequence or staged reconstruction with rigid parts and synchronized shadows.\n---\n\n# 3D construction sequence\n\nMake each piece arrive at its designed final transform. In Shinonome Harbour the foundations settle first, market bays and upper floors follow, then the utilities switch on. The wire locates a piece before the material catches the light. Scrub the [working assembly](demo/index.html) to inspect the handoff.\n\n## Give every piece a stable identity\n\nChoose units someone could build or lift, such as a footing, column, floor slab, roof truss or equipment cabinet. Give each a final transform, a travel vector and a start time. Use support relationships for the order, then introduce a small deterministic stagger among peers. Keep beams rigid even when they span floors. Driving arrival from each vertex's height stretches diagonals and opens cracks.\n\nFor separate groups, move the group containing the solid and its wire. For batched geometry, bake the **same** four values into every vertex of a part and its corresponding edge endpoints before merging. Split vertices shared by parts with different schedules. Transform displacement vectors into the geometry's coordinate frame. A direction uses no translation. Instanced repeated parts can carry the schedule in an instance attribute.\n\n## Let the wire lead and the solid settle\n\nUse a single normalized phase. These example values are fractions of the whole sequence. The harbour used about five seconds. Pick the offset and durations to suit the visible part size and viewing distance.\n\n```glsl\nfloat wire = (phase - start) / 0.17;\nfloat solid = (phase - start - 0.055) / 0.16;\nfloat remaining = 1.0 - clamp(solid, 0.0, 1.0);\nvec3 posed = finalPosition + travel * remaining * remaining;\nfloat wireAlpha = smoothstep(0.0, 0.28, wire)\n                * (1.0 - smoothstep(0.52, 1.22, solid));\n```\n\nUse the same posed coordinates in both passes. At a solid phase of zero or below, skip the fill, including its depth contribution. As it arrives, return to the original surface with a brief settling highlight. Keep a solid opaque when using ordinary depth sorting. A fragment discard, dithered coverage or a short assembly seam can provide a reveal. Leave time at the end for the last part's wire to fade. At phase one every offset must be zero.\n\n## Integrate with the scene\n\nKeep the project's material maps, lighting and camera controls. Account for the offset in culling bounds while pieces travel. An animated vertex shader needs the same pose and visibility in shadow and depth passes. One simpler option is to suspend shadows from arriving parts, then restore their prior state on seating. Schedule attached props, emissive signs and fixtures with their supports.\n\nPrepare edge buffers, arrival attributes and shader variants before replay. Track active parts or time bins when full-district wire overdraw becomes expensive. Use the existing animation loop. Give replay, cancellation, reduced motion and a district change a single path back to the original transforms, materials, visibility and shadow flags.\n\n## Verify the handoff\n\nScrub a long truss from wire-only through contact and final fill. Its corners should stay aligned. Inspect the ground for shadows from absent pieces. Compare phase one against the ordinary scene at the same camera. Cancel halfway and replay twice. Check for displaced geometry, remaining lines, duplicated animation loops and a first-use frame spike.\n\n[Three.js geometry attributes and draw ranges](https://threejs.org/docs/pages/BufferGeometry.html).\n",
+      "card": {
+        "title_zh": "三维建造序列动画",
+        "purpose_zh": "为现有 Three.js 建筑或设备制作从结构线框到实体落位的可重放装配动画，并同步阴影与材质。",
+        "does": [
+          "为每个构件设定最终变换、位移向量与起始时间，按支撑关系排序并加入确定性错峰",
+          "用统一归一化相位驱动线框先行、实体随后落位，并保持两遍使用同一姿态坐标",
+          "处理分组、合批几何与实例化构件的调度属性，拆分不同时间表的共享顶点",
+          "在阴影与深度通道中保持相同姿态与可见性，或落位前暂停阴影",
+          "准备边缘缓冲、到达属性与着色器变体，复用现有动画循环并控制线框过度绘制",
+          "提供重放、取消、减少动态效果与区域切换的统一复位路径，并给出验证步骤"
+        ],
+        "inputs": [
+          "现有 Three.js 建筑或设备几何与材质",
+          "每个构件的最终变换、位移向量和起始时间",
+          "构件间的支撑关系与同层错峰参数",
+          "归一化动画相位及线框、实体的偏移与时长",
+          "现有场景的灯光、相机控制与动画循环"
+        ],
+        "outputs": [
+          "从线框到实体的可重放三维装配动画",
+          "与实体同步的线框显示和落位高亮",
+          "在阴影与深度通道中一致的构件姿态与可见性",
+          "可复位的原始变换、材质、可见性与阴影状态"
+        ],
+        "scenarios": [
+          "建筑或设备的分阶段装配回放",
+          "施工或制造流程的三维演示",
+          "带刚性构件与同步阴影的阶段性重建",
+          "在现有 Three.js 场景中检查线框到实体的交接"
+        ],
+        "prerequisites": [
+          "已有 Three.js 建筑或设备场景及几何数据",
+          "能够为构件提供最终变换、位移向量和起始时间",
+          "能够修改顶点着色器、阴影与深度通道",
+          "能够准备边缘缓冲、到达属性与着色器变体"
+        ],
+        "limits": [
+          "示例时长约五秒，偏移与时长需按构件尺寸和观看距离调整",
+          "实体相位为零或以下时需跳过填充及其深度贡献",
+          "相位为一时所有偏移必须归零",
+          "全区域线框可能造成过度绘制，需要跟踪活动构件或时间分箱",
+          "动画顶点着色器需在阴影和深度通道保持相同姿态与可见性"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "前端",
+          "设计/UI",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Animate existing Three.js architecture or equipment assembling from a structural wireframe into finished solids."
+          },
+          {
+            "field": "does",
+            "quote": "Give each a final transform, a travel vector and a start time. Use support relationships for the order, then introduce a small deterministic stagger among peers."
+          },
+          {
+            "field": "does",
+            "quote": "Use the same posed coordinates in both passes. At a solid phase of zero or below, skip the fill, including its depth contribution."
+          },
+          {
+            "field": "does",
+            "quote": "An animated vertex shader needs the same pose and visibility in shadow and depth passes."
+          },
+          {
+            "field": "does",
+            "quote": "Prepare edge buffers, arrival attributes and shader variants before replay. Track active parts or time bins when full-district wire overdraw becomes expensive."
+          },
+          {
+            "field": "does",
+            "quote": "Give replay, cancellation, reduced motion and a district change a single path back to the original transforms, materials, visibility and shadow flags."
+          },
+          {
+            "field": "inputs",
+            "quote": "Choose units someone could build or lift, such as a footing, column, floor slab, roof truss or equipment cabinet."
+          },
+          {
+            "field": "inputs",
+            "quote": "Use a single normalized phase. These example values are fractions of the whole sequence."
+          },
+          {
+            "field": "outputs",
+            "quote": "The wire locates a piece before the material catches the light."
+          },
+          {
+            "field": "outputs",
+            "quote": "As it arrives, return to the original surface with a brief settling highlight."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use for a replayable 3D build, fabrication sequence or staged reconstruction with rigid parts and synchronized shadows."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Keep the project's material maps, lighting and camera controls."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Prepare edge buffers, arrival attributes and shader variants before replay."
+          },
+          {
+            "field": "limits",
+            "quote": "The harbour used about five seconds. Pick the offset and durations to suit the visible part size and viewing distance."
+          },
+          {
+            "field": "limits",
+            "quote": "At phase one every offset must be zero."
+          },
+          {
+            "field": "limits",
+            "quote": "Track active parts or time bins when full-district wire overdraw becomes expensive."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-falling-leaves/SKILL.md",
+      "blob_sha": "db90d0355b97254de7997fd295dd0f05ba62508b",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-falling-leaves/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": "2026-12-27T00:18:39.011Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-falling-leaves",
+        "description": "Build recognizable falling leaves in world space using instanced geometry, independent tumble, coupled sideways drift, shared wind, scene occlusion, and camera-aware recycling. Use for 3D autumn leaves or drifting foliage in Three.js and similar scenes; use falling-leaves for a 2D canvas overlay."
+      },
+      "excerpt": "---\nname: 3d-falling-leaves\ndescription: Build recognizable falling leaves in world space using instanced geometry, independent tumble, coupled sideways drift, shared wind, scene occlusion, and camera-aware recycling. Use for 3D autumn leaves or drifting foliage in Three.js and similar scenes; use falling-leaves for a 2D canvas overlay.\n---\n\n# 3D Falling Leaves\n\nMake individual leaves turn through face, edge, and back while drifting through the scene. The visible edge-on moment is essential to the effect.\n\n## Build one convincing leaf\n\nUse a two-sided quad or lightly bent mesh with a recognizable leaf silhouette, stem, and restrained vein detail. Camera-facing point sprites cannot turn edge-on. Begin with one slow leaf before increasing the count.\n\nGive the back a slightly paler, less saturated appearance and orient its lighting normal correctly. For a custom shader, `gl_FrontFacing` can distinguish front/back; do not flip normals twice if the engine's material already handles double-sided lighting. Keep light transmission subtle and linked to the scene sun rather than using an unconditionally glowing leaf.\n\nUse a padded texture atlas for multiple silhouettes. Extend edge colors into transparent texels and keep padding through mip levels to prevent dark rims and atlas bleed. Treat a color atlas as sRGB; treat an atlas encoding masks or material channels as data. Seijaku's procedural atlas encodes channels and is not an ordinary leaf photograph.\n\n## Couple tumble and drift\n\nAssign persistent seeded values per leaf: position seed, scale, phase, tumble rate, roll rate, fall speed, lateral slip, and palette variation. Never generate new random values every frame.\n\nThe lateral velocity should follow the tumble, so a leaf slips fastest when edge-on. For angular speed `omega` bounded away from zero:\n\n```js\nconst angle = phase + omega * time;\nconst sideOffset = -(slip / omega) * Math.cos(angle);\n// d(sideOffset)/dt = slip * sin(angle)\n```\n\nApply that offset along the leaf's chosen horizontal direction. Use a separate slow roll and tilt; all leaves should not share one rhythm. Add a common wind field with small per-leaf response variation. Integrate changing wind over bounded simulation steps, or use a closed-form field; never catch up an entire hidden-tab interval with an unbounded loop.\n\n## Instance and recycle\n\nUse an `InstancedMesh` with reusable CPU scratch objects for moderate counts, or instanced attributes and shader animation for larger fields. Upload seeded attributes once; update time, wind, season amount, and camera anchor uniforms. Refresh instance matrices/bounds correctly when using the CPU path. See [InstancedMesh](https://threejs.org/docs/pages/InstancedMesh.html).\n\nCenter the recycling volume ahead of the camera along its horizontal viewing direction. Retain a fallback horizontal direction when looking nearly straight up or down. Preserve existing world positions as the camera moves; move the spawn/wrap boundaries rather than parenting all live leaves to the camera.\n\nWrap outside the visible central volume. Fade near boundaries with `1.0 - smoothstep(inner, outer, distance)`, where `inner < outer`; reversed GLSL `smoothstep` edges are undefined. Hide reset events beyond the fog, near the volume top, or behind a soft boundary fade. Seed each fall cycle for variation without frame-to-frame jitter.\n\nStart with a sparse field and tighten its visible volume before increasing the count. Distinguish capacity, active count, and leaves actually visible. Use a few near leaves, a readable middle layer, and smaller distant leaves. Keep the closest leaves from covering the camera as giant blurred shapes.\n\n## Integrate with the world\n\n- Depth-test against architecture and ground. Exclude covered interior volumes or provide roof/terrain collision proxies; depth testing alone does not prevent leaves falling inside rooms.\n- For crisp silhouettes, alpha testing with depth writes is a useful default. MSAA alpha-to-coverage can soften edges only when the actual target is multisampled. A custom shader must implement its alpha rejection; material settings alone do not insert arbitrary custom shader logic.\n- If alpha blending is needed, handle depth writes and sorting deliberately. Instances are not individually depth-sorted by default.\n- Match leaf cutouts and wind deformation in any shadow or occlusion pass. Disable leaf shadow casting when its cost or artifacts outweigh its visual contribution.\n- Let seasonal state control palette and active density; do not allocate a new leaf system per season.\n\n## Verify\n\nWatch one leaf complete a tumble and a full fall cycle. Confirm its face/back differ, its edge thins, and its reset is hidden. Walk sideways, turn around, look up, enter a room, and resume after hiding the tab. Check the field at narrow and wide viewports, through the final tone mapper, and with reduced motion frozen at a composed state. Measure overdraw and update cost instead of assuming particles are free.\n\nRead [REFERENCES.md](REFERENCES.md) for the reference implementation. Seijaku's `leafFall` provides the closed-form animation pattern; replace its hardcoded roof rectangles with the target scene's geometry or volumes.\n",
+      "card": {
+        "title_zh": "三维落叶效果实现",
+        "purpose_zh": "在 Three.js 等三维场景中构建可辨识的实例化落叶：叶片独立翻滚、侧向漂移与共享风场耦合，并随相机回收。",
+        "does": [
+          "用双面四边形或微弯网格制作带叶形、叶柄与叶脉的叶片，并区分正反面外观",
+          "为每片叶子分配持久随机种子，使翻滚与侧向滑移耦合，并叠加共享风场",
+          "用 InstancedMesh 或实例属性与着色器动画渲染大量叶片，并正确回收",
+          "让回收体积随相机水平朝向移动，在边界处淡出并隐藏重置事件",
+          "与建筑、地面做深度测试，处理遮挡、阴影与季节密度变化",
+          "按单叶翻滚、相机移动、隐藏标签页恢复等场景验证效果与开销"
+        ],
+        "inputs": [
+          "叶片纹理图集（含轮廓、遮罩或材质通道）",
+          "每片叶子的持久随机种子参数（位置、缩放、相位、翻滚率、下落速度等）",
+          "共享风场与季节状态参数",
+          "相机位置与水平朝向",
+          "场景几何或遮挡体积（如屋顶、地形代理）"
+        ],
+        "outputs": [
+          "三维场景中实例化的落叶动画效果",
+          "随相机移动并循环回收的叶片场",
+          "可调的季节配色与活跃密度表现"
+        ],
+        "scenarios": [
+          "Three.js 等三维场景中的秋季落叶或飘落植被效果",
+          "需要叶片呈现正面、侧面、背面翻转的写实飘落动画",
+          "大范围场景中随相机移动持续生成落叶",
+          "与建筑、地面遮挡关系需要正确处理的三维环境"
+        ],
+        "prerequisites": [
+          "具备 Three.js 或类似三维渲染环境",
+          "准备带留白的叶片纹理图集，并按 sRGB 或数据通道正确设置",
+          "场景中提供建筑、地面等遮挡几何或碰撞代理",
+          "了解实例化渲染与着色器基础"
+        ],
+        "limits": [
+          "相机正对上下方向时需保留备用水平方向",
+          "实例默认不按深度单独排序，透明混合需自行处理",
+          "深度测试本身不能阻止叶片落入室内，需额外排除体积",
+          "自定义着色器需自行实现 alpha 拒绝逻辑",
+          "隐藏标签页恢复时不能无界循环追赶时间",
+          "需实测过度绘制与更新开销，不能假设粒子免费"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "前端",
+          "图像",
+          "设计/UI",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Build recognizable falling leaves in world space using instanced geometry, independent tumble, coupled sideways drift, shared wind, scene occlusion, and camera-aware recycling."
+          },
+          {
+            "field": "does",
+            "quote": "Use a two-sided quad or lightly bent mesh with a recognizable leaf silhouette, stem, and restrained vein detail."
+          },
+          {
+            "field": "does",
+            "quote": "Assign persistent seeded values per leaf: position seed, scale, phase, tumble rate, roll rate, fall speed, lateral slip, and palette variation."
+          },
+          {
+            "field": "does",
+            "quote": "Use an `InstancedMesh` with reusable CPU scratch objects for moderate counts, or instanced attributes and shader animation for larger fields."
+          },
+          {
+            "field": "does",
+            "quote": "Center the recycling volume ahead of the camera along its horizontal viewing direction."
+          },
+          {
+            "field": "does",
+            "quote": "Depth-test against architecture and ground. Exclude covered interior volumes or provide roof/terrain collision proxies; depth testing alone does not prevent leaves falling inside rooms."
+          },
+          {
+            "field": "does",
+            "quote": "Watch one leaf complete a tumble and a full fall cycle. Confirm its face/back differ, its edge thins, and its reset is hidden."
+          },
+          {
+            "field": "inputs",
+            "quote": "Use a padded texture atlas for multiple silhouettes."
+          },
+          {
+            "field": "inputs",
+            "quote": "Add a common wind field with small per-leaf response variation."
+          },
+          {
+            "field": "inputs",
+            "quote": "Let seasonal state control palette and active density; do not allocate a new leaf system per season."
+          },
+          {
+            "field": "outputs",
+            "quote": "Make individual leaves turn through face, edge, and back while drifting through the scene."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use for 3D autumn leaves or drifting foliage in Three.js and similar scenes; use falling-leaves for a 2D canvas overlay."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Treat a color atlas as sRGB; treat an atlas encoding masks or material channels as data."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read [REFERENCES.md](REFERENCES.md) for the reference implementation."
+          },
+          {
+            "field": "limits",
+            "quote": "Retain a fallback horizontal direction when looking nearly straight up or down."
+          },
+          {
+            "field": "limits",
+            "quote": "Instances are not individually depth-sorted by default."
+          },
+          {
+            "field": "limits",
+            "quote": "never catch up an entire hidden-tab interval with an unbounded loop."
+          },
+          {
+            "field": "limits",
+            "quote": "Measure overdraw and update cost instead of assuming particles are free."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-feature-objects/SKILL.md",
+      "blob_sha": "2a85917dca1b531edb3daa270f9fa07febeb1e4d",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-feature-objects/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-feature-objects",
+        "description": "Build a responsive feature grid with individual lit 3D objects that turn on hover and ease back into their composed poses. Use for product instruments, tools, or other small interactive illustrations inside HTML cards."
+      },
+      "excerpt": "---\nname: 3d-feature-objects\ndescription: Build a responsive feature grid with individual lit 3D objects that turn on hover and ease back into their composed poses. Use for product instruments, tools, or other small interactive illustrations inside HTML cards.\n---\n\n# 3D feature objects\n\nGive each feature a recognizable object. Saltmere pairs a tidal reading with a dial, water chemistry with a probe, and bloom tracking with a flowering branch. This [working shelf](demo/index.html) models a gauge, a flow meter and a probe. Hover a card, move left and right, then leave it.\n\n## Compose the objects\n\n- Pick a silhouette that communicates the feature at its smallest rendered size. Build the parts that change its profile first. On a dial those are the barrel, bezel and connector. Add face marks and a needle after verifying the body from the side.\n- Place the artwork in a bounded area of an ordinary HTML card. Keep its heading, text, units and actions in the DOM. Store a starting three-quarter pose on an inner group, then put that group inside a neutral turntable pivot. Fit the camera for the narrowest card and leave room for the longest diagonal during a turn.\n- Use one lighting recipe across the set. Give the dark face, metal edge, fasteners and indicator different roughness or specular responses. A broad key, a cooler edge light and a low fill make rotation legible against a quiet card surface. Reuse geometry and materials for repeated markings.\n\n## Wire the turntable\n\n1. Track the pointer within each card’s artwork rectangle. Map horizontal movement to about ±0.7 radians of yaw. While hovered, add about 0.58 radians per second of gentle rotation so the object still moves when the pointer pauses.\n2. Compose that target with the object’s base angle. Smooth toward it with `1-exp(-10*dt)`. On leave or cancel, remove the hover target and return along the shortest angular path, calculable with `atan2(sin(delta), cos(delta))`. This avoids a rapid rewind after a long hover.\n3. Share one renderer across the grid. The example draws each dirty, visible card on a reusable transparent WebGL canvas and immediately copies the result to that card’s 2D canvas. An alternative for a single unobscured grid is one canvas with per-card scissor rectangles. Keep a camera and independent pose for each object.\n4. Reframe on resize, limit render resolution, skip offscreen cards, and stop requesting frames once angles settle. For keyboard or touch, provide an explicit turn control. In reduced motion show the composed pose and apply explicit turn steps instantly. For long-lived apps, release model resources and observers when the grid unmounts.\n\n## Review\n\nCheck three cards of different widths, a stationary hover, and a pointer crossing from one card to the next. Confirm the previous instrument settles, the next responds, the copy stays sharp, and the corners of a turning model stay in frame. [Saltmere feature section](https://threeui.com/saltmere#features)\n",
+      "card": null
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-floorplan-intro/SKILL.md",
+      "blob_sha": "480c890494ff35a9e07c792310f51a3e4f787fe3",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-floorplan-intro/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": "2026-12-27T00:18:39.011Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-floorplan-intro",
+        "description": "Turn any Three.js 3D architectural or spatial scene into a floorplan-first loading intro that begins as a 1:1 drafted archival plan with animated ink/watercolor reveal and tactile 3D relief props, folds upward into shaded clay-and-ink geometry, sweeps into photoreal materials, and organically grows flora or details. Use when the user asks to start a 3D site as a floorplan/blueprint/parchment drawing, animate a 3D room folding up from a plan, or build a cinematic architectural 3D loader."
+      },
+      "excerpt": "---\nname: 3d-floorplan-intro\ndescription: >-\n  Turn any Three.js 3D architectural or spatial scene into a floorplan-first loading intro that begins as a 1:1 drafted archival plan with animated ink/watercolor reveal and tactile 3D relief props, folds upward into shaded clay-and-ink geometry, sweeps into photoreal materials, and organically grows flora or details. Use when the user asks to start a 3D site as a floorplan/blueprint/parchment drawing, animate a 3D room folding up from a plan, or build a cinematic architectural 3D loader.\n---\n\n# 3D Floorplan Intro\n\nOrchestrate a 4-act architectural intro sequence that transforms a flat 1:1 floorplan directly into a living Three.js / WebGL2 scene without hard cuts or black loading voids.\n\n## Reference Modules\n\nRead only the references relevant to the stage you are implementing:\n\n| Stage / Concern | Reference |\n| :--- | :--- |\n| 1:1 world-to-canvas floorplan drafting, painted margin border compositing & animated watercolor/ink + sunlight GLSL floor shader | [blueprint-plan-canvas.md](references/blueprint-plan-canvas.md) |\n| Origami hinge pivots (`makeOrigamiPivot`), physically-based clay shading with `fwidth()` cross-hatching, Scharr ink outlines, golden/ink wavefront & detail growth | [origami-clay-fold.md](references/origami-clay-fold.md) |\n| Tactile 3D perimeter relief props, `ShadowMaterial` plane, dynamic shadow frustum widening/restore, and 60 fps / fast-load guardrails | [relief-props-and-perf.md](references/relief-props-and-perf.md) |\n\n## Four-Act Timeline Architecture\n\nKeep the entire sequence driven by a single normalized timeline function `applyIntro(t)` (`t ∈ [0, INTRO_DURATION]`, typically `6.8–7.5s`) paired with a continuous `getIntroCamera(t)` Catmull-Rom crane descent from overhead plan view into the hero camera.\n\n1. **Act 1 · Archival Plan (`0.00s → 1.25s`)**\n   - Render a `1:1` world-coordinate procedural floorplan canvas (`bpFloorPlane` at `y = -0.004`) matching the exact footprint of the 3D scene walls and furniture.\n   - Reveal the sheet diagonally via an organic fBM wet ink / *tarashikomi* watercolor capillary sweep shader (`uDraw`, `uTime`), bathed in animated diagonal afternoon sunlight (`komorebi`) and swaying canopy shadows.\n   - Optionally frame the monochrome architectural plan with painted/watercolor margin art and real full-color 3D perimeter studio props (`loaderAtelierGroup`) that pop in behind the wet sweep and cast real directional shadows onto a `THREE.ShadowMaterial` receiver (`bpShadowPlane`).\n2. **Act 2 · Ink & Clay Fold (`1.25s → 3.15s`)**\n   - Retire perimeter 3D props cleanly (`t = 1.35s → 1.90s`) and restore the tight interior directional shadow frustum.\n   - Hinge walls, floors, stairs, mezzanine/upper tiers, and furniture upright along their real floor/wall seams using `makeOrigamiPivot()` and `easeFold()`.\n   - Render all folding geometry via `patchIntroMat()` as smooth physically-lit architectural clay with real shadows, `fwidth()` 45°/-45° pen cross-hatching in shadow zones, `42°`-filtered crisp crease lines (`bpEdgeMat`), and low-chroma Scharr screen-space ink contours.\n   - Optionally fade in 3D spatial AR dimension lines and architectural callout cards once primary walls lock vertical.\n3. **Act 3 · Ink & Materialization Wavefront (`3.12s → 4.35s`)**\n   - Sweep a world-space organic wavefront (`uIntroWave`) diagonally across the room, preceded by a dark sumi-ink capillary bleed and glowing metallic/gold hairline (`uIntroWaveGlow`), converting clay smoothly into full PBR materials while ramping mood lighting, window glow, and volumetrics (`realW: 0 → 1`).\n4. **Act 4 · Living Detail / Botanical Growth (`4.35s → 7.20s`)**\n   - Grow stems, trunks, cables, or vines progressively using `TubeGeometry.setDrawRange(0, count)`.\n   - Bloom leaf sprays, canopies, and instanced foliage (`InstancedMesh`) with `easeOutBackBotanical()`.\n   - Fade out the bottom progress pill (`01 · ARCHIVAL PLAN` → `04 · GROWTH`, with a `Skip` button) and smoothly reveal hero typography and UI once `t >= 6.25s`, ending on the **exact** position, target, and FOV of the site's hero shot (`0°` FOV handoff mismatch).\n\n## Workflow\n\n1. **Audit scene bounds & hero camera**\n   - Record the exact `(x, z)` bounding box of the 3D walls/rooms and the hero camera's `pos`, `target`, and `fov`.\n   - Compute the overhead plan camera (`y ≈ 12–15 m`, looking down at plan center) and size `BP_W × BP_H` large enough to fill 16:9 without showing plane edges.\n2. **Build the 1:1 floorplan & animated floor shader**\n   - Follow [blueprint-plan-canvas.md](references/blueprint-plan-canvas.md) so every drafted wall aligns pixel-for-pixel under its 3D wall hinge.\n3. **Wrap scene geometry in origami pivots & clay shader**\n   - Group walls, floors, balconies, roof, and furniture into hinged pivots (`makeOrigamiPivot`) and patch their materials via `patchIntroMat` (never patch the 3D loader relief props so they stay full-color during Act 1). Follow [origami-clay-fold.md](references/origami-clay-fold.md).\n4. **Add 3D relief props & shadow choreography**\n   - Follow [relief-props-and-perf.md](references/relief-props-and-perf.md) to ensure `ShadowMaterial` shadows align with the shader sunbeam, every invisible interior shadow blocker is disabled (`castShadow = false`) until the roof closes, and Act 1 skips GTAO via `gtaoPass.enabled = false` (never early-return inside a swapping pass).\n5. **Wire UX controls & deterministic scrubbing**\n   - Provide a subtle bottom progress pill with phase label + `Skip` button, a `Replay` trigger, wheel-to-finish support after `0.6s`, and `?skipIntro=1` URL override.\n   - Expose `window.__sceneDebug.setIntroTime(sec)` so you can deterministically capture and audit every act.\n\n## Verification Checklist\n\n- Check syntax with `node --check` and confirm zero console, page, or network errors.\n- Capture and visually inspect screenshots at 5 checkpoints:\n  1. **Mid watercolor/ink sweep (`t ≈ 0.60s`)**: confirm organic wet meniscus, zero rogue interior blocker shadows on blank paper, and 3D props popping in only behind the sweep.\n  2. **Full archival plan (`t ≈ 1.22s`)**: confirm crisp monochrome house plan, zero overlap between margin flora/props and callout figures or top-left brand, and aligned diagonal shadows.\n  3. **Mid fold (`t ≈ 1.85s`)**: confirm perimeter 3D props have retired cleanly and walls hinge from their exact drafted floor lines.\n  4. **Clay + ink + AR (`t ≈ 3.10s`)**: confirm smooth 3D clay shading, clean non-pixelated outlines, and restored tight interior shadow frustum.\n  5. **Wavefront & Hero finale (`t ≈ 3.70s` and `t = INTRO_DURATION`)**: confirm zero camera/FOV jump at handoff and identical final hero lighting.\n- Confirm cold load completes quickly (`< 3–4s`) and Act 1 renders well under `16.6 ms/frame`.\n",
+      "card": {
+        "title_zh": "3D平面图开场动画",
+        "purpose_zh": "将 Three.js 3D 建筑或空间场景制作成以平面图为起点的四幕开场动画，从档案平面图逐步折叠、材质化并生长细节，最终无缝衔接主镜头。",
+        "does": [
+          "按四幕时间线编排开场：档案平面图、墨与黏土折叠、材质波前、植物细节生长",
+          "用 1:1 世界坐标程序化平面图与水墨水彩着色器呈现平面图揭示",
+          "用折纸铰链枢轴和黏土着色器将墙体、楼板、家具从平面折起",
+          "用世界空间波前将黏土材质平滑转换为完整 PBR 材质",
+          "用 TubeGeometry 与 InstancedMesh 渐进生长茎干、藤蔓和植被",
+          "提供进度条、跳过、重播、滚轮结束、URL 跳过参数和调试时间接口"
+        ],
+        "inputs": [
+          "Three.js 3D 建筑或空间场景及其墙体、家具几何",
+          "场景边界与主镜头的位置、目标、视场角参数",
+          "各阶段参考模块文档（平面图、折纸黏土、浮雕道具与性能）",
+          "开场总时长参数（通常 6.8–7.5 秒）"
+        ],
+        "outputs": [
+          "四幕连续的建筑开场动画序列",
+          "与主镜头位置、目标、视场角完全一致的无跳变交接画面",
+          "底部进度提示与跳过、重播等交互控件",
+          "可通过调试接口按时间点截取的各幕画面"
+        ],
+        "scenarios": [
+          "用户要求 3D 站点以平面图、蓝图或羊皮纸绘图开场",
+          "用户要求动画展示 3D 房间从平面图折起",
+          "用户要求构建电影感的建筑 3D 加载动画",
+          "需要将平面图平滑过渡到完整 PBR 场景的展示页"
+        ],
+        "prerequisites": [
+          "使用 Three.js / WebGL2 渲染场景",
+          "已记录场景墙体与房间的精确边界及主镜头参数",
+          "按需阅读平面图、折纸黏土、浮雕道具与性能三份参考模块",
+          "具备可运行并截图验证的页面环境"
+        ],
+        "limits": [
+          "开场时长通常为 6.8–7.5 秒，需按四幕时间区间实现",
+          "平面图需与 3D 墙体像素级对齐，依赖精确场景边界",
+          "需避免在交换渲染通道内提前返回，并控制首幕帧耗时",
+          "冷加载需控制在 3–4 秒内，首幕需低于 16.6 毫秒每帧"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "前端",
+          "设计/UI",
+          "图像",
+          "视频",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Turn any Three.js 3D architectural or spatial scene into a floorplan-first loading intro that begins as a 1:1 drafted archival plan with animated ink/watercolor reveal and tactile 3D relief props"
+          },
+          {
+            "field": "does",
+            "quote": "Orchestrate a 4-act architectural intro sequence that transforms a flat 1:1 floorplan directly into a living Three.js / WebGL2 scene without hard cuts or black loading voids."
+          },
+          {
+            "field": "does",
+            "quote": "Hinge walls, floors, stairs, mezzanine/upper tiers, and furniture upright along their real floor/wall seams using `makeOrigamiPivot()` and `easeFold()`."
+          },
+          {
+            "field": "does",
+            "quote": "Grow stems, trunks, cables, or vines progressively using `TubeGeometry.setDrawRange(0, count)`."
+          },
+          {
+            "field": "does",
+            "quote": "Provide a subtle bottom progress pill with phase label + `Skip` button, a `Replay` trigger, wheel-to-finish support after `0.6s`, and `?skipIntro=1` URL override."
+          },
+          {
+            "field": "inputs",
+            "quote": "Record the exact `(x, z)` bounding box of the 3D walls/rooms and the hero camera's `pos`, `target`, and `fov`."
+          },
+          {
+            "field": "inputs",
+            "quote": "Keep the entire sequence driven by a single normalized timeline function `applyIntro(t)` (`t ∈ [0, INTRO_DURATION]`, typically `6.8–7.5s`)"
+          },
+          {
+            "field": "outputs",
+            "quote": "ending on the **exact** position, target, and FOV of the site's hero shot (`0°` FOV handoff mismatch)."
+          },
+          {
+            "field": "outputs",
+            "quote": "Expose `window.__sceneDebug.setIntroTime(sec)` so you can deterministically capture and audit every act."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use when the user asks to start a 3D site as a floorplan/blueprint/parchment drawing, animate a 3D room folding up from a plan, or build a cinematic architectural 3D loader."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Read only the references relevant to the stage you are implementing:"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Audit scene bounds & hero camera"
+          },
+          {
+            "field": "limits",
+            "quote": "Confirm cold load completes quickly (`< 3–4s`) and Act 1 renders well under `16.6 ms/frame`."
+          },
+          {
+            "field": "limits",
+            "quote": "never early-return inside a swapping pass"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Check syntax with `node --check` and confirm zero console, page, or network errors."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-four-seasons/SKILL.md",
+      "blob_sha": "23f00630a55a6589e911426d2fa250070ff1f2dd",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-four-seasons/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": "2026-12-27T00:18:39.011Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-four-seasons",
+        "description": "Add coordinated spring, summer, fall, and winter states to a 3D scene, blending foliage, sunlight, sky, ground materials, snow, and particles without rebuilding the world. Use for seasonal controls, architectural walkthroughs, and outdoor scenes with four-season transitions."
+      },
+      "excerpt": "---\nname: 3d-four-seasons\ndescription: Add coordinated spring, summer, fall, and winter states to a 3D scene, blending foliage, sunlight, sky, ground materials, snow, and particles without rebuilding the world. Use for seasonal controls, architectural walkthroughs, and outdoor scenes with four-season transitions.\n---\n\n# 3D Four Seasons\n\nKeep one recognizable place across all four seasons. Each season should change several mutually consistent visual cues while preserving camera state and interactions.\n\n## Author the seasonal identity\n\nInventory deciduous trees, evergreens, exposed surfaces, sheltered surfaces, lights, sky, and existing weather. Use species and climate appropriate to the project; the table is a temperate-scene starting point.\n\n| Season | Foliage and ground | Light and atmosphere | Motion |\n| --- | --- | --- | --- |\n| Spring | Fresh foliage; blossom on appropriate species | Soft warm daylight; gentle haze | Sparse petals or young leaves |\n| Summer | Dense deep greens; full ground cover | Stronger daylight; readable shaded greens | Restrained leaf drift and breeze |\n| Fall | Species-specific amber, red, and brown; litter | Lower warm sun; golden haze | More falling leaves |\n| Winter | Bare deciduous branches; retained evergreens; exposed snow | Cool sky fill; pale sun; warm interiors | Optional sparse snow; little leaf drift |\n\nChoose particle effects only when they serve the scene. A seasonal selector does not require a storm or a full weather simulator.\n\n## Share one state\n\nUse a four-component blend in the order `[spring, summer, fall, winter]`. Accept `autumn` as an alias for `fall`, then normalize to one internal key. The weights start nonnegative and sum to one.\n\n```js\nconst presets = {\n  spring: [1, 0, 0, 0], summer: [0, 1, 0, 0],\n  fall: [0, 0, 1, 0], winter: [0, 0, 0, 1],\n};\nconst weights = [0, 1, 0, 0];\nlet target = presets.summer;\nfunction setSeason(name) {\n  const key = name === 'autumn' ? 'fall' : name;\n  if (!Object.hasOwn(presets, key)) return false;\n  target = presets[key];\n  return true;\n}\nfunction stepSeason(dt, reducedMotion = false) {\n  const a = reducedMotion ? 1 : 1 - Math.exp(-1.4 * Math.min(Math.max(dt, 0), 0.05));\n  for (let i = 0; i < 4; i++) weights[i] += (target[i] - weights[i]) * a;\n}\n```\n\nFeed the same state into material uniforms, sky, sun/fill lighting, particle density, and optional ambient audio. A new selection should redirect the current blend, not queue another animation or reset to summer. Resolve each result from authored base values and weights; repeatedly tinting last frame's color causes drift.\n\n## Change foliage and snow convincingly\n\nUse species-specific color palettes and stable per-instance IDs. Gradually thin deciduous foliage for winter using a deterministic threshold or dither. Preserve evergreen coverage. Apply matching visibility and wind rules to shadow/depth materials so absent leaves do not cast summer shadows.\n\nFor inexpensive settled snow, combine winter weight with upward-facing **world-space geometric normals** and an exposure mask:\n\n```text\nsnow = winterWeight * smoothstep(0.3, 0.85, worldNormal.y) * exposure\n```\n\nBlend toward a pale, rough snow material. Upward normal alone also whitens sheltered tables and indoor floors; tag exposed objects or supply shelter masks. A material overlay does not add thickness or change silhouette. Add selective snow-cap geometry only for close-up edges where depth matters. Keep falling snow intensity separate from settled coverage if the scene models accumulation and melt.\n\n## Keep the transition responsive\n\nPreallocate particle pools and reuse materials/geometry. Change uniforms rather than recompiling shaders or rebuilding the world. Preserve existing material hooks when extending shaders and use stable program cache keys; match the installed renderer's shader chunks instead of assuming an old injection point exists.\n\nKeep season independent of time of day and weather. Derive a final lighting state from those inputs once, so several controllers do not overwrite the same sun or fog values. Refresh expensive environment maps at controlled state changes, with caching where possible.\n\nUse keyboard-accessible controls with a visible selected state and updated accessible labels. Under reduced motion, apply the chosen seasonal appearance immediately and retain a composed still scene. Pause continuous animation while hidden.\n\n## Verify\n\nCapture all four seasons from the same camera. Each should be recognizable without its label. Rapidly switch spring → winter → summer → fall mid-transition and check for color drift, stale shadows, allocation spikes, and lost camera controls. Verify snow exposure indoors/outdoors, evergreen retention, particle count, and desktop/mobile rendering.\n\nRead [REFERENCES.md](REFERENCES.md). Seijaku demonstrates shared `uSeason` weights, `setSeason`, `snowInject`, foliage thinning, and seasonal light tinting. Full snowfall physics and climate simulation are extensions, not claims about that implementation.\n",
+      "card": {
+        "title_zh": "3D四季场景切换",
+        "purpose_zh": "为现有3D场景添加协调的春夏秋冬状态，混合植被、光照、天空、地面材质、积雪与粒子，无需重建世界。",
+        "does": [
+          "定义四季视觉身份，涵盖植被、地面、光照氛围与运动",
+          "用四分量权重共享状态，支持autumn别名并平滑过渡",
+          "按物种调色并渐进稀疏落叶，保留常绿植被与阴影一致",
+          "用世界空间法线、暴露遮罩与冬季权重混合积雪材质",
+          "预分配粒子池、复用材质几何，通过uniform切换避免重建",
+          "提供键盘可访问控件、减少动效支持与隐藏时暂停动画"
+        ],
+        "inputs": [
+          "季节选择名称（spring、summer、fall、winter，autumn为别名）",
+          "每帧时间增量dt与reducedMotion标志",
+          "场景中植被、暴露面、遮蔽面、灯光、天空与天气清单",
+          "物种调色板、暴露遮罩与可选环境音"
+        ],
+        "outputs": [
+          "归一化的四季混合权重数组",
+          "材质uniform、天空、主光与补光、粒子密度及可选环境音的季节状态",
+          "积雪覆盖与落叶稀疏的渲染结果",
+          "可访问的季节选择控件与标签"
+        ],
+        "scenarios": [
+          "建筑漫游中的四季切换",
+          "带四季过渡的户外场景",
+          "需要季节选择器的3D展示项目",
+          "验证同一机位下四季可辨识度与过渡稳定性"
+        ],
+        "prerequisites": [
+          "已有可运行的3D场景与渲染器",
+          "场景中已存在植被、灯光、天空与材质钩子",
+          "了解所用渲染器的shader chunk注入点"
+        ],
+        "limits": [
+          "材质叠加不增加积雪厚度或改变轮廓",
+          "向上法线会误白化遮蔽物与室内地面，需暴露遮罩",
+          "完整降雪物理与气候模拟属于扩展，非该实现声称能力",
+          "需匹配已安装渲染器的shader chunk，不能假设旧注入点存在",
+          "积雪累积与融化时，降雪强度需与覆盖量分开控制"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "设计/UI",
+          "前端",
+          "图像"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Add coordinated spring, summer, fall, and winter states to a 3D scene, blending foliage, sunlight, sky, ground materials, snow, and particles without rebuilding the world."
+          },
+          {
+            "field": "does",
+            "quote": "Use a four-component blend in the order `[spring, summer, fall, winter]`. Accept `autumn` as an alias for `fall`, then normalize to one internal key."
+          },
+          {
+            "field": "does",
+            "quote": "Feed the same state into material uniforms, sky, sun/fill lighting, particle density, and optional ambient audio."
+          },
+          {
+            "field": "does",
+            "quote": "Gradually thin deciduous foliage for winter using a deterministic threshold or dither. Preserve evergreen coverage."
+          },
+          {
+            "field": "does",
+            "quote": "Preallocate particle pools and reuse materials/geometry. Change uniforms rather than recompiling shaders or rebuilding the world."
+          },
+          {
+            "field": "does",
+            "quote": "Use keyboard-accessible controls with a visible selected state and updated accessible labels."
+          },
+          {
+            "field": "inputs",
+            "quote": "Use a four-component blend in the order `[spring, summer, fall, winter]`."
+          },
+          {
+            "field": "inputs",
+            "quote": "function stepSeason(dt, reducedMotion = false) {"
+          },
+          {
+            "field": "outputs",
+            "quote": "The weights start nonnegative and sum to one."
+          },
+          {
+            "field": "outputs",
+            "quote": "snow = winterWeight * smoothstep(0.3, 0.85, worldNormal.y) * exposure"
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use for seasonal controls, architectural walkthroughs, and outdoor scenes with four-season transitions."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Preserve existing material hooks when extending shaders and use stable program cache keys; match the installed renderer's shader chunks instead of assuming an old injection point exists."
+          },
+          {
+            "field": "limits",
+            "quote": "A material overlay does not add thickness or change silhouette."
+          },
+          {
+            "field": "limits",
+            "quote": "Upward normal alone also whitens sheltered tables and indoor floors; tag exposed objects or supply shelter masks."
+          },
+          {
+            "field": "limits",
+            "quote": "Full snowfall physics and climate simulation are extensions, not claims about that implementation."
+          },
+          {
+            "field": "hosts",
+            "quote": "Read [REFERENCES.md](REFERENCES.md)."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-harbour-water/SKILL.md",
+      "blob_sha": "4dca0766c1eb129b7df438a444e04c777e382320",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-harbour-water/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": "2026-12-27T00:18:39.011Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-harbour-water",
+        "description": "Build sheltered waterfronts in Three.js with depth-aware reflections of docks and signs, rain rings, boats that ride the swell, and wakes that follow turns. Use for night harbours, canals, urban quays, or a game boat whose reflection slides away from the hull."
+      },
+      "excerpt": "---\nname: 3d-harbour-water\ndescription: Build sheltered waterfronts in Three.js with depth-aware reflections of docks and signs, rain rings, boats that ride the swell, and wakes that follow turns. Use for night harbours, canals, urban quays, or a game boat whose reflection slides away from the hull.\n---\n\n# 3D Harbour Water\n\nStart with the view that exposes the effect. Put one piling through the surface, a bright sign on the far quay and a boat between them. At water level the piling should meet its reflection, the sign should break into moving facets and the boat should leave a trail along the route it actually took.\n\n[Open the working demo](demo/index.html) · [Water implementation](demo/assets/harbour-water.js) · [Boat and quay example](demo/assets/quay.js) · [Prompt recipe](demo/PROMPT.md)\n\n## Put the water in the scene\n\nCopy the water implementation into the project. It accepts the project's Three.js engine and the matching Reflector addon. The offline demo includes Three.js r180. The implementation assumes WebGL 2, conventional WebGL depth, an above-water perspective camera and a level XZ surface. Keep the water directly under the identity scene root. Size it to cover the navigable water and both camera views.\n\n```js\nimport * as THREE from 'three';\nimport { Reflector } from 'three/addons/objects/Reflector.js';\nimport './harbour-water.js';\n\nconst water = globalThis.HarbourWater.create(THREE, Reflector, {\n  size: 100, segments: 128, level: 0, mirrorWidth: 768, mirrorHeight: 432\n});\nscene.add(water.mesh);\nwater.setWeather(0.88, 0.76); // wind and rain intensities\nwater.setLights([{\n  position: quayLamp.getWorldPosition(new THREE.Vector3()),\n  color: 0xffaf64, power: 22, radius: 0.15\n}]);\n```\n\nCall `water.setTime(simulationSeconds)` before sampling heights or rendering each frame. Pass the same clock to the hull, wake and renderer. The water uses metres. Set `level` to the channel elevation and allow sufficient mesh subdivisions for the short swells. Reuse the host renderer, camera and animation loop. Call `water.dispose()` when unloading the surface.\n\n## Anchor the reflections\n\n1. Render the reflected scene once into a colour target with a depth texture. Start at 768 × 432 with multisampling off. Compute mirror UVs on the flat plane, then displace the displayed surface.\n2. After the reflection pass, read the reflected camera's projection and view matrices. Its projection already includes the oblique clip plane. Invert their product, unproject the depth sample using `depth * 2 - 1`, and divide by homogeneous W.\n3. Measure the path from water to reflected geometry. Bend that path toward the ray reflected around the local wave normal, project it back into the mirror and limit the UV offset. A pile touching the water yields very little offset. A far sign breaks across a much longer reflected path.\n4. Fade samples at the edge to the local sky colour. Mix the reflection with the water body using a grazing-angle Fresnel term. Keep the body dark enough to give the lettering and lamps contrast. Give every extra glint an actual emitter position, colour, power and approximate radius. The example supports up to eight. Refresh their world positions when lights move or districts change.\n\n## Layer the surface by scale\n\n- **Swell.** Use the same three low-amplitude waves for mesh displacement and CPU hull probes. The reference generates its GLSL from the CPU coefficients so changing a wavelength updates both paths.\n- **Capillary ripples.** Tile a periodic signed slope field at several scales and orientations. Bring each rotated slope vector back into world axes. Mip-filter the textures and fade the shortest layer using the fragment's world-space footprint. Check the far bank for crawling highlights.\n- **Rain.** Add expanding rings to the normals at seeded impact locations. Keep each ring inside its cell, fade its energy over its lifetime and remove it when the ring occupies less than a pixel. The demo's calm, rain and squall presets provide repeatable comparisons.\n- **Lamp colour.** Compare the slope required to reflect each lamp into the eye against the actual water slope. Widen the lobe with the angular size of the emitter and pixel footprint. A wide shop sign can reach more facets than a small navigation light. Keep brightness and placement tied to the visible source.\n\n## Float the boat and carry its wake through turns\n\nUse four `water.heightAt(x, z)` probes at the bow, stern, port and starboard waterline. For a local +Z bow and +X starboard side, use forward `(sin(yaw), cos(yaw))` and right `(cos(yaw), -sin(yaw))` in XZ. Place the hull at the mean height with its authored waterline offset. Set pitch to `-atan2(bow - stern, 2 * halfLength)` and roll to `atan2(starboard - port, 2 * halfBeam)` using Euler order YXZ. Use the vessel's actual half dimensions in metres.\n\nPass the stern's world coordinates to `water.trackStern(x, z)` each simulation step. The reference stores one vessel's trail in a fixed buffer, samples about every 0.22 seconds and widens the two wake shoulders as the samples age. It bounds the shader work around the recorded path. Call `water.clearWake()` on respawn, a district switch or a vessel swap. For multiple boats, maintain a separate bounded trail and lifetime for each active vessel.\n\n## Verify from the player's cameras\n\n- Pause beside a pile and switch between the quay and waterline views. Check the attachment at the water, then follow a rooftop sign down to its broken reflection. A sign that slides across the whole surface points to a constant UV offset or an incorrect mirror matrix.\n- Compare calm, rain and squall at a fixed time. Inspect both the near water and a distant strip. Step the clock to see rain rings expand. Orbit along the bank to catch repeated tiles or specular shimmer.\n- Steer a curve, stop and respawn. The old wake should remain on the curve, fade after roughly six seconds and clear on respawn. Check bow and stern from the side for hovering or dipping through the surface.\n- Profile the reflection pass and the water draw on the target device. Record resolution, device pixel ratio and frame-time percentiles during weather and camera changes. Tune the mirror size, visible lamp count and wake bounds before cutting the near-water detail that the player can see.\n\nThe companion [open-ocean water skill](../3d-ultra-realistic-water/SKILL.md) covers ocean horizons, whitecaps and sun glitter.\n",
+      "card": {
+        "title_zh": "3D港口水面效果",
+        "purpose_zh": "在Three.js场景中构建带深度感知反射的港湾水面，含码头与招牌倒影、雨滴涟漪、随浪起伏的船只及转弯尾迹。",
+        "does": [
+          "提供可复制的水面实现，接入项目Three.js引擎与Reflector插件",
+          "用深度纹理与镜像矩阵实现码头、招牌的深度感知反射",
+          "按尺度叠加涌浪、毛细波纹、雨滴涟漪与灯光颜色",
+          "用四点高度探针让船体随浪起伏并计算俯仰与横摇",
+          "记录船尾轨迹生成随转弯延伸并逐渐淡出的尾迹",
+          "提供平静、降雨、风暴预设及玩家视角的验证步骤"
+        ],
+        "inputs": [
+          "Three.js引擎与Reflector插件",
+          "水面参数：尺寸、分段数、水位、镜像分辨率",
+          "天气强度（风、雨）与灯光位置、颜色、功率、半径",
+          "模拟时间与船体尺寸、朝向、船尾世界坐标"
+        ],
+        "outputs": [
+          "水面网格与反射渲染结果",
+          "船体高度、俯仰、横摇姿态",
+          "沿实际航迹延伸的尾迹",
+          "可复现的天气预设对比效果"
+        ],
+        "scenarios": [
+          "夜间港口、运河、城市码头的场景搭建",
+          "需要船体倒影随船身滑动的游戏船只",
+          "对比平静、降雨、风暴天气下的水面表现",
+          "调试反射锚定、尾迹淡出与性能开销"
+        ],
+        "prerequisites": [
+          "WebGL 2、常规WebGL深度、水上透视相机与水平XZ平面",
+          "水面直接置于场景根节点下，并覆盖可航行水域与两个相机视野",
+          "复用宿主渲染器、相机与动画循环，每帧先调用setTime",
+          "离线演示包含Three.js r180"
+        ],
+        "limits": [
+          "水面假定为水平XZ平面，使用米为单位",
+          "额外高光最多支持八个光源",
+          "尾迹参考实现只存一艘船的固定缓冲，多船需各自维护",
+          "卸载水面时需调用dispose，重生或换船需清空尾迹"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "游戏",
+          "前端",
+          "图像"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Build sheltered waterfronts in Three.js with depth-aware reflections of docks and signs, rain rings, boats that ride the swell, and wakes that follow turns."
+          },
+          {
+            "field": "does",
+            "quote": "Copy the water implementation into the project. It accepts the project's Three.js engine and the matching Reflector addon."
+          },
+          {
+            "field": "does",
+            "quote": "Render the reflected scene once into a colour target with a depth texture."
+          },
+          {
+            "field": "does",
+            "quote": "Use the same three low-amplitude waves for mesh displacement and CPU hull probes."
+          },
+          {
+            "field": "does",
+            "quote": "Use four `water.heightAt(x, z)` probes at the bow, stern, port and starboard waterline."
+          },
+          {
+            "field": "does",
+            "quote": "Pass the stern's world coordinates to `water.trackStern(x, z)` each simulation step."
+          },
+          {
+            "field": "does",
+            "quote": "The demo's calm, rain and squall presets provide repeatable comparisons."
+          },
+          {
+            "field": "inputs",
+            "quote": "const water = globalThis.HarbourWater.create(THREE, Reflector, {\n  size: 100, segments: 128, level: 0, mirrorWidth: 768, mirrorHeight: 432\n});"
+          },
+          {
+            "field": "inputs",
+            "quote": "water.setWeather(0.88, 0.76); // wind and rain intensities"
+          },
+          {
+            "field": "outputs",
+            "quote": "Place the hull at the mean height with its authored waterline offset."
+          },
+          {
+            "field": "outputs",
+            "quote": "The old wake should remain on the curve, fade after roughly six seconds and clear on respawn."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The implementation assumes WebGL 2, conventional WebGL depth, an above-water perspective camera and a level XZ surface."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Call `water.setTime(simulationSeconds)` before sampling heights or rendering each frame."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "The offline demo includes Three.js r180."
+          },
+          {
+            "field": "limits",
+            "quote": "The example supports up to eight."
+          },
+          {
+            "field": "limits",
+            "quote": "The reference stores one vessel's trail in a fixed buffer"
+          },
+          {
+            "field": "limits",
+            "quote": "Call `water.dispose()` when unloading the surface."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-high-poly-models/SKILL.md",
+      "blob_sha": "fe827ab0fb1ad78f5cfc86d57015212f0bc4145d",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-high-poly-models/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-high-poly-models",
+        "description": "Create or integrate highly detailed 3D models with smooth silhouettes, shaped surfaces, believable bevels, and close-up geometry, then prepare suitable runtime LODs and loading. Use when a user requests high polygon counts, ultra-realistic models, detailed architectural assets, or removal of visibly faceted geometry."
+      },
+      "excerpt": "---\nname: 3d-high-poly-models\ndescription: Create or integrate highly detailed 3D models with smooth silhouettes, shaped surfaces, believable bevels, and close-up geometry, then prepare suitable runtime LODs and loading. Use when a user requests high polygon counts, ultra-realistic models, detailed architectural assets, or removal of visibly faceted geometry.\n---\n\n# 3D High-Poly Models\n\nBuild the requested close-up detail into the model, then make it practical to render. Judge realism through silhouette, proportions, material response, and lighting as well as polygon count.\n\n## Establish what the camera needs\n\nInspect the reference, intended hero angle, closest approach, orbit range, model scale, current mesh, and target hardware. Record the current triangle count and draw calls rather than labeling an asset high-poly from appearance alone. Keep a high-detail source/master when building new geometry so runtime optimization remains reversible.\n\nSeparate detail into three scales:\n\n- **Silhouette:** outer contours, root flares, carved edges, folded fabric, roof curvature. Use geometry.\n- **Surface form:** bevels, dents, joints, raised seams, deep cracks. Use geometry or justified displacement when the view reveals parallax and shadow shape.\n- **Microdetail:** grain, pores, shallow scratches, fiber structure. Use material maps unless the extreme close-up actually resolves geometry.\n\nUse the project's modeling tools or asset pipeline. Match real dimensions and proportions first, then add adaptive subdivisions, support topology, sculpting, or appropriately licensed scans. A dense mesh with incorrect proportions remains incorrect.\n\n## Model for believable close-ups\n\nGive manufactured edges a plausible bevel so they catch highlights. Preserve designed hard edges while smoothing curved surfaces; do not smooth every normal or indiscriminately weld UV seams. Recompute or preserve normals/tangents according to the modeling/export pipeline.\n\nSpend curve segments where projected curvature is visible. Increase them around hero rims, roof silhouettes, and tight bends; use fewer on tiny distant parts. Check subdivision boundaries for pinching and displacement for cracks or detached surfaces.\n\nFor procedural branches, sweep rings along a smooth curve, transport the local frame to avoid sudden twist, taper continuously, and bury child starts inside the parent surface. Add denser rings at a flared root or strong curvature. Seijaku's `treeMesh` is a useful example of adaptive radial/longitudinal detail rather than uniform subdivision.\n\nFor scanned stones, preserve the scan's characteristic proportions. Excessive nonuniform scaling stretches both shape and surface features. Reuse the mesh with limited variation in rotation, placement, and scale; keep the most recognizable hero forms distinct.\n\n## Prepare runtime versions\n\n1. Keep the authored master and export a validated runtime asset, usually glTF/GLB when the stack supports it. Check units, transforms, materials, UV seams, normals, and bounds in the actual viewer.\n2. Create lower-detail versions for distant use, preserving silhouette and baked shading. Derive thresholds from projected size and compare transitions from the real camera. Use hysteresis or an appropriate transition to avoid rapid LOD switching. See [Three.js LOD](https://threejs.org/docs/pages/LOD.html).\n3. Instance repeated geometry/material pairs such as roof tiles, stones, or foliage where suitable. Partition large repeated fields spatially so one visible object does not force the whole site to draw.\n4. Keep shadow geometry and shadow distance proportional to visible benefit. A detailed object rendered in several shadow maps can cost far more than its beauty pass suggests.\n5. Compress geometry transport where supported, then validate decoded geometry and appearance. Compression reduces transfer size; it does not inherently reduce runtime triangle count. Treat quantization and simplification as distinct operations with separate visual checks.\n\nThere is no universal correct triangle budget. Profile the representative scene with its actual materials, lights, shadows, transparency, and target resolution. Report unique asset triangles separately from the triangles drawn across instances and passes. Geometry compression, instancing, and LOD solve different costs.\n\n## Avoid a startup stall\n\nLoad visible hero geometry first and defer optional interiors or distant detail. Generate procedural meshes offline or in bounded work, use workers where useful, and reuse buffers instead of regenerating identical parts. Keep a useful coarse representation until the detailed asset is ready. Prewarm shader variants with supported asynchronous compilation when it materially reduces first-use hitches.\n\nFor selection and collision, use suitable proxies or a spatial acceleration structure. Repeated full-resolution triangle scans during pointer movement can make a visually smooth scene feel unresponsive.\n\n## Verify\n\n- Compare the master and runtime mesh at the closest camera distance under neutral and final lighting.\n- Inspect silhouette, bevel highlights, seams, contacts, shadow shape, and wireframe density.\n- Walk across LOD thresholds and confirm there are no visible holes or distracting jumps.\n- Measure startup, first interaction, full-frame draw calls/triangles, and frame time on desktop and mobile.\n- Claim ultra-realistic appearance only when the rendered result supports it; record the measured geometry count separately.\n\nRead [REFERENCES.md](REFERENCES.md) for source and APIs. Seijaku combines detailed swept trunks and scanned rock geometry with inexpensive instanced leaf cards. Do not interpret its appearance as evidence that every object needs a dense mesh.\n",
+      "card": null
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-high-resolution-textures/SKILL.md",
+      "blob_sha": "fb1830c755d4a46e40067f815f4ff67284498a86",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-high-resolution-textures/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": "2026-12-27T00:18:39.011Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-high-resolution-textures",
+        "description": "Build sharp, physically coherent high-resolution materials for 3D rendering with appropriate PBR maps, texel density, UV direction, mipmaps, anisotropic filtering, and progressive asset delivery. Use for detailed wood, stone, fabric, foliage, and architectural close-ups without excessive download or GPU memory costs."
+      },
+      "excerpt": "---\nname: 3d-high-resolution-textures\ndescription: Build sharp, physically coherent high-resolution materials for 3D rendering with appropriate PBR maps, texel density, UV direction, mipmaps, anisotropic filtering, and progressive asset delivery. Use for detailed wood, stone, fabric, foliage, and architectural close-ups without excessive download or GPU memory costs.\n---\n\n# 3D High-Resolution Textures\n\nMake materials hold up at the closest intended camera view. Specify visible surface detail, mapping scale, and delivery cost together.\n\n## Choose resolution from the view\n\nIdentify hero surfaces, their nearest camera distance, projected pixel coverage, and target render scale. A texture need depends on visible UV coverage: if a surface spans 1200 physical pixels while showing half a tile, a roughly 2400-pixel-wide tile is a useful starting estimate. Inspect the result rather than assigning 4K or 8K to every map.\n\nUse higher resolution for readable close-up albedo/normal details and lower resolution for smooth roughness or distant surfaces when they look equivalent. Match texel density across connected surfaces. Upscaling a small source cannot invent captured detail; obtain a better source or author appropriate procedural detail when necessary.\n\n## Build a coherent PBR material\n\n| Map | Role | Color interpretation |\n| --- | --- | --- |\n| Base color, emissive color | Surface color or emitted color | sRGB for ordinary PNG/JPEG/WebP color artwork |\n| Normal, roughness, metalness, AO, height | Numerical material data | No color-space conversion |\n| HDR lighting image | Radiance for environment lighting | Use the format/loader's linear HDR interpretation |\n\nKeep lighting calculations linear and apply final output conversion once. Configure maps according to the material and renderer version; see [Three.js color management](https://github.com/mrdoob/three.js/blob/dev/manual/pages/color-management.html).\n\nUse base color without baked directional highlights when dynamic lighting is expected. Orient wood grain along the member, stone scale to actual units, and woven fibers to fabric construction. Share tiling transforms across maps belonging to one material. Check tangent-space normal convention and seams under a moving light. Verify the AO UV channel supported by the installed renderer rather than blindly duplicating an obsolete attribute name.\n\nCombine broad color variation, mid-scale structure, and subtle microdetail. Keep bump/normal intensity plausible. Normal and bump maps alter shading; silhouette detail requires geometry or displacement with enough vertices. Wood, stone, and cloth are generally dielectric surfaces, so increasing metalness to make them shiny is not a material fix.\n\n## Preserve detail during sampling\n\nEnable mipmaps and appropriate minification filtering for ordinary static textures. Use anisotropic filtering for grazing-angle floors, roofs, and timber, capped by `renderer.capabilities.getMaxAnisotropy()`. Compare moderate values before assigning the maximum everywhere; anisotropy improves oblique sampling, not missing source detail.\n\nFor foliage cutouts, pad atlas cells, bleed edge color into transparent texels, and preserve alpha coverage across mip levels. Inspect distant cards against a bright sky for dark fringes or disappearing leaves. Do not threshold every mip blindly; choose a method compatible with alpha testing or alpha-to-coverage.\n\n## Deliver detail progressively\n\n- Load the opening view's essential maps first. Use a small useful placeholder or lower-resolution variant, then promote near-visible hero surfaces without changing their UV scale or material identity.\n- Queue optional rooms and detail views shortly before the camera reaches them. DOM `loading=\"lazy\"` does not schedule WebGL texture requests; use scene visibility, camera distance, or chapter state explicitly.\n- Deduplicate requests and cache texture variants by full asset identity plus sampling/color settings. Do not key by a filename suffix that may collide.\n- Keep assets external and cacheable. WebP/AVIF can reduce network bytes for color imagery; inspect data maps for compression artifacts. They usually decode to uncompressed GPU textures. KTX2/Basis can also reduce GPU storage where supported; configure and verify the transcoder and fallback. See [KTX2Loader](https://threejs.org/docs/pages/KTX2Loader.html).\n- Dispose superseded GPU textures when no material still references them. Reusing image bytes across separate WebGL contexts does not share the GPU allocation.\n\nA 4096² RGBA8 texture with a full mip chain is approximately 85.3 MiB in GPU storage before driver overhead. A small compressed download can therefore still produce a large allocation. Budget the entire material set, decoded CPU images, and concurrent upgrades, not just file size.\n\nFor procedural maps, bake stable assets ahead of time where useful. Cache shared noise/height fields, process large work in bounded batches or workers, and avoid millions of canvas drawing calls during startup. Yielding around one huge synchronous operation does not divide its stall.\n\n## Verify\n\nInspect close-up and grazing-angle views at the intended display resolution, then compare the same material farther away. Check seams, grain direction, alpha rims, normal orientation, and color under neutral and final lighting. Record opening bytes separately from total assets, requested dimensions, estimated GPU memory, texture promotion hitches, and missing assets on mobile.\n\nRead [REFERENCES.md](REFERENCES.md). In Seijaku, inspect `barUV`, `assetTex`, the leaf mip/bleed preparation, shared procedural fields, and chapter-based texture scheduling. Those patterns explain its material detail better than source dimensions alone.\n",
+      "card": {
+        "title_zh": "3D高分辨率纹理制作",
+        "purpose_zh": "为3D渲染制作清晰且物理一致的PBR高分辨率材质，兼顾纹理密度、UV方向、mipmap、各向异性过滤与渐进式资源交付，控制下载与GPU内存成本。",
+        "does": [
+          "按最近相机距离与投影像素覆盖选择纹理分辨率，避免一律使用4K或8K",
+          "构建一致的PBR贴图集，区分sRGB颜色贴图与线性数值贴图并统一色彩管理",
+          "配置mipmap、缩小过滤与各向异性过滤，处理植被镂空贴图的alpha边缘与mip层级",
+          "按开场视图优先加载关键贴图，依据场景可见性、相机距离或章节状态调度后续贴图",
+          "对贴图变体去重与缓存，使用WebP/AVIF或KTX2/Basis降低传输与GPU存储",
+          "估算整套材质的GPU内存预算，并在不再引用时释放旧纹理"
+        ],
+        "inputs": [
+          "英雄表面的最近相机距离、投影像素覆盖与目标渲染比例",
+          "材质类型与贴图清单（基础色、法线、粗糙度、金属度、AO、高度、自发光、HDR环境图）",
+          "渲染器版本与能力信息，如最大各向异性值",
+          "场景可见性、相机距离或章节状态等调度依据",
+          "源纹理素材或程序化细节生成方案"
+        ],
+        "outputs": [
+          "按视图需求确定分辨率的PBR贴图集",
+          "配置好mipmap、过滤与色彩空间的材质设置",
+          "渐进式贴图加载与缓存调度方案",
+          "GPU内存与下载字节预算估算",
+          "近景、掠射角与远景的验证记录"
+        ],
+        "scenarios": [
+          "木材、石材、织物、植被与建筑近景的高分辨率材质制作",
+          "WebGL/Three.js场景中按相机距离渐进加载贴图",
+          "植被镂空卡片贴图的alpha边缘与mip层级处理",
+          "移动端或带宽受限场景下的纹理内存与下载成本控制"
+        ],
+        "prerequisites": [
+          "明确英雄表面、最近相机距离与目标渲染比例",
+          "了解渲染器的色彩管理与贴图通道约定",
+          "可用的源纹理素材或程序化细节生成能力",
+          "渲染器支持的各向异性过滤与压缩纹理格式能力"
+        ],
+        "limits": [
+          "放大低分辨率源图无法凭空产生真实细节，需更换源或补充程序化细节",
+          "法线与凹凸贴图只改变着色，轮廓细节需要几何体或置换",
+          "各向异性过滤改善斜角采样，不能弥补缺失的源细节",
+          "压缩下载体积小不代表GPU占用小，4096² RGBA8含完整mip链约85.3 MiB",
+          "DOM的loading=lazy不会调度WebGL纹理请求，需显式调度",
+          "复用图像字节不会在多个WebGL上下文间共享GPU分配"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "设计/UI",
+          "前端",
+          "图像",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Build sharp, physically coherent high-resolution materials for 3D rendering with appropriate PBR maps, texel density, UV direction, mipmaps, anisotropic filtering, and progressive asset delivery."
+          },
+          {
+            "field": "does",
+            "quote": "Identify hero surfaces, their nearest camera distance, projected pixel coverage, and target render scale."
+          },
+          {
+            "field": "does",
+            "quote": "Load the opening view's essential maps first. Use a small useful placeholder or lower-resolution variant, then promote near-visible hero surfaces without changing their UV scale or material identity."
+          },
+          {
+            "field": "does",
+            "quote": "Deduplicate requests and cache texture variants by full asset identity plus sampling/color settings."
+          },
+          {
+            "field": "does",
+            "quote": "Dispose superseded GPU textures when no material still references them."
+          },
+          {
+            "field": "inputs",
+            "quote": "A texture need depends on visible UV coverage: if a surface spans 1200 physical pixels while showing half a tile, a roughly 2400-pixel-wide tile is a useful starting estimate."
+          },
+          {
+            "field": "inputs",
+            "quote": "Configure maps according to the material and renderer version; see [Three.js color management](https://github.com/mrdoob/three.js/blob/dev/manual/pages/color-management.html)."
+          },
+          {
+            "field": "outputs",
+            "quote": "Record opening bytes separately from total assets, requested dimensions, estimated GPU memory, texture promotion hitches, and missing assets on mobile."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use for detailed wood, stone, fabric, foliage, and architectural close-ups without excessive download or GPU memory costs."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Queue optional rooms and detail views shortly before the camera reaches them."
+          },
+          {
+            "field": "scenarios",
+            "quote": "For foliage cutouts, pad atlas cells, bleed edge color into transparent texels, and preserve alpha coverage across mip levels."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Identify hero surfaces, their nearest camera distance, projected pixel coverage, and target render scale."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Verify the AO UV channel supported by the installed renderer rather than blindly duplicating an obsolete attribute name."
+          },
+          {
+            "field": "limits",
+            "quote": "Upscaling a small source cannot invent captured detail; obtain a better source or author appropriate procedural detail when necessary."
+          },
+          {
+            "field": "limits",
+            "quote": "Normal and bump maps alter shading; silhouette detail requires geometry or displacement with enough vertices."
+          },
+          {
+            "field": "limits",
+            "quote": "A 4096² RGBA8 texture with a full mip chain is approximately 85.3 MiB in GPU storage before driver overhead."
+          },
+          {
+            "field": "limits",
+            "quote": "DOM `loading=\"lazy\"` does not schedule WebGL texture requests; use scene visibility, camera distance, or chapter state explicitly."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-kasumidera-ultra-realism/SKILL.md",
+      "blob_sha": "96db7b8360e62bf256adc99fe0fb8e2be1ce3439",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-kasumidera-ultra-realism/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-kasumidera-ultra-realism",
+        "description": "Build or art-direct walkable Three.js environments in Kasumidera’s painterly ultra-realism style. Use for warm weathered architecture, layered mountain scenery, volumetric light, and close-up materials that hold up at player height and 200% optical zoom."
+      },
+      "excerpt": "---\nname: 3d-kasumidera-ultra-realism\ndescription: Build or art-direct walkable Three.js environments in Kasumidera’s painterly ultra-realism style. Use for warm weathered architecture, layered mountain scenery, volumetric light, and close-up materials that hold up at player height and 200% optical zoom.\n---\n\n# Kasumidera ultra-realism\n\nA vermilion gate frames a pale valley. Honey-colored boards lead to a dark timber doorway. From across the ravine, the bridge reads as one red stroke. From a step away, you can follow a peg through a board to the beam carrying it. Build for both distances. The painterly quality comes from the arrangement of light, color and silhouettes. The sense of reality comes from what the player can walk around, under and across.\n\n![Six Kasumidera game frames showing the torii, eaves, bridge, mountain, clouds and paper journal](demo/preview.jpg)\n\n[Inspect six frames from the finished game](demo/index.html). The opening gate, under-eave light, bridge, cliff, cloud bank and journal each demonstrate a different test. [Frame provenance and credits](references/frame-credits.md)\n\n## Establish the shot\n\n1. Choose the player's entrance, destination and route. Block them in with simple meshes. At Kasumidera the torii frames the uphill steps, with the pagoda offset and sky visible around its roof. Keep a strip of bright valley between the middle and far ridges.\n2. Save the entrance camera, lens, sun direction, exposure and time. Use separate inspection cameras for the bridge rail, nearest cliff and eaves. Restore the entrance for the playable handoff.\n3. Capture the live blockout. For the art target, give that frame to Seedream 5.0 Pro and ask it to preserve the silhouettes, crop and sunlight. Make the color decision explicit. Kasumidera kept worn vermilion, honey-brown hinoki, ochre stone and green fir needles. Keep both the approved reference and a baseline game frame.\n\n## Spend detail where it changes the walk\n\n| If the shot fails here | Make this change first | Check from here |\n| --- | --- | --- |\n| A roof looks solid from the gate but hollow from below | Model the rafter tails, bearing blocks, tile lips and shadowed gaps. Give cut ends their own grain. | Look up from the doorway and move sideways one bay. |\n| The deck looks like a single texture | Model boards, a cambered top, staggered ends, fasteners, bearers and stone seats. Run grain along each timber. | Cross at eye height, look back, then inspect the span from the ravine. |\n| A close column looks like glossy plastic | Use a shared wear mask for exposed cedar, chip relief and roughness. Split the highlight where the finish has worn through. | Move a narrow grazing highlight across the front column at 200%. |\n| A mountain looks soft despite a sharp map | Cut a coherent ledge and fracture into the nearest silhouette. Use surveyed elevation for the larger range and metre-scale rock detail for the near face. | Move across the ridge, then inspect it facing the light. |\n| Red foliage hides the roof | Open a gap around the finial. Fold individual near leaves along their midribs and attach them to twigs. Preserve alpha coverage in the distant canopy. | Check a leaf against bright sky, then return to the entrance. |\n| A cloud washes over the rail | Intersect the view ray with a bounded density field and stop at the first opaque surface. Match sun direction to the world. | Strafe past a dark rail with bright cloud behind it. |\n\nUse Poly Haven scan maps at measured scale. Apply albedo, roughness and normal detail in register. Give walk-up hero buildings original geometry when their backs, interiors or undersides are visible. Single-view reconstruction is useful for selected props after a silhouette, backside and scale check. [Construction, surface and atmosphere recipes](references/scene-recipes.md)\n\n## Run a visual review loop\n\nFor each Dream Loop review, capture the same entrance, walking-height approach and one diagnostic close-up. For a literal 200% inspection, use camera zoom 2 and update its projection. Size the drawing buffer for the device separately. Keep geometry and text sharp. Budget expensive fog and distant geometry independently.\n\nCompare candidate and baseline at the same sun, lens and exposure. Score **composition /3, lighting /3, materials /3, fine detail /1**. Name one visible defect, change its physical cause, and repeat those frames. Carry a candidate forward when the requested shot improves and the protected view still works. A higher score once favored silver deck boards and blue-gray steps. The creator restored the warm albedo while keeping the geometry and surface relief.\n\nUse the user's target as an acceptance goal. Report what was actually reviewed, what score it received and what remains visible. Walk the route once more for clipped geometry, floating supports, obstructions and unintended camera movement.\n\n## When the brief includes more than the environment\n\n- Start a new scene or redirect an existing pass with the [copy-ready prompts and creator steering](references/director-prompts.md). Trace the original requests in the [creator’s production prompts](references/creator-steering.md), and the 21 saved image-generation inputs in the [model prompt archive](references/generation-prompts.md).\n- For the minimal HUD, map, hinged journal, bookmark physics, positional ambience or a 4K walkthrough, use the [interaction and delivery guide](references/play-and-deliver.md).\n- Find the project's public asset sources, model references and credits in [References](REFERENCES.md). The skill can be applied to a new setting with locally available assets and tools.\n",
+      "card": null
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-metal-material/SKILL.md",
+      "blob_sha": "83ee5d94164b8ef13910195405890005e6036de9",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-metal-material/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-metal-material",
+        "description": "Build hyperrealistic PBR metal in Three.js: steel, brass, gold, copper and iron as true conductors (metalness 1, measured F0 tint, no albedo) with roughness-varied finishes (polished, brushed anisotropic, aged with patina and worn edges) lit by a dark HDR studio of real bright window cards prefiltered with PMREM. Use when metal looks like grey plastic, a dull blur, or a black hole; when blades, tools, rings, ingots, hardware or product metal need reflections with edges and structure; or when a f"
+      },
+      "excerpt": "---\nname: 3d-metal-material\ndescription: Build hyperrealistic PBR metal in Three.js: steel, brass, gold, copper and iron as true conductors (metalness 1, measured F0 tint, no albedo) with roughness-varied finishes (polished, brushed anisotropic, aged with patina and worn edges) lit by a dark HDR studio of real bright window cards prefiltered with PMREM. Use when metal looks like grey plastic, a dull blur, or a black hole; when blades, tools, rings, ingots, hardware or product metal need reflections with edges and structure; or when a finish needs scratches, streaks, fingerprints and bevels that catch light.\n---\n\n# 3D Metal Material\n\n**Mechanism:** a conductor has no colour of its own, so it looks like metal only when a dark environment holds a few very bright, hard-edged things to reflect, and the surface then bends those reflections with roughness that varies across it. Remove the bright cards and the same steel goes flat grey; remove the roughness variation and it goes CG-clean.\n\nBoundary. This skill is the material and the environment it reads. Reach for `3d-specular-rim-glow` when the job is one bright edge catch and halo on a product, `3d-high-resolution-textures` when you ship authored PBR texture sets and need texel density and mip budgets, `3d-ultra-realistic-water` for water. Siblings `3d-wood-material`, `3d-cloth-material` and `3d-paper-material` cover the non-metal surfaces that usually sit next to metal; use them for the bench, handle or wrapping. The demo has a bench and a chisel handle only as staging.\n\nVerified stack of the demo: Three.js r169 (`three@0.169.0`), WebGL 2, GLSL patched into `MeshStandardMaterial`/`MeshPhysicalMaterial` with `onBeforeCompile`, `PMREMGenerator`, a HalfFloat MSAA target and a hand-written ACES pass. No post-processing library.\n\n## Build order\n\nDo these in order; each one fixes a named failure the previous step cannot.\n\n1. **Conductor, not painted.** `metalness: 1`, `color` = the metal's F0 (linear reflectance at normal incidence), nothing else in `color`. A bright base colour turns lit faces into white paint, and metalness < 1 lets a diffuse term leak in as plastic.\n2. **A dark room with bright cards.** Build the environment as a real `Scene` of `MeshBasicMaterial` planes with `toneMapped:false` and HDR radiance above 1, on a near-black background, then `PMREMGenerator.fromScene`. A bright uniform sky makes every reflection the same mean tone, and raising `envMapIntensity` only lifts that mean. A canvas equirect capped at display white cannot make a window brighter than the paper. Cards used in the demo:\n\n   | card | size, position | linear radiance |\n   | --- | --- | --- |\n   | window, 4 x 3 panes | 1.08 x 1.20 panes on 1.30 x 1.47 pitch, at (-5, 4.2, 4.8) | 3.8, 3.55, 3.05 |\n   | cool side card | 3.0 x 5.4 at (6, 1.6, 2) | 0.52, 0.68, 0.90 |\n   | warm back card | 2.0 x 4.6 at (2.5, 2.2, -5.5) | 1.50, 1.22, 0.88 |\n   | top card | 7.5 x 2.2 at (0, 6, 0) | 0.52, 0.55, 0.60 |\n   | floor bounce | 9 x 9 at (0, -4, 0) | 0.18, 0.12, 0.07 |\n   | background | | 0.045, 0.050, 0.060 |\n\n3. **Aim a card at the object.** The eye sees the reflection of whatever lies along the mirror direction. The hero plate is turned to the bisector of eye and window (yaw -0.38, pitch -0.36 rad). Left face-on to a dark region, the same polished steel reads black.\n4. **Vary the roughness.** Roughness is the finish, not the constant. Layer low-frequency smears (fingerprints), two angles of micro-scratches, and a fine grain into `roughnessFactor`, and fade each below its pixel footprint with `fw = max(length(dFdx(p)), length(dFdy(p)))`. Uniform roughness is what makes metal look rendered.\n5. **Give it a bevel.** Use a chamfered box (round the arrises 1 to 3 mm at object scale, 3 to 5 segments). A sharp 90 degree edge has no normals between faces, so it catches no highlight. Above 6 to 19 percent of the smallest side it reads as soap.\n6. **Ground it in darkness.** Contact shadow blobs and a shadow-casting key light on a dark bench. Metal on a bright ground reflects the ground and loses contrast.\n7. **Tone map last.** Render into a HalfFloat target, add the bloom, then ACES and the sRGB encode by hand. Keep `renderer.toneMapping = NoToneMapping` while rendering to the target.\n\n## Constants\n\nF0 goes in `color` as linear values (`Color.setRGB(r,g,b, LinearSRGBColorSpace)`), so you do not lose the tint to an sRGB round trip.\n\n| metal | F0 linear | aged surface tint (`uPatCol`) |\n| --- | --- | --- |\n| steel | 0.56, 0.57, 0.58 | rust 0.16, 0.055, 0.02 |\n| brass | 0.89, 0.72, 0.36 | dark tarnish 0.09, 0.055, 0.02 |\n| gold | 1.00, 0.71, 0.29 | dirty wear 0.13, 0.085, 0.03 |\n| copper | 0.95, 0.64, 0.54 | verdigris 0.10, 0.34, 0.27 |\n\n| finish | base roughness | envMapIntensity | extra |\n| --- | --- | --- | --- |\n| polished | 0.09 (0.045 to 0.6 after variation) | 1.0 | smear +0.11, scratch +0.24, grain +-0.025 |\n| brushed | 0.26 (0.10 to 0.75) | 0.72 | `MeshPhysicalMaterial.anisotropy` 0.85, streaks 520 and 1500 cycles per unit along the grain |\n| aged | 0.36 (0.10 to 0.95) | 0.85 | patina lowers metalness to 0.28, raises roughness +0.42, bump 0.9 |\n\nIntensities fall as roughness rises because a rough finish spreads the same window over more of the surface and clips it. Kibori's own steel is `envMapIntensity 0.94`, roughness 0.16 to 0.5, F0 `0xc9ced2`; its baked floor room for a polished blade uses `3.0` (the map is dim, so the gain is high).\n\nBloom: threshold 5.0 in linear, clamp 1.0, gain 0.22, quarter resolution. Lower thresholds turn one hot lamp glint into an orange halo above the object.\n\n## Symptom-first gotchas\n\n- **Metal looks like grey plastic, and `envMapIntensity` changes nothing.** On r163+ `material.envMapIntensity` is ignored when the environment comes only from `scene.environment`. Set `material.envMap = envTexture` too, and re-bind it whenever the environment is rebuilt. Sweep it to an extreme and diff if you doubt it.\n- **Reflection shows a soft cloud, no window bars.** PMREM `fromScene` renders a 256 px cube and its `sigma` blurs. Kibori's 0.06 unit mullions and sigma 0.025 vanished. Widen the gaps to 0.22 units and use sigma 0.006.\n- **Window reflection is a flat white block.** ACES rolls linear 1.0 to about 204, so a window at 3.8 times F0 clips. Cut `envMapIntensity` for rougher finishes (table above) and let the panes read as luminous with bars, not as a paper rectangle. Measure `>250` percent on the object's own mask, not on the frame.\n- **Polished blade reflects a black nothing.** A face that looks up at a dark ceiling has nothing to show. Aim it at a card, or bake a floor room (Kibori's blade room: near black above 0.07 to 0.12, warm boards, five soft sun patches with kumiko bars, 1024 x 512 equirect, about 424 ms once) and give only that object the map.\n- **Rough metal goes flat and dark, not satin.** Metal needs the roughness spread; a constant 0.4 with no variation is a matte grey. Add the layered terms above.\n- **Detail shimmers or disappears at distance.** Every high-frequency term needs a footprint fade (`smoothstep(0.15..0.8, fw * frequency)`), or it aliases to noise. The macro shot only resolves the 0.4 mm grain because the camera is close.\n- **Anisotropy does nothing.** It needs `MeshPhysicalMaterial` and UVs; streak your roughness along the same axis as `anisotropyRotation`, or the highlight stretches across the streaks.\n- **Aged patina looks like camouflage.** One big fbm blob field. Multiply a large region mask, a fine fbm at about 70 cycles per unit and a dust term, and wear it off the bevels (`edgeK` from the object-space normal: `1 - max(|n.x|, |n.y|, |n.z|)`). Drop metalness inside the patina or it stays mirror.\n- **A custom shader program is shared between finishes.** Set `customProgramCacheKey` per finish, or `onBeforeCompile` for the second finish is never used.\n- **GLSL inside a JS template with a `//` comment.** In a one-line string it comments out the rest of the shader and the mesh silently draws not",
+      "card": null
+    },
+    {
+      "skill_path": "agent-skills/3d/3d-modular-buildings/SKILL.md",
+      "blob_sha": "0c2688447c4fac2a35fa60a03f85068c53ee277a",
+      "source_url": "https://github.com/MengTo/Skills/blob/e822e1e038c94172ed35ecf986c81249795bb7a8/agent-skills/3d/3d-modular-buildings/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": null,
+      "model": null,
+      "status": "failed",
+      "last_error": "Skill card failed schema or evidence validation",
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "3d-modular-buildings",
+        "description": "Model human-scale buildings for a real-time 3D environment. Use for believable streets, waterfront districts, modular facades, entrances and rooftops that need to work from a distant approach and a walk-up camera."
+      },
+      "excerpt": "---\nname: 3d-modular-buildings\ndescription: Model human-scale buildings for a real-time 3D environment. Use for believable streets, waterfront districts, modular facades, entrances and rooftops that need to work from a distant approach and a walk-up camera.\n---\n\n# 3D modular buildings\n\nGive each building a job and a route to its front door. A ferry terminal needs a weathered landing, a sheltered queue and a roof visible from the water. A freight hall needs truck clearance and a loading face. A relay station needs service access and a recognizable antenna. Those decisions give a district its identity before signage and neon. Compare the [approach, entrance and roof views](demo/index.html).\n\n## Set the footprint and circulation first\n\nBlock out the footprint, entrance threshold, floor heights, roof envelope and neighboring street or water level in one coordinate system. Check the approach camera, eye-height walk-up and a rear or roof view. Place a human-scale reference by the opening. If the building is traversable, fit landings, stair runs, headroom and collision proxies before dressing the entrance. For a distant facade, model only the interior depth the camera can reveal.\n\nBuild the base, occupied floors and crown as separate masses. Assign one silhouette feature that describes the use, such as a trussed shed roof, stepped mechanical penthouse or framed signal mast. Give the roof a back, underside, drainage edge and connection to the walls wherever the camera can see them.\n\n## Define a bay in its own coordinates\n\nUse local X across a facade, Y up, and local +Z facing out. With this convention, the same function can generate front, side and rear elevations by changing the parent transform. Derive the bay span from the face width and the end margins.\n\n```js\nconst count = Math.max(1, Math.round((faceWidth - 2 * endMargin) / targetBay));\nconst span = (faceWidth - 2 * endMargin) / count;\nconst centerX = i => -faceWidth / 2 + endMargin + (i + 0.5) * span;\n```\n\nChoose a sensible end margin before evaluating this formula on a narrow face. Build one convincing bay with a sill, recessed pane, mullions, reveal and spandrel. Repeat it around the structural grid, reserving whole bays for doors and service openings. End the facade cleanly at corners. Let exposed beams bear on columns and align drainage, equipment feet and awning brackets with real attachment points.\n\nFor a shop or control room the camera approaches, place a rear wall and one legible interior object behind the glass. At a distance, use opaque glazed bays or an emissive room atlas. Seed occupied windows by building, floor and bay so the same rooms stay lit when the camera returns.\n\n## Spend geometry by viewing distance\n\nKeep stairs, rooflines, openings, braces and projecting sills as geometry where their profiles or shadows read. Use material maps for fine grain, seams and surface wear. Establish one physical texture scale across adjoining modules. Put runoff under sills, wear at thresholds and dampness near the waterline. Preserve contrast between windows, surrounding frames and recessed interiors when testing the night lighting.\n\nInstance repeating bays or merge static geometry by material **within a building or spatial cell**. Keep animated doors, clickable equipment and traversable collision independently addressable. For a later construction animation, carry a part ID or anchor through the merge. At skyline distances, retain the roof profile, projecting floor bands and the principal pattern of lit windows.\n\n## Inspect the occupied building\n\nAt approach distance, identify the function from its silhouette with signage hidden. At eye height, follow the path over the landing and through the entrance. Check side and rear corners for coplanar faces, stretched textures, light leaks and stairs ending above the floor. Look down from the roof for unsupported equipment. Compare near and far levels from the switch distance and profile repeated blocks in the intended scene.\n\n[Three.js instanced meshes and bounds](https://threejs.org/docs/pages/InstancedMesh.html).\n",
+      "card": null
+    }
+  ]
+}

@@ -1,0 +1,146 @@
+{
+  "schema": 1,
+  "repo": "lonely-dance-lab/viral-topic-distill",
+  "tree_sha": "07eaf60e6f3d5b7993f2a167fef736337d45cf9d",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "SKILL.md",
+      "blob_sha": "cf4c0e2e00dd2dc9b7a7d0b35bc5b8bb636bf100",
+      "source_url": "https://github.com/lonely-dance-lab/viral-topic-distill/blob/819fabae1d59498de50c078b38f6ca5c1682d9dc/SKILL.md",
+      "fetched_at": "2026-12-27T00:18:39.011Z",
+      "generated_at": "2026-12-27T00:18:39.011Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "viral-topic-distill",
+        "description": "爆款选题蒸馏。用 Monid 免费的 YouTube、TikTok、Reddit 接口拆一个赛道的爆款，蒸馏一个对标频道的选题公式，读评论区和 Reddit 找观众需求，最后合成 10 个带依据的选题，并生成一个可视化工作台。当用户说「找选题」「拆爆款」「对标账号」「蒸馏频道」「评论区在问什么」「爆款选题蒸馏」时使用。"
+      },
+      "excerpt": "---\nname: viral-topic-distill\ndescription: 爆款选题蒸馏。用 Monid 免费的 YouTube、TikTok、Reddit 接口拆一个赛道的爆款，蒸馏一个对标频道的选题公式，读评论区和 Reddit 找观众需求，最后合成 10 个带依据的选题，并生成一个可视化工作台。当用户说「找选题」「拆爆款」「对标账号」「蒸馏频道」「评论区在问什么」「爆款选题蒸馏」时使用。\n---\n\n# 爆款选题蒸馏\n\n一句话：横着看赛道什么火，竖着看一个头部账号怎么持续做火，再听观众在要什么，最后合成能直接拍的选题。\n\n## 硬规矩\n\n1. **先免费，后付费。** YouTube、TikTok、Reddit 走 Monid 免费接口（provider `sft`，每次 $0）。X、小红书等其他平台是按次付费，跑之前先 `monid inspect` 看单价，把预计总价告诉用户，用户说「确认」再跑。\n2. **注意免费额度。** 每小时 50 次、每天 200 次，三个平台合计，UTC 0 点重置。字幕接口额度更紧，只读播放最高的几条。一次完整流程约 50 到 60 次。\n3. **只用真跑出来的数据。** 每个结论写清楚来自哪个数据、样本多少条。样本少（比如某类只有 4 条）要直说。\n4. **出错不重复硬跑。** 接口返回 5xx 或「temporarily unavailable」时记下来，换同类接口试一次，还不行就跳过并告诉用户（出错不扣费）。\n5. **不泄露凭证。** 输出和工作台里不放 API key、账号 ID、签名链接。\n\n## Step 0：准备\n\n- 没装 Monid 的，对 Agent 说：`set up https://monid.ai/SKILL.md`，装好后 `monid balance` 确认能用\n- 问清三件事，没答的给默认值：赛道关键词（2 到 3 个，英文平台用英文词）、对标频道（YouTube 频道名或 @handle）、要不要加付费平台（默认不加）\n- 数据统一存到 `data/`，文件名带平台前缀：`yt-` `tt-` `rd-` `ch-` `x-`\n\n## Step 1：拆赛道（免费）\n\n1. `monid discover -q \"youtube search\"` / `\"tiktok search\"` 找到 sft 的搜索接口，`monid inspect` 看参数\n2. YouTube 每个关键词搜 10 条，TikTok 每个关键词搜 10 到 20 条，按播放量合并排序\n3. 读 TikTok 前 5 到 8 条的字幕，取开头前三句\n4. 归纳：标题有哪几种句式、开头第一句是什么类型（冲突 / 提问 / 结论 / 对白），每类举一条原文\n\n## Step 2：蒸馏频道（免费）\n\n1. 拉频道信息和最近视频（channel-videos 只返回最近约 10 条），不够 30 条的，用频道名 + 常用标题词再搜几轮补齐\n2. 按时长或内容分类（比如短片 vs 教程），算各类播放**中位数**，不用平均数\n3. 读各类播放最高的 3 到 4 条字幕，对比开头怎么说\n4. 写成一句公式：什么内容 + 什么时机 + 什么标题句式 + 什么开头\n\n## Step 3：读评论区和 Reddit（免费）\n\n1. 对 Step 1、2 里播放最高的 5 条视频，各拉 20 条热评，按点赞排序\n2. 按「提问 / 抱怨 / 求推荐 / 想要更多」归类，每类留 2 条原话和点赞数\n3. Reddit 搜赛道相关 subreddit 的热帖，看高赞帖是什么类型\n\n## Step 4：对标付费平台（可选，按次付费）\n\n- X：拉 3 到 5 个对标账号近期原创推文，按浏览量排\n- 小红书：搜赛道关键词，用综合排序（「热门」排序返回的多是当天新帖），按点赞排。多家服务商都有搜索接口，`monid discover` 里标 degraded 的容易超时，失败就换一家\n- 跑之前报价，跑完把实际花费写进账单\n\n## Step 5：合成选题和工作台\n\n1. 合成 10 个选题，每个一句话依据，依据必须能在前面的数据里找到\n2. 导出调用记录：`monid runs list -l 100 -j > data/runs.json`\n3. 把结论和选题写进 `data/insights.json`（格式见下）\n4. 生成工作台：`python3 <skill 目录>/scripts/build_workbench.py <工作目录>`，然后打开 `<工作目录>/workbench/index.html`。模块：总览、赛道爆款、频道蒸馏、评论区和 Reddit、付费平台对标、选题清单、调用账单。缺哪类数据，对应模块就显示提示\n\n### data/ 文件名约定\n\n每次 `monid run ... -o <文件>` 直接存成下面的名字，脚本按前缀识别：\n\n| 文件 | 内容 |\n| --- | --- |\n| `yt-search-<词>.json` | YouTube 搜索结果 |\n| `tt-search-<词>.json` | TikTok 搜索结果 |\n| `tt-tr-<视频id>.json` | TikTok 字幕 |\n| `ch-videos-<任意>.json` | 对标频道视频列表，可以多个（最近视频 + 补搜），按 id 去重；`insights.json` 里写了 handle 的，只保留这个频道自己的视频 |\n| `ch-tr-<视频id>.json` | 对标频道字幕 |\n| `cmt-<视频id>.json` | YouTube 评论 |\n| `rd-<任意>.json` | Reddit 帖子 |\n| `x-<用户名>.json` | X 推文（按次付费） |\n| `xhs-search-<词>.json` | 小红书笔记搜索（按次付费） |\n| `runs.json` | 调用记录 |\n| `insights.json` | 结论和选题 |\n\n### insights.json 格式\n\n所有字段都可以省略，省略的部分工作台不显示。每条结论都要带数据。\n\n```json\n{\n  \"track\": \"AI 工具 / AI 视频\",\n  \"headline\": \"总览页大标题\",\n  \"findings\": [{\"h\": \"一句话结论。\", \"p\": \"数据依据\"}],\n  \"trackNotes\": {\"yt\": \"YouTube 标题规律\", \"tt\": \"TikTok 内容规律\"},\n  \"channel\": {\n    \"name\": \"频道名\", \"handle\": \"@handle\", \"subs\": 204000,\n    \"splitSeconds\": 400, \"splitLabels\": [\"短片\", \"教程 / 资讯\"],\n    \"note\": \"时长和播放的结论\", \"openingNote\": \"两类视频开头的区别\",\n    \"titlePatterns\": [{\"match\": \"You'll See Today\", \"label\": \"中文解释\"}],\n    \"keywords\": [\"标题里常出现的词\"]\n  },\n  \"voice\": {\"groups\": [{\"tag\": \"嫌声音假\", \"quote\": \"评论原话（中文）\"}], \"redditNote\": \"Reddit 高赞规律\"},\n  \"paid\": {\"note\": \"付费部分说明和实际花费\", \"skipped\": [{\"name\": \"小红书\", \"note\": \"为什么没跑成\"}]},\n  \"topics\": [{\"h\": \"选题\", \"p\": \"依据\"}]\n}\n```\n\n`splitSeconds` 按频道实际情况定：先看时长分布有没有明显的两堆，再定分界线。\n\n## 汇报格式\n\n1. 跑了哪些接口、多少次、花了多少钱（免费 / 付费分开）\n2. 三到四条最重要的发现，每条带数据\n3. 10 个选题\n4. 哪些接口出错、跳过了什么\n5. 工作台文件位置\n",
+      "card": {
+        "title_zh": "爆款选题蒸馏",
+        "purpose_zh": "用 Monid 免费接口拆解赛道爆款、蒸馏对标频道选题公式、读取评论区与 Reddit 观众需求，合成 10 个带依据的选题并生成可视化工作台。",
+        "does": [
+          "搜索 YouTube、TikTok 赛道爆款，按播放量合并排序并读字幕开头",
+          "拉取对标频道视频，按播放中位数分类对比，归纳标题与开头公式",
+          "抓取高播放视频热评并按提问、抱怨、求推荐等归类，搜索 Reddit 热帖",
+          "可选按次付费拉取 X、小红书数据，跑前报价、跑后记账",
+          "合成 10 个带数据依据的选题，写入 insights.json",
+          "导出调用记录并生成含多个模块的可视化工作台"
+        ],
+        "inputs": [
+          "赛道关键词 2 到 3 个（英文平台用英文词）",
+          "对标频道（YouTube 频道名或 @handle）",
+          "是否加付费平台（默认不加）",
+          "Monid 接口调用与数据文件"
+        ],
+        "outputs": [
+          "data/ 下按平台前缀命名的原始数据文件",
+          "data/insights.json 结论与选题",
+          "data/runs.json 调用记录",
+          "workbench/index.html 可视化工作台",
+          "含接口次数、花费、发现、选题、出错情况的汇报"
+        ],
+        "scenarios": [
+          "用户说「找选题」「拆爆款」时分析赛道爆款",
+          "用户说「对标账号」「蒸馏频道」时拆解头部账号选题公式",
+          "用户说「评论区在问什么」时挖掘观众需求",
+          "需要带数据依据的 10 个可直接拍摄选题"
+        ],
+        "prerequisites": [
+          "安装 Monid 并用 monid balance 确认可用",
+          "免费接口每小时 50 次、每天 200 次，三平台合计，UTC 0 点重置",
+          "付费平台需先 monid inspect 看单价并获用户确认",
+          "Python3 环境用于运行 build_workbench.py"
+        ],
+        "limits": [
+          "一次完整流程约 50 到 60 次调用，字幕接口额度更紧",
+          "channel-videos 只返回最近约 10 条，不足 30 条需补搜",
+          "接口 5xx 或 temporarily unavailable 时换同类接口试一次，仍失败则跳过",
+          "结论必须来自真实数据，样本少需明说",
+          "输出和工作台不得含 API key、账号 ID、签名链接"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files",
+          "installs_packages"
+        ],
+        "tags": [
+          "内容运营",
+          "调研",
+          "数据分析",
+          "自动化"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "用 Monid 免费的 YouTube、TikTok、Reddit 接口拆一个赛道的爆款，蒸馏一个对标频道的选题公式，读评论区和 Reddit 找观众需求，最后合成 10 个带依据的选题，并生成一个可视化工作台。"
+          },
+          {
+            "field": "does",
+            "quote": "YouTube 每个关键词搜 10 条，TikTok 每个关键词搜 10 到 20 条，按播放量合并排序"
+          },
+          {
+            "field": "does",
+            "quote": "按时长或内容分类（比如短片 vs 教程），算各类播放**中位数**，不用平均数"
+          },
+          {
+            "field": "does",
+            "quote": "对 Step 1、2 里播放最高的 5 条视频，各拉 20 条热评，按点赞排序"
+          },
+          {
+            "field": "does",
+            "quote": "合成 10 个选题，每个一句话依据，依据必须能在前面的数据里找到"
+          },
+          {
+            "field": "does",
+            "quote": "生成工作台：`python3 <skill 目录>/scripts/build_workbench.py <工作目录>`"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "没装 Monid 的，对 Agent 说：`set up https://monid.ai/SKILL.md`，装好后 `monid balance` 确认能用"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "每小时 50 次、每天 200 次，三个平台合计，UTC 0 点重置。"
+          },
+          {
+            "field": "prerequisites",
+            "quote": "X、小红书等其他平台是按次付费，跑之前先 `monid inspect` 看单价，把预计总价告诉用户，用户说「确认」再跑。"
+          },
+          {
+            "field": "limits",
+            "quote": "一次完整流程约 50 到 60 次。"
+          },
+          {
+            "field": "limits",
+            "quote": "拉频道信息和最近视频（channel-videos 只返回最近约 10 条），不够 30 条的，用频道名 + 常用标题词再搜几轮补齐"
+          },
+          {
+            "field": "limits",
+            "quote": "接口返回 5xx 或「temporarily unavailable」时记下来，换同类接口试一次，还不行就跳过并告诉用户（出错不扣费）。"
+          },
+          {
+            "field": "limits",
+            "quote": "输出和工作台里不放 API key、账号 ID、签名链接。"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "导出调用记录：`monid runs list -l 100 -j > data/runs.json`"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "把结论和选题写进 `data/insights.json`（格式见下）"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
