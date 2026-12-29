@@ -1,0 +1,598 @@
+{
+  "schema": 1,
+  "repo": "NVIDIA/NOCA",
+  "tree_sha": "40d5a64c72764f757db0c1dd3aba64efa0037367",
+  "truncated_paths": 0,
+  "skills": [
+    {
+      "skill_path": "3p_agents/codex/skills/noca-runtime/SKILL.md",
+      "blob_sha": "2b51f2a111c3d957a9ec1be69b44bc364a793a11",
+      "source_url": "https://github.com/NVIDIA/NOCA/blob/e95d9cdebf7e19576e6bfa991a8771b59ba02c01/3p_agents/codex/skills/noca-runtime/SKILL.md",
+      "fetched_at": "2026-12-29T00:18:28.823Z",
+      "generated_at": "2026-12-29T00:18:28.823Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "noca-runtime",
+        "description": "Use for browser, terminal, desktop automation, feedback, progress and task lifecycle inside the NOCA Codex harness."
+      },
+      "excerpt": "---\nname: noca-runtime\ndescription: Use for browser, terminal, desktop automation, feedback, progress and task lifecycle inside the NOCA Codex harness.\n---\n\n# NOCA runtime\n\nProvider settings are prepared in CODEX_HOME. Use the `noca-*` wrappers;\nservice authentication and verified HTTPS are already configured.\nCodex shell commands run inside the sandbox; `/app` is the sandbox filesystem.\n`noca-terminal` runs commands on the target Mac/VM. Choose the correct host.\n\n- `noca-terminal run_command --shell-command '...'` operates on the target machine.\n- `noca-browser init_session` creates and remembers a browser session. Then use\n  `navigate --url ...`, `get_state`, `click --index N`, `input_text --index N --text ...`,\n  `get_content`, and `cleanup`. Never invent a session ID or element index.\n- `noca-service --service computer|browser|terminal --method GET|POST|DELETE --path /...`\n  accesses operations advertised by the current service schema; use `--json` for\n  bodies and repeated `--param key=value` for query parameters. Calls are audited in SQLite.\n- `noca-computer --help` lists Computer Interaction v1 commands.\n- `noca-progress report --message '...'` records milestones.\n- `noca-task --json check-control` checks pause/stop requests.\n- `noca-feedback ask --query '...' --context '...'` requests missing human input.\n- The coordinating agent finishes with `noca-task terminate --status success|failure --message '...'`.\n  Delegated workers return their results to the coordinator; they must not terminate\n  the shared task or ask the user for feedback independently.\n\n## Parallel work\n\nUse Codex agents or concurrent tool processes for independent work. They share\nthe task's private audit/control socket and model proxy; do not launch another\nharness or give workers another database owner. Join workers before reporting\ncompletion. Serialize actions that mutate the same desktop or browser session.\nPause, stop and correction requests apply to the whole task, including workers.\n\n## Desktop automation (Computer Interaction v1)\n\nDiscover -> observe -> select -> act -> reobserve -> verify.\n\n```bash\nnoca-computer --json ax_capabilities\nnoca-computer --json ax_roots --param 'query=Your disposable window title'\nnoca-computer --json ax_snapshot --payload '{\"scope\":{\"type\":\"active_window\"}}'\n# Prefer an explicit root from discovery:\nnoca-computer --json ax_snapshot --payload '{\"scope\":{\"type\":\"root\",\"root_id\":\"root_FROM_DISCOVERY\"},\"view\":\"actionable\"}'\n```\n\nResponses use `{ok, data, ...}`. A retained snapshot returns `data.state.header.state_id`\nand `data.state.outline`; choose a node's `ref` and one of its advertised `actions`.\nRefs such as `@e3` are scoped to that state; never fabricate or reuse them with\nanother observation.\n\n```bash\nnoca-computer --json ax_action --payload '{\"state_id\":\"state_FROM_OBSERVATION\",\"action\":{\"action\":\"focus\",\"target\":{\"ref\":\"@e3\"}}}'\nnoca-computer --json ax_action --payload '{\"state_id\":\"state_FROM_NEW_OBSERVATION\",\"action\":{\"action\":\"set_text\",\"target\":{\"ref\":\"@e3\"},\"text\":\"Test text\"}}'\n```\n\nUse `--payload-file path.json` for large/complex bodies. `ax_search`, `ax_expand`,\n`ax_inspect`, `ax_read_text`, and `actions` accept the corresponding v1 JSON body.\nInspect the live contract with `noca-computer schema --output /tmp/computer-schema.json`\nwhen you need exact action or verification fields.\n\nRoot IDs belong to a provider. Choose a root advertising `semantic_observe` for\nAX snapshots and one advertising `visual_observe` for screenshots, even when\nboth refer to the same window title.\n\nFor visual input, capture `screenshot` (optionally `--param root_id=...`), then\nuse the returned visual `state_id` with `click`, `type`, `hotkey`, or `actions`.\nUse `--output /tmp/capture.json` to keep large image responses out of context.\nIf the image disposition is `artifact`, retrieve it with `noca-computer artifact\n--artifact-id artifact_... --output /tmp/capture.png`. Inline images contain base64.\nCoordinates must come from the observed image and its coordinate space.\nNever interact with an unrelated window. Reobserve after input, stale-state\nerrors, worker restart, or target changes. Check `data.results`, dispatch errors,\nverification, and successor evidence; HTTP success alone does not prove task success.\nUse an `idempotency_key` when deliberately retrying a transaction; mutations are\nnot automatically replayed after uncertain network failures.\n\nPrefer terminal tools for files/processes, browser tools for browser pages, and\ncomputer tools for desktop interaction. Before risky mutations check control state.\nNever override NOCA_TASK_ID or NOCA_RUNS_DIR, or start a nested harness.\n",
+      "card": {
+        "title_zh": "NOCA运行时自动化",
+        "purpose_zh": "在NOCA Codex harness内提供浏览器、终端与桌面自动化，以及进度、反馈和任务生命周期管理。",
+        "does": [
+          "通过noca-terminal在目标Mac/VM上执行shell命令",
+          "通过noca-browser创建并操作浏览器会话，完成导航、点击、输入和内容读取",
+          "通过noca-computer发现、观察、选择并操作桌面窗口，支持AX快照与截图",
+          "通过noca-service访问computer、browser、terminal服务接口，调用记录写入SQLite审计",
+          "通过noca-progress报告里程碑，通过noca-task检查暂停/停止请求并终止任务",
+          "通过noca-feedback向人工请求缺失输入，并支持并行worker协作"
+        ],
+        "inputs": [
+          "shell命令字符串",
+          "浏览器会话操作参数（URL、元素索引、文本）",
+          "桌面AX快照或截图及节点ref、state_id",
+          "服务方法、路径、JSON请求体与查询参数",
+          "进度消息、反馈查询与上下文、任务终止状态"
+        ],
+        "outputs": [
+          "命令执行结果",
+          "浏览器页面状态与内容",
+          "桌面AX快照、截图及操作结果",
+          "服务调用响应与SQLite审计记录",
+          "进度记录、控制状态与任务终止结果"
+        ],
+        "scenarios": [
+          "在目标Mac/VM上远程执行终端命令",
+          "自动化浏览器页面导航、点击与文本输入",
+          "对桌面应用窗口进行观察与交互操作",
+          "在长任务中报告进度、响应暂停/停止并请求人工反馈",
+          "并行执行独立工作并汇总worker结果"
+        ],
+        "prerequisites": [
+          "Provider设置已在CODEX_HOME中准备",
+          "使用noca-*包装命令，服务认证与HTTPS已配置",
+          "Codex shell命令运行在沙箱内，/app为沙箱文件系统",
+          "需要桌面操作时先通过noca-computer发现可用的root与能力"
+        ],
+        "limits": [
+          "不得编造或跨观察复用session ID、元素索引、ref或state_id",
+          "不得操作无关窗口，输入后或状态过期后需重新观察",
+          "不得覆盖NOCA_TASK_ID或NOCA_RUNS_DIR，不得启动嵌套harness",
+          "worker不得终止共享任务或独立向用户请求反馈",
+          "同一桌面或浏览器会话的变更操作需串行化",
+          "HTTP成功不等于任务成功，需检查结果与验证证据",
+          "不确定网络失败后的变更不会自动重放，重试需idempotency_key"
+        ],
+        "hosts": [
+          "codex"
+        ],
+        "risk_flags": [
+          "shell",
+          "network",
+          "writes_files"
+        ],
+        "tags": [
+          "自动化",
+          "运维部署",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Use for browser, terminal, desktop automation, feedback, progress and task lifecycle inside the NOCA Codex harness."
+          },
+          {
+            "field": "does",
+            "quote": "`noca-terminal run_command --shell-command '...'` operates on the target machine."
+          },
+          {
+            "field": "does",
+            "quote": "`noca-browser init_session` creates and remembers a browser session. Then use\n`navigate --url ...`, `get_state`, `click --index N`, `input_text --index N --text ...`,\n`get_content`, and `cleanup`."
+          },
+          {
+            "field": "does",
+            "quote": "`noca-progress report --message '...'` records milestones."
+          },
+          {
+            "field": "does",
+            "quote": "`noca-task --json check-control` checks pause/stop requests."
+          },
+          {
+            "field": "does",
+            "quote": "`noca-feedback ask --query '...' --context '...'` requests missing human input."
+          },
+          {
+            "field": "does",
+            "quote": "The coordinating agent finishes with `noca-task terminate --status success|failure --message '...'`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Provider settings are prepared in CODEX_HOME. Use the `noca-*` wrappers;\nservice authentication and verified HTTPS are already configured."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Codex shell commands run inside the sandbox; `/app` is the sandbox filesystem."
+          },
+          {
+            "field": "limits",
+            "quote": "Never invent a session ID or element index."
+          },
+          {
+            "field": "limits",
+            "quote": "Refs such as `@e3` are scoped to that state; never fabricate or reuse them with\nanother observation."
+          },
+          {
+            "field": "limits",
+            "quote": "Never interact with an unrelated window. Reobserve after input, stale-state\nerrors, worker restart, or target changes."
+          },
+          {
+            "field": "limits",
+            "quote": "Never override NOCA_TASK_ID or NOCA_RUNS_DIR, or start a nested harness."
+          },
+          {
+            "field": "limits",
+            "quote": "Delegated workers return their results to the coordinator; they must not terminate\nthe shared task or ask the user for feedback independently."
+          },
+          {
+            "field": "limits",
+            "quote": "Serialize actions that mutate the same desktop or browser session."
+          },
+          {
+            "field": "limits",
+            "quote": "HTTP success alone does not prove task success."
+          },
+          {
+            "field": "limits",
+            "quote": "Use an `idempotency_key` when deliberately retrying a transaction; mutations are\nnot automatically replayed after uncertain network failures."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent/tests/fixtures/skills/desktop-basics/SKILL.md",
+      "blob_sha": "f2f5ea2e362933026646d4e758beeaf650467f97",
+      "source_url": "https://github.com/NVIDIA/NOCA/blob/e95d9cdebf7e19576e6bfa991a8771b59ba02c01/agent/tests/fixtures/skills/desktop-basics/SKILL.md",
+      "fetched_at": "2026-12-29T00:18:28.823Z",
+      "generated_at": "2026-12-29T00:18:28.823Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "desktop-basics",
+        "description": "Test fixture. Finding files and changing settings on a desktop machine."
+      },
+      "excerpt": "---\nname: desktop-basics\ndescription: Test fixture. Finding files and changing settings on a desktop machine.\nkind: execution\nprofiles: [terminal_use, computer_use]\n---\n- Look for files in the home directory before searching the whole disk.\n\n## Verification\n- Read the changed setting back after saving it.\n",
+      "card": {
+        "title_zh": "桌面基础操作",
+        "purpose_zh": "在桌面机器上查找文件并更改设置，属于执行类技能。",
+        "does": [
+          "在搜索整个磁盘之前，先在主目录中查找文件",
+          "保存设置后重新读取该设置以进行验证"
+        ],
+        "inputs": [],
+        "outputs": [],
+        "scenarios": [
+          "在桌面机器上查找文件",
+          "修改桌面设置并确认生效"
+        ],
+        "prerequisites": [],
+        "limits": [
+          "原文仅给出两条操作要点，未说明具体工具、命令或平台细节"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "description: Test fixture. Finding files and changing settings on a desktop machine."
+          },
+          {
+            "field": "does",
+            "quote": "- Look for files in the home directory before searching the whole disk."
+          },
+          {
+            "field": "does",
+            "quote": "- Read the changed setting back after saving it."
+          },
+          {
+            "field": "title_zh",
+            "quote": "name: desktop-basics"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent/tests/fixtures/skills/doc-editing/SKILL.md",
+      "blob_sha": "d81dca817536042471f0cb0a610dba147d43ae76",
+      "source_url": "https://github.com/NVIDIA/NOCA/blob/e95d9cdebf7e19576e6bfa991a8771b59ba02c01/agent/tests/fixtures/skills/doc-editing/SKILL.md",
+      "fetched_at": "2026-12-29T00:18:28.823Z",
+      "generated_at": "2026-12-29T00:18:28.823Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "doc-editing",
+        "description": "Test fixture. Editing and saving documents in a desktop word processor."
+      },
+      "excerpt": "---\nname: doc-editing\ndescription: Test fixture. Editing and saving documents in a desktop word processor.\nkind: execution\nprofiles: [computer_use]\n---\n- Save in the document's original format.\n\n## Verification\n- Reopen the saved file and compare the edited text with the request.\n",
+      "card": {
+        "title_zh": "文档编辑保存",
+        "purpose_zh": "在桌面文字处理软件中编辑并保存文档，保存后重新打开文件核对编辑内容是否符合要求。",
+        "does": [
+          "在桌面文字处理软件中编辑文档",
+          "按文档原有格式保存文件",
+          "重新打开已保存文件并比对编辑后的文本与请求"
+        ],
+        "inputs": [
+          "待编辑的文档",
+          "编辑请求"
+        ],
+        "outputs": [
+          "按原格式保存的文档文件"
+        ],
+        "scenarios": [
+          "在桌面文字处理软件中修改文档内容并保存",
+          "保存后需要确认编辑结果与请求一致"
+        ],
+        "prerequisites": [
+          "可用的桌面文字处理软件环境"
+        ],
+        "limits": [
+          "原文未说明支持的具体文档格式",
+          "原文未说明可处理的文档规模或并发能力"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "writes_files"
+        ],
+        "tags": [
+          "办公文档",
+          "文档"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Editing and saving documents in a desktop word processor."
+          },
+          {
+            "field": "does",
+            "quote": "Save in the document's original format."
+          },
+          {
+            "field": "does",
+            "quote": "Reopen the saved file and compare the edited text with the request."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "profiles: [computer_use]"
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Save in the document's original format."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent/tests/fixtures/skills/media-recipe/SKILL.md",
+      "blob_sha": "f1b95293d019376c840a65186095059fd8b5b88e",
+      "source_url": "https://github.com/NVIDIA/NOCA/blob/e95d9cdebf7e19576e6bfa991a8771b59ba02c01/agent/tests/fixtures/skills/media-recipe/SKILL.md",
+      "fetched_at": "2026-12-29T00:18:28.823Z",
+      "generated_at": "2026-12-29T00:18:28.823Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "media-recipe",
+        "description": "Test fixture. A planning skill for converting media files with a command-line tool."
+      },
+      "excerpt": "---\nname: media-recipe\ndescription: Test fixture. A planning skill for converting media files with a command-line tool.\nkind: planning\nprofiles: [terminal_use, computer_use]\n---\n## Planning\n- Plan the conversion and its check as one terminal step.\n\n## Recipes\n- Convert with the installed tool, then inspect the output file.\n\n## Verification\n- The output file exists and has the requested format and length.\n",
+      "card": {
+        "title_zh": "媒体转换规划",
+        "purpose_zh": "为使用命令行工具转换媒体文件制定规划，并把转换与检查合并为一个终端步骤。",
+        "does": [
+          "规划媒体文件转换及其检查，作为一个终端步骤。",
+          "使用已安装的工具执行转换，然后检查输出文件。",
+          "验证输出文件存在，并符合要求的格式和长度。"
+        ],
+        "inputs": [
+          "待转换的媒体文件",
+          "转换要求（格式与长度）",
+          "已安装的命令行工具"
+        ],
+        "outputs": [
+          "转换后的输出文件",
+          "对输出文件存在性、格式和长度的检查结果"
+        ],
+        "scenarios": [
+          "需要把媒体文件转换为指定格式并确认结果时。",
+          "希望把转换和验证合并为一次终端操作时。"
+        ],
+        "prerequisites": [
+          "已安装用于转换的命令行工具。"
+        ],
+        "limits": [
+          "原文未说明支持的具体媒体格式、工具名称或长度限制。",
+          "原文未说明失败处理或重试方式。"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell"
+        ],
+        "tags": [
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "A planning skill for converting media files with a command-line tool."
+          },
+          {
+            "field": "does",
+            "quote": "Plan the conversion and its check as one terminal step."
+          },
+          {
+            "field": "does",
+            "quote": "Convert with the installed tool, then inspect the output file."
+          },
+          {
+            "field": "does",
+            "quote": "The output file exists and has the requested format and length."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Convert with the installed tool, then inspect the output file."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "Plan the conversion and its check as one terminal step."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent/tests/fixtures/skills/web-browsing/SKILL.md",
+      "blob_sha": "fbbe768d260a205f6682adc5bc3807844f6bef6f",
+      "source_url": "https://github.com/NVIDIA/NOCA/blob/e95d9cdebf7e19576e6bfa991a8771b59ba02c01/agent/tests/fixtures/skills/web-browsing/SKILL.md",
+      "fetched_at": "2026-12-29T00:18:28.823Z",
+      "generated_at": "2026-12-29T00:18:28.823Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "web-browsing",
+        "description": "Test fixture. Navigating websites and reading the final page in a browser."
+      },
+      "excerpt": "---\nname: web-browsing\ndescription: Test fixture. Navigating websites and reading the final page in a browser.\nkind: execution\nprofiles: [browser_use, computer_use]\n---\n- Read the final page to confirm the requested filters and sort order are shown.\n\n## Verification\n- The address bar and page content show the requested result.\n",
+      "card": {
+        "title_zh": "网页浏览与结果核验",
+        "purpose_zh": "在浏览器中导航网站并读取最终页面，确认所请求的筛选条件与排序顺序已正确显示。",
+        "does": [
+          "在浏览器中导航网站并读取最终页面",
+          "确认页面显示所请求的筛选条件与排序顺序",
+          "通过地址栏和页面内容核验请求结果"
+        ],
+        "inputs": [
+          "目标网站",
+          "请求的筛选条件与排序顺序"
+        ],
+        "outputs": [
+          "最终页面内容",
+          "地址栏与页面内容的核验结果"
+        ],
+        "scenarios": [
+          "需要确认筛选与排序是否生效的网页浏览任务"
+        ],
+        "prerequisites": [
+          "具备 browser_use 或 computer_use 执行配置"
+        ],
+        "limits": [
+          "原文仅描述导航与核验，未说明具体网站、浏览器或自动化方式"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [],
+        "tags": [
+          "自动化",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Navigating websites and reading the final page in a browser."
+          },
+          {
+            "field": "does",
+            "quote": "Read the final page to confirm the requested filters and sort order are shown."
+          },
+          {
+            "field": "does",
+            "quote": "The address bar and page content show the requested result."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "profiles: [browser_use, computer_use]"
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    },
+    {
+      "skill_path": "agent_skills/noca-cli/SKILL.md",
+      "blob_sha": "244d0fd68b787c2adbebbd25ebb982bc650543a3",
+      "source_url": "https://github.com/NVIDIA/NOCA/blob/e95d9cdebf7e19576e6bfa991a8771b59ba02c01/agent_skills/noca-cli/SKILL.md",
+      "fetched_at": "2026-12-29T00:18:28.823Z",
+      "generated_at": "2026-12-29T00:18:28.823Z",
+      "model": "deepseek-flash",
+      "status": "ok",
+      "last_error": null,
+      "card_prompt_version": "skill_card_v1",
+      "frontmatter": {
+        "name": "noca-cli",
+        "description": "Use when working with the NOCA CLI to create or link computer-use sandboxes and VMs, send tasks, inspect logs, manage the model router, or discover supported Lite actions."
+      },
+      "excerpt": "---\nname: noca-cli\ndescription: Use when working with the NOCA CLI to create or link computer-use sandboxes and VMs, send tasks, inspect logs, manage the model router, or discover supported Lite actions.\n---\n\n# NOCA CLI\n\nUse `noca` to manage NOCA computer-use sandboxes, linked VMs, tasks, logs, and routing. Prefer inspecting current state before changing it.\n\n## Workflow\n\n1. Check available resources with `noca sandbox list` and `noca vm list`.\n2. Inspect or control the packaged services on a registered Windows, Linux, or macOS target with `noca vm services <status|start|stop|restart> <vm>`. Lifecycle operations preserve service tokens and TLS material and refuse to terminate foreign port owners.\n3. Check `INTERFACE` and `LINKED_VM` in `noca sandbox list`. For direct control, follow **Lite Mode** below. For autonomous work, use a regular native or Codex sandbox linked to the intended VM.\n4. Start a new autonomous task with `noca task start <sandbox> --task-id <id> --query \"<goal>\"`. To resume a suspended task, omit `--query`.\n5. Inspect progress with `noca task status <sandbox> --task-id <id>`, `noca task logs <sandbox> --task-id <id>`, and `noca sandbox log <sandbox>`.\n6. For pending requests, follow `prompts/sandbox-task.md`. Native tasks require tool approvals by default. Codex runs without approval prompts by default.\n\n## Lite Mode\n\nUse a Lite session for direct browser, desktop, and terminal requests. Skip `task start` and `--task-id`. Direct requests need no model route. Optional screenshot parsing uses `noca/parser`.\n\n1. Reuse a suitable Lite sandbox or create one with `noca sandbox create --lite`.\n2. Check `noca sandbox info <sandbox>` for `interface: lite` and the intended `linked_vm`. If unlinked, run `noca sandbox link <sandbox> <vm>`.\n3. Check `noca task session status <sandbox>`. Reuse the intended running session. If the previous session ended or status reports `session_not_found`, run `noca task session start <sandbox>`. Using `--force` interrupts the running session.\n4. List allowed routes with `noca sandbox tools <sandbox>`. To check connectivity from the sandbox, use `noca task send <sandbox> --service computer --method GET --path /health/ready`. Browser and terminal each use `GET /health`.\n5. Use `noca task view <sandbox>` to capture a screenshot and get its `state_id`, and `noca task send <sandbox> --service <computer|browser|terminal> --method <GET|POST|DELETE> --path <service-path> [--json '<body>'] [--param key=value]... [--timeout <seconds>]` for explicit service calls. Check `status_code` and `body` even when the CLI exits successfully. After a timeout, inspect the target before repeating an action that may already have run.\n6. Check progress with `noca task session status <sandbox>`, which lists recent requests and error counts.\n7. When finished with a session you started, run `noca task session terminate <sandbox> --status <succeeded|failed|interrupted>`. Omitting `--status` records success even if a request failed.\n\nSandboxes listed with agent `noca (recreate required)` predate Lite on the native agent; recreate them with `noca sandbox create --lite`.\n\n### Computer service\n\nUse the `state_id` from the observation that supplied the target. For screenshot coordinates (`capture_px`) and focused keyboard input, use `noca task view <sandbox>`. The returned `path` is inside the sandbox. Use the [local screenshot example](reference/commands.md#view-a-screenshot-locally) to decode `screenshot` and inspect the PNG without printing the base64 data. Use the original image dimensions when choosing coordinates. For an accessibility `ref`, use the state ID from the same retained accessibility snapshot.\n\n- `GET /screenshot/` captures the desktop; prefer `noca task view <sandbox>`, which also saves the PNG in the sandbox.\n- `POST /mouse/click` with `{\"state_id\":\"<state_id>\",\"target\":{\"point\":{\"space\":\"capture_px\",\"x\":120,\"y\":48}}}` clicks.\n- `POST /mouse/scroll` with `{\"state_id\":\"<state_id>\",\"target\":{\"point\":{\"space\":\"capture_px\",\"x\":400,\"y\":300}},\"direction\":\"down\",\"amount\":3}` scrolls.\n- `POST /keyboard/type` with `{\"state_id\":\"<state_id>\",\"target\":{\"focused\":true},\"text\":\"hello world\"}` types text.\n- `POST /keyboard/keyPress` with `{\"state_id\":\"<state_id>\",\"target\":{\"focused\":true},\"key\":\"enter\"}` presses one key.\n- `POST /keyboard/hotkey` with `{\"state_id\":\"<state_id>\",\"target\":{\"focused\":true},\"keys\":[\"ctrl\",\"c\"]}` presses a key chord.\n- `POST /actions` with `{\"state_id\":\"<state_id>\",\"actions\":[...]}` runs up to 20 actions of the same kind (visual or accessibility) against a single observation.\n- `POST /accessibility/snapshot` with `{\"scope\":{\"type\":\"active_window\"},\"view\":\"actionable\",\"retain\":true}` returns element `ref`s.\n\nRefresh the relevant screenshot or accessibility snapshot after a UI change, `state_stale`, or `state_expired`. States expire after 30 seconds by default. Use `noca actions` for request shapes.\n\n### Browser service\n\nUse `body.session_id` from `/session/initiate` for browser requests. The top-level `session_id` identifies the Lite session. Refresh element indices with `/state/get_current_state` after the page changes.\n\n- `POST /session/initiate` with `{\"browser_args\":[\"--enable-clipboard-read\",\"--enable-clipboard-write\"]}` creates a browser session.\n- `POST /navigation/go_to_url` with `{\"session_id\":\"<session_id>\",\"url\":\"https://example.com\"}` navigates.\n- `POST /state/get_current_state` with `{\"session_id\":\"<session_id>\"}` returns structured page state.\n- `POST /state/get_page_content` with `{\"session_id\":\"<session_id>\"}` returns normalized text that can lose capitalization. For case-sensitive values such as receipt IDs, check `body.result.interactive_elements` from `/state/get_current_state` or verify against a screenshot.\n- `POST /interaction/click_element` with `{\"session_id\":\"<session_id>\",\"index\":7}` clicks an indexed page element.\n- `POST /interaction/input_text` with `{\"session_id\":\"<session_id>\",\"index\":7,\"text\":\"hello\"}` types into an indexed page element.\n- `POST /session/cleanup` with `{\"session_id\":\"<session_id>\"}` cleans up the browser session.\n\nFor content smoke tests, prefer a normal HTTP page. `data:` URLs may navigate successfully but return an empty DOM tree from `get_page_content` in some service builds.\n\n### Terminal service\n\nCheck `body.success` and `body.return_code` for blocking commands. An HTTP 200 response alone does not mean the command succeeded.\n\n- `GET /command/working-directory` reads the current terminal working directory.\n- `POST /command/working-directory` with `--param path=/tmp/project` changes the working directory. Put query parameters in `--param`; paths containing `?` are rejected.\n- `POST /command/execute` with `{\"command\":\"printf lite-ok\",\"timeout\":30}` runs a blocking shell command.\n- `POST /command/execute-async` with `{\"command\":\"sleep 5 && printf done\",\"timeout\":30}` starts a long operation and returns `body.operation_id`.\n- `GET /operation/<operation_id>` checks async operation status.\n- `DELETE /operation/<operation_id>` cancels an async operation.\n- `POST /file/read` with `{\"path\":\"config.json\",\"encoding\":\"utf-8\"}` reads a file.\n- `POST /file/write` with `{\"path\":\"config.json\",\"content\":\"...\",\"encoding\":\"utf-8\"}` writes a file.\n\nFor broad Lite smoke tests, verify at least `noca task view`, one harmless computer input endpoint with its `state_id`, browser session initiate/navigation/state/content/cleanup, and terminal working-directory/execute/file/async operation round trips.\n\n## Safety\n\nLite records request bodies and query parameters in `lite.sqlite3`. Redaction can miss secrets in free text. Keep credentials out of `--json` and `--param`, including shell commands, URLs, keyboard input, and browser forms. If sign-in is required, pause for the user to sign in directly on the target. Resume captures only after sensitive content is off screen.\n\nTreat screenshots as sensitive. `task view` saves a copy in the sandbox even if you delete the local PNG. Keep raw res",
+      "card": {
+        "title_zh": "NOCA 沙箱命令行管理",
+        "purpose_zh": "通过 noca 命令行管理计算机使用沙箱与关联虚拟机，创建或链接沙箱、下发任务、查看日志、控制服务，并直接操作浏览器、桌面与终端。",
+        "does": [
+          "列出并创建 Lite 沙箱，查看沙箱信息与关联虚拟机",
+          "启动、恢复、查询和终止自主任务，查看任务状态与日志",
+          "对已注册的 Windows、Linux、macOS 目标执行服务状态查询与启停重启",
+          "通过 Lite 会话直接调用计算机服务，截图、点击、输入、按键与无障碍快照",
+          "通过浏览器服务初始化会话、导航、读取页面状态与内容、点击和输入",
+          "通过终端服务执行同步或异步 shell 命令、读写文件、管理异步操作"
+        ],
+        "inputs": [
+          "沙箱标识与虚拟机标识",
+          "任务标识与任务目标文本",
+          "服务调用参数，如服务名、HTTP 方法、路径、JSON 请求体与查询参数",
+          "截图或无障碍快照返回的 state_id 与元素 ref",
+          "浏览器会话 session_id 与页面元素索引",
+          "终端命令、超时时间与文件路径"
+        ],
+        "outputs": [
+          "沙箱与虚拟机列表、沙箱信息与工具路由列表",
+          "任务状态、任务日志与沙箱日志",
+          "服务调用返回的 status_code 与 body",
+          "截图文件与 state_id",
+          "浏览器页面结构化状态与规范化文本",
+          "终端命令的 success、return_code 与异步操作 operation_id"
+        ],
+        "scenarios": [
+          "需要直接操作浏览器、桌面或终端完成具体请求时使用 Lite 会话",
+          "需要自主执行任务并跟踪进度与日志时启动沙箱任务",
+          "需要检查或控制目标虚拟机上的打包服务时",
+          "需要验证沙箱与目标服务连通性时",
+          "需要读取或写入沙箱内文件、执行 shell 命令时"
+        ],
+        "prerequisites": [
+          "已安装并可调用 noca 命令行",
+          "存在可用的沙箱与已注册的 Windows、Linux 或 macOS 目标虚拟机",
+          "Lite 会话需沙箱为 lite 接口并已链接到目标虚拟机",
+          "浏览器请求需先通过 /session/initiate 获取 session_id",
+          "计算机操作需持有有效的 state_id 或无障碍快照 ref"
+        ],
+        "limits": [
+          "状态默认 30 秒后过期，UI 变化或状态过期后需刷新截图或无障碍快照",
+          "单次 /actions 最多执行 20 个同类动作",
+          "Lite 会话记录请求体与查询参数到 lite.sqlite3，脱敏可能遗漏自由文本中的密钥",
+          "截图视为敏感信息，task view 会在沙箱内保存副本",
+          "页面内容文本可能丢失大小写，大小写敏感值需另行核对",
+          "data: URL 可能导航成功但返回空 DOM 树",
+          "路径中包含问号会被拒绝",
+          "旧版原生 agent 沙箱需重新创建才能使用 Lite"
+        ],
+        "hosts": [
+          "未说明"
+        ],
+        "risk_flags": [
+          "shell",
+          "writes_files"
+        ],
+        "tags": [
+          "自动化",
+          "运维部署",
+          "其他"
+        ],
+        "evidence": [
+          {
+            "field": "purpose_zh",
+            "quote": "Use `noca` to manage NOCA computer-use sandboxes, linked VMs, tasks, logs, and routing."
+          },
+          {
+            "field": "does",
+            "quote": "Check available resources with `noca sandbox list` and `noca vm list`."
+          },
+          {
+            "field": "does",
+            "quote": "Start a new autonomous task with `noca task start <sandbox> --task-id <id> --query \"<goal>\"`."
+          },
+          {
+            "field": "does",
+            "quote": "Inspect or control the packaged services on a registered Windows, Linux, or macOS target with `noca vm services <status|start|stop|restart> <vm>`."
+          },
+          {
+            "field": "does",
+            "quote": "Use a Lite session for direct browser, desktop, and terminal requests."
+          },
+          {
+            "field": "does",
+            "quote": "Use `noca task view <sandbox>` to capture a screenshot and get its `state_id`"
+          },
+          {
+            "field": "does",
+            "quote": "`POST /command/execute` with `{\"command\":\"printf lite-ok\",\"timeout\":30}` runs a blocking shell command."
+          },
+          {
+            "field": "inputs",
+            "quote": "`noca task send <sandbox> --service <computer|browser|terminal> --method <GET|POST|DELETE> --path <service-path> [--json '<body>'] [--param key=value]... [--timeout <seconds>]`"
+          },
+          {
+            "field": "outputs",
+            "quote": "Check `status_code` and `body` even when the CLI exits successfully."
+          },
+          {
+            "field": "outputs",
+            "quote": "Check `body.success` and `body.return_code` for blocking commands."
+          },
+          {
+            "field": "scenarios",
+            "quote": "Use a Lite session for direct browser, desktop, and terminal requests. Skip `task start` and `--task-id`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Check `noca sandbox info <sandbox>` for `interface: lite` and the intended `linked_vm`."
+          },
+          {
+            "field": "prerequisites",
+            "quote": "Use `body.session_id` from `/session/initiate` for browser requests."
+          },
+          {
+            "field": "limits",
+            "quote": "States expire after 30 seconds by default."
+          },
+          {
+            "field": "limits",
+            "quote": "`POST /actions` with `{\"state_id\":\"<state_id>\",\"actions\":[...]}` runs up to 20 actions of the same kind (visual or accessibility) against a single observation."
+          },
+          {
+            "field": "limits",
+            "quote": "Lite records request bodies and query parameters in `lite.sqlite3`. Redaction can miss secrets in free text."
+          },
+          {
+            "field": "limits",
+            "quote": "Treat screenshots as sensitive. `task view` saves a copy in the sandbox even if you delete the local PNG."
+          },
+          {
+            "field": "risk_flags",
+            "quote": "`POST /file/write` with `{\"path\":\"config.json\",\"content\":\"...\",\"encoding\":\"utf-8\"}` writes a file."
+          }
+        ]
+      },
+      "input_format": "excerpt_only_v1"
+    }
+  ]
+}
